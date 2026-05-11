@@ -3,17 +3,17 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, interactive-widget=resizes-content" />
-  <title>Lumina — Group Chat</title>
+  <title>Lumina — Private Chat</title>
   <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,600;0,700;1,600&family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
- 
+
   <!-- Firebase SDKs (compat) -->
   <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-database-compat.js"></script>
- 
+
   <style>
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
- 
+
     :root {
       --bg:        #080810;
       --surface:   #0f0f1a;
@@ -31,7 +31,7 @@
       --radius-sm: 10px;
       --shadow:    0 8px 32px rgba(0,0,0,0.5);
     }
- 
+
     html, body {
       height: 100%; height: 100dvh;
       width: 100%;
@@ -41,7 +41,7 @@
       overflow: hidden;
       overscroll-behavior: none;
     }
- 
+
     /* ─── NOISE TEXTURE OVERLAY ──────────────────────────────── */
     body::before {
       content: '';
@@ -49,7 +49,7 @@
       background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.03'/%3E%3C/svg%3E");
       pointer-events: none; z-index: 9999; opacity: 0.4;
     }
- 
+
     /* ─── AUTH SCREEN ────────────────────────────────────────── */
     #auth-screen {
       min-height: 100vh; min-height: 100dvh;
@@ -58,7 +58,7 @@
                   var(--bg);
       padding: 20px;
     }
- 
+
     .auth-card {
       width: 100%; max-width: 420px;
       background: var(--surface);
@@ -68,17 +68,17 @@
       box-shadow: var(--shadow), 0 0 80px rgba(240,180,41,0.05);
       animation: fadeUp 0.5s ease both;
     }
- 
+
     @keyframes fadeUp {
       from { opacity: 0; transform: translateY(20px); }
       to   { opacity: 1; transform: translateY(0); }
     }
- 
+
     .auth-logo {
       display: flex; align-items: center; gap: 10px;
       margin-bottom: 36px;
     }
- 
+
     .auth-logo-icon {
       width: 40px; height: 40px;
       background: linear-gradient(135deg, var(--gold), var(--gold2));
@@ -86,13 +86,13 @@
       display: flex; align-items: center; justify-content: center;
       font-size: 20px; box-shadow: 0 4px 16px rgba(240,180,41,0.3);
     }
- 
+
     .auth-logo-text {
       font-family: 'Playfair Display', serif;
       font-size: 26px; color: var(--cream);
       letter-spacing: -0.5px;
     }
- 
+
     .auth-title {
       font-size: 22px; font-weight: 600;
       color: var(--cream); margin-bottom: 6px;
@@ -101,27 +101,9 @@
       font-size: 14px; color: var(--muted);
       margin-bottom: 32px; font-weight: 400;
     }
- 
-    .auth-tabs {
-      display: flex; gap: 4px;
-      background: var(--surface2);
-      border-radius: var(--radius-sm);
-      padding: 4px; margin-bottom: 28px;
-    }
-    .auth-tab {
-      flex: 1; padding: 9px;
-      border: none; cursor: pointer;
-      border-radius: 8px; font-family: 'Outfit', sans-serif;
-      font-size: 14px; font-weight: 500;
-      background: transparent; color: var(--muted);
-      transition: all 0.2s;
-    }
-    .auth-tab.active {
-      background: var(--surface3);
-      color: var(--cream);
-      box-shadow: 0 2px 8px rgba(0,0,0,0.3);
-    }
- 
+
+    /* Auth tabs removed — login only */
+
     .auth-field { margin-bottom: 16px; }
     .auth-field label {
       display: block; font-size: 12px; font-weight: 500;
@@ -140,7 +122,7 @@
       box-shadow: 0 0 0 3px rgba(240,180,41,0.08);
     }
     .auth-field input::placeholder { color: var(--muted); }
- 
+
     .auth-btn {
       width: 100%; padding: 14px;
       background: linear-gradient(135deg, var(--gold), var(--gold2));
@@ -156,7 +138,7 @@
     }
     .auth-btn:active { transform: translateY(0); }
     .auth-btn:disabled { opacity: 0.6; cursor: not-allowed; transform: none; }
- 
+
     .auth-error {
       background: rgba(224,85,85,0.12); border: 1px solid rgba(224,85,85,0.25);
       color: #f09090; border-radius: var(--radius-sm);
@@ -164,14 +146,14 @@
       display: none; animation: fadeUp 0.2s ease;
     }
     .auth-error.show { display: block; }
- 
+
     /* ─── CHAT SCREEN ────────────────────────────────────────── */
     #chat-screen {
       height: 100vh; height: 100dvh; display: none;
       flex-direction: row;
     }
     #chat-screen.visible { display: flex; }
- 
+
     /* ── Sidebar ── */
     .sidebar {
       width: 260px; min-width: 260px;
@@ -180,12 +162,12 @@
       display: flex; flex-direction: column;
       padding: 0;
     }
- 
+
     .sidebar-header {
       padding: 24px 20px 20px;
       border-bottom: 1px solid var(--border);
     }
- 
+
     .sidebar-logo {
       display: flex; align-items: center; gap: 10px;
       margin-bottom: 16px;
@@ -202,7 +184,7 @@
       font-family: 'Playfair Display', serif;
       font-size: 22px; color: var(--cream);
     }
- 
+
     .online-badge {
       display: flex; align-items: center; gap: 6px;
       font-size: 12px; color: var(--muted); font-weight: 400;
@@ -217,13 +199,13 @@
       0%,100% { box-shadow: 0 0 4px rgba(74,222,128,0.6); }
       50%      { box-shadow: 0 0 10px rgba(74,222,128,0.9); }
     }
- 
+
     .sidebar-section-title {
       font-size: 10px; font-weight: 600;
       color: var(--muted); letter-spacing: 1.2px;
       text-transform: uppercase; padding: 20px 20px 10px;
     }
- 
+
     .room-list { flex: 1; overflow-y: auto; padding: 0 12px; }
     .room-item {
       display: flex; align-items: center; gap: 10px;
@@ -234,13 +216,13 @@
     .room-item:hover { background: var(--surface2); }
     .room-item.active { background: var(--gold-soft); }
     .room-item.active .room-name { color: var(--gold); }
- 
+
     .room-hash {
       font-size: 18px; color: var(--muted); line-height: 1;
     }
     .room-item.active .room-hash { color: var(--gold); }
     .room-name { font-size: 14px; font-weight: 500; color: var(--muted); }
- 
+
     .sidebar-footer {
       padding: 16px; border-top: 1px solid var(--border);
       margin-top: auto;
@@ -268,7 +250,7 @@
       transition: color 0.15s; font-size: 16px; display: flex;
     }
     .logout-btn:hover { color: var(--danger); }
- 
+
     /* ── Main Chat Area ── */
     .chat-main {
       flex: 1; display: flex; flex-direction: column;
@@ -276,7 +258,7 @@
       background: radial-gradient(ellipse 60% 40% at 70% 20%, rgba(240,180,41,0.04) 0%, transparent 60%),
                   var(--bg);
     }
- 
+
     .chat-header {
       padding: 0 24px;
       height: 64px; display: flex; align-items: center;
@@ -295,7 +277,7 @@
       margin-left: auto; display: flex; align-items: center; gap: 6px;
       font-size: 13px; color: var(--muted);
     }
- 
+
     /* ── Messages ── */
     .messages-wrapper {
       flex: 1; overflow-y: auto; padding: 24px 0 8px;
@@ -307,7 +289,7 @@
     .messages-wrapper::-webkit-scrollbar-thumb {
       background: var(--surface3); border-radius: 4px;
     }
- 
+
     .day-divider {
       display: flex; align-items: center; gap: 12px;
       padding: 16px 24px; color: var(--muted); font-size: 11px;
@@ -316,7 +298,7 @@
     .day-divider::before, .day-divider::after {
       content: ''; flex: 1; height: 1px; background: var(--border);
     }
- 
+
     .msg-row {
       display: flex; gap: 12px; padding: 6px 24px;
       animation: msgIn 0.25s ease both;
@@ -325,23 +307,23 @@
       from { opacity: 0; transform: translateY(8px); }
       to   { opacity: 1; transform: translateY(0); }
     }
- 
+
     .msg-avatar {
       width: 36px; height: 36px; border-radius: 10px;
       display: flex; align-items: center; justify-content: center;
       font-size: 13px; font-weight: 700; color: #1a0f00;
       flex-shrink: 0; align-self: flex-end; margin-bottom: 2px;
     }
- 
+
     .msg-body { max-width: 68%; }
- 
+
     .msg-meta {
       display: flex; align-items: baseline; gap: 8px;
       margin-bottom: 5px;
     }
     .msg-sender { font-size: 13px; font-weight: 600; color: var(--cream); }
     .msg-time { font-size: 11px; color: var(--muted); }
- 
+
     .msg-bubble {
       padding: 11px 15px;
       border-radius: 4px 16px 16px 16px;
@@ -351,7 +333,7 @@
       border: 1px solid var(--border);
       word-break: break-word;
     }
- 
+
     /* Own messages on the right */
     .msg-row.own {
       flex-direction: row-reverse;
@@ -365,7 +347,7 @@
       font-weight: 500;
     }
     .msg-row.own .msg-sender { color: var(--gold); }
- 
+
     /* Consecutive messages from same sender */
     .msg-row.consecutive { padding-top: 1px; }
     .msg-row.consecutive .msg-avatar { visibility: hidden; }
@@ -376,7 +358,7 @@
     .msg-row.own.consecutive .msg-bubble {
       border-radius: 16px 4px 16px 16px;
     }
- 
+
     .empty-state {
       flex: 1; display: flex; flex-direction: column;
       align-items: center; justify-content: center;
@@ -386,7 +368,7 @@
     .empty-state-icon { font-size: 48px; margin-bottom: 4px; }
     .empty-state h3 { font-size: 18px; color: var(--cream); font-weight: 600; }
     .empty-state p { font-size: 14px; max-width: 280px; line-height: 1.6; }
- 
+
     /* ── Input Area ── */
     .input-area {
       padding: 16px 24px 20px;
@@ -394,7 +376,7 @@
       background: rgba(8,8,16,0.6);
       backdrop-filter: blur(10px);
     }
- 
+
     .input-box {
       display: flex; align-items: flex-end; gap: 10px;
       background: var(--surface2); border: 1px solid var(--border);
@@ -405,7 +387,7 @@
       border-color: rgba(240,180,41,0.35);
       box-shadow: 0 0 0 3px rgba(240,180,41,0.07);
     }
- 
+
     #msg-input {
       flex: 1; background: none; border: none; outline: none;
       color: var(--text); font-family: 'Outfit', sans-serif;
@@ -415,7 +397,7 @@
     }
     #msg-input::placeholder { color: var(--muted); }
     #msg-input::-webkit-scrollbar { display: none; }
- 
+
     .send-btn {
       width: 38px; height: 38px; border-radius: 10px;
       background: linear-gradient(135deg, var(--gold), var(--gold2));
@@ -427,12 +409,12 @@
     .send-btn:hover { transform: scale(1.05); box-shadow: 0 4px 16px rgba(240,180,41,0.4); }
     .send-btn:active { transform: scale(0.95); }
     .send-btn svg { width: 17px; height: 17px; fill: #1a0900; }
- 
+
     .input-hint {
       font-size: 11px; color: var(--muted);
       text-align: right; margin-top: 6px;
     }
- 
+
     /* ─── TOAST ────────────────────────────────────────────────── */
     .toast {
       position: fixed; bottom: 28px; left: 50%;
@@ -445,7 +427,7 @@
     }
     .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
     .toast.error { border-color: rgba(224,85,85,0.3); color: #f09090; }
- 
+
     /* ─── MOBILE ─────────────────────────────────────────────── */
     @media (max-width: 640px) {
       .sidebar { display: none; }
@@ -461,7 +443,7 @@
       /* prevent input from jumping when keyboard opens */
       .chat-main { position: relative; }
     }
- 
+
     /* ─── LOADING ────────────────────────────────────────────── */
     .loading {
       position: fixed; inset: 0;
@@ -479,7 +461,7 @@
       from { text-shadow: 0 0 10px rgba(240,180,41,0.3); }
       to   { text-shadow: 0 0 30px rgba(240,180,41,0.7), 0 0 60px rgba(240,180,41,0.2); }
     }
- 
+
     /* ── Typing indicator ── */
     .typing-row {
       display: flex; gap: 12px; padding: 4px 24px 8px;
@@ -501,7 +483,7 @@
       0%,60%,100% { transform: translateY(0); }
       30%          { transform: translateY(-6px); }
     }
- 
+
     /* ─── MOBILE MENU BTN & LOGOUT ──────────────────────────── */
     .mobile-menu-btn {
       display: none; background: none; border: none;
@@ -519,13 +501,13 @@
     }
     .mobile-logout-btn:hover { background: rgba(224,85,85,0.22); }
     .mobile-hide { display: flex; }
- 
+
     @media (max-width: 640px) {
       .mobile-menu-btn  { display: flex; }
       .mobile-logout-btn { display: flex; }
       .mobile-hide { display: none !important; }
     }
- 
+
     /* ─── MOBILE DRAWER ──────────────────────────────────────── */
     .mobile-drawer {
       display: none; position: fixed; inset: 0;
@@ -565,16 +547,16 @@
       margin-top: auto; padding: 16px;
       border-top: 1px solid var(--border);
     }
- 
+
   </style>
 </head>
 <body>
- 
+
 <!-- Loading -->
 <div class="loading" id="loading">
   <div class="loader-logo">✦ Lumina</div>
 </div>
- 
+
 <!-- AUTH SCREEN -->
 <div id="auth-screen">
   <div class="auth-card">
@@ -583,37 +565,28 @@
       <span class="auth-logo-text">Lumina</span>
     </div>
     <div class="auth-title" id="auth-title">Welcome back</div>
-    <div class="auth-subtitle" id="auth-subtitle">Sign in to continue chatting</div>
- 
-    <div class="auth-tabs">
-      <button class="auth-tab active" id="tab-login" onclick="switchTab('login')">Sign In</button>
-      <button class="auth-tab" id="tab-signup" onclick="switchTab('signup')">Create Account</button>
-    </div>
- 
-    <!-- Display name (signup only) -->
-    <div class="auth-field" id="field-name" style="display:none">
-      <label>Display Name</label>
-      <input type="text" id="input-name" placeholder="How should we call you?" maxlength="24" />
-    </div>
- 
+    <div class="auth-subtitle" id="auth-subtitle">Invite-only · Sign in to continue</div>
+
+    <!-- Registration disabled - login only -->
+
     <div class="auth-field">
       <label>Email Address</label>
       <input type="email" id="input-email" placeholder="you@example.com" />
     </div>
- 
+
     <div class="auth-field">
       <label>Password</label>
       <input type="password" id="input-password" placeholder="••••••••" />
     </div>
- 
+
     <button class="auth-btn" id="auth-btn" onclick="handleAuth()">Sign In</button>
     <div class="auth-error" id="auth-error"></div>
   </div>
 </div>
- 
+
 <!-- CHAT SCREEN -->
 <div id="chat-screen">
- 
+
   <!-- Sidebar -->
   <aside class="sidebar">
     <div class="sidebar-header">
@@ -626,7 +599,7 @@
         <span id="online-count">0 online</span>
       </div>
     </div>
- 
+
     <div class="sidebar-section-title">Rooms</div>
     <div class="room-list">
       <div class="room-item active" onclick="switchRoom('general')">
@@ -650,7 +623,7 @@
         <span class="room-name">music</span>
       </div>
     </div>
- 
+
     <div class="sidebar-footer">
       <div class="user-card">
         <div class="user-avatar" id="sidebar-avatar"></div>
@@ -668,7 +641,7 @@
       </div>
     </div>
   </aside>
- 
+
   <!-- Main Chat -->
   <main class="chat-main">
     <div class="chat-header">
@@ -697,7 +670,7 @@
         Logout
       </button>
     </div>
- 
+
     <!-- Mobile slide-in drawer for rooms + user info -->
     <div class="mobile-drawer" id="mobile-drawer" onclick="closeMobileMenu()">
       <div class="mobile-drawer-panel" onclick="event.stopPropagation()">
@@ -734,7 +707,7 @@
         </div>
       </div>
     </div>
- 
+
     <div class="messages-wrapper" id="messages-wrapper">
       <div class="empty-state" id="empty-state">
         <div class="empty-state-icon">💬</div>
@@ -742,7 +715,7 @@
         <p>Be the first to send a message in <strong>#<span id="empty-room">general</span></strong></p>
       </div>
     </div>
- 
+
     <div class="input-area">
       <div class="input-box">
         <textarea id="msg-input" placeholder="Message #general" rows="1"
@@ -757,10 +730,10 @@
     </div>
   </main>
 </div>
- 
+
 <!-- Toast -->
 <div class="toast" id="toast"></div>
- 
+
 <script>
 // ─── Firebase Config ───────────────────────────────────────────
 const firebaseConfig = {
@@ -773,11 +746,11 @@ const firebaseConfig = {
   appId: "1:1008255883121:web:b92e1601299f0f9319c8d0",
   measurementId: "G-X40VLSVKGK"
 };
- 
+
 firebase.initializeApp(firebaseConfig);
 const auth = firebase.auth();
 const db   = firebase.database();
- 
+
 // ─── State ────────────────────────────────────────────────────
 let currentUser   = null;
 let currentRoom   = 'general';
@@ -785,7 +758,7 @@ let messagesRef   = null;
 let lastMsgSender = null;
 let lastMsgTime   = null;
 let presenceRef   = null;
- 
+
 const ROOM_DESCS = {
   general: 'The main hub for all conversations',
   random:  'Anything and everything goes',
@@ -793,7 +766,7 @@ const ROOM_DESCS = {
   tech:    'Geek out about tech and code',
   music:   'For music lovers and creators'
 };
- 
+
 const AVATAR_COLORS = [
   'linear-gradient(135deg,#f0b429,#e07b39)',
   'linear-gradient(135deg,#a78bfa,#7c3aed)',
@@ -803,20 +776,20 @@ const AVATAR_COLORS = [
   'linear-gradient(135deg,#fb923c,#ea580c)',
   'linear-gradient(135deg,#4ade80,#16a34a)',
 ];
- 
+
 function getAvatarColor(uid) {
   let hash = 0;
   for (let i = 0; i < uid.length; i++) hash = (hash * 31 + uid.charCodeAt(i)) | 0;
   return AVATAR_COLORS[Math.abs(hash) % AVATAR_COLORS.length];
 }
- 
+
 function getInitials(name) {
   if (!name) return '?';
   const parts = name.trim().split(' ');
   if (parts.length >= 2) return (parts[0][0] + parts[1][0]).toUpperCase();
   return name.slice(0, 2).toUpperCase();
 }
- 
+
 // ─── Auth State Observer ──────────────────────────────────────
 auth.onAuthStateChanged(user => {
   document.getElementById('loading').classList.add('hidden');
@@ -828,57 +801,43 @@ auth.onAuthStateChanged(user => {
     showAuth();
   }
 });
- 
+
 // ─── Auth Helpers ─────────────────────────────────────────────
 let authMode = 'login';
- 
-function switchTab(mode) {
-  authMode = mode;
-  document.getElementById('tab-login').classList.toggle('active', mode === 'login');
-  document.getElementById('tab-signup').classList.toggle('active', mode === 'signup');
-  document.getElementById('field-name').style.display = mode === 'signup' ? 'block' : 'none';
-  document.getElementById('auth-title').textContent = mode === 'login' ? 'Welcome back' : 'Create account';
-  document.getElementById('auth-subtitle').textContent = mode === 'login' ? 'Sign in to continue chatting' : 'Join the Lumina community';
-  document.getElementById('auth-btn').textContent = mode === 'login' ? 'Sign In' : 'Create Account';
-  document.getElementById('auth-error').classList.remove('show');
-}
- 
+
+// Registration disabled — login only
+
 async function handleAuth() {
   const email    = document.getElementById('input-email').value.trim();
   const password = document.getElementById('input-password').value;
-  const nameVal  = document.getElementById('input-name').value.trim();
   const btn      = document.getElementById('auth-btn');
   const errEl    = document.getElementById('auth-error');
- 
+
   errEl.classList.remove('show');
   if (!email || !password) return showAuthError('Please fill in all fields.');
-  if (authMode === 'signup' && !nameVal) return showAuthError('Please enter a display name.');
-  if (password.length < 6) return showAuthError('Password must be at least 6 characters.');
- 
+
   btn.disabled = true;
-  btn.textContent = authMode === 'login' ? 'Signing in…' : 'Creating…';
- 
+  btn.textContent = 'Signing in…';
+
   try {
-    if (authMode === 'login') {
-      await auth.signInWithEmailAndPassword(email, password);
-    } else {
-      const cred = await auth.createUserWithEmailAndPassword(email, password);
-      await cred.user.updateProfile({ displayName: nameVal });
-      // save name to DB so others can see it
-      await db.ref(`users/${cred.user.uid}`).set({ displayName: nameVal, email });
-    }
+    await auth.signInWithEmailAndPassword(email, password);
   } catch (e) {
     btn.disabled = false;
-    btn.textContent = authMode === 'login' ? 'Sign In' : 'Create Account';
-    showAuthError(friendlyError(e.code));
+    btn.textContent = 'Sign In';
+    // Block registration attempts entirely
+    if (e.code === 'auth/user-not-found' || e.code === 'auth/invalid-credential') {
+      showAuthError('No account found. This app is invite-only.');
+    } else {
+      showAuthError(friendlyError(e.code));
+    }
   }
 }
- 
+
 function showAuthError(msg) {
   const el = document.getElementById('auth-error');
   el.textContent = msg; el.classList.add('show');
 }
- 
+
 function friendlyError(code) {
   const map = {
     'auth/user-not-found':     'No account found with this email.',
@@ -892,28 +851,28 @@ function friendlyError(code) {
   };
   return map[code] || 'Something went wrong. Please try again.';
 }
- 
+
 // ─── Show/Hide screens ────────────────────────────────────────
 function showAuth() {
   document.getElementById('auth-screen').style.display = 'flex';
   document.getElementById('chat-screen').classList.remove('visible');
   if (presenceRef) presenceRef.remove();
 }
- 
+
 function showChat() {
   document.getElementById('auth-screen').style.display = 'none';
   document.getElementById('chat-screen').classList.add('visible');
- 
+
   const name = currentUser.displayName || currentUser.email.split('@')[0];
   const color = getAvatarColor(currentUser.uid);
   const initials = getInitials(name);
- 
+
   // Sidebar user info
   const sidebarAvatar = document.getElementById('sidebar-avatar');
   sidebarAvatar.textContent = initials;
   sidebarAvatar.style.background = color;
   document.getElementById('sidebar-name').textContent = name;
- 
+
   // populate mobile header avatar + drawer
   const headerAvatar = document.getElementById('header-avatar');
   if (headerAvatar) { headerAvatar.textContent = initials; headerAvatar.style.background = color; }
@@ -921,13 +880,13 @@ function showChat() {
   if (drawerAvatar) { drawerAvatar.textContent = initials; drawerAvatar.style.background = color; }
   const drawerName = document.getElementById('drawer-name');
   if (drawerName) drawerName.textContent = name;
- 
+
   // Presence
   setupPresence();
   // Load first room
   switchRoom('general');
 }
- 
+
 // ─── Presence ─────────────────────────────────────────────────
 function setupPresence() {
   const uid = currentUser.uid;
@@ -935,7 +894,7 @@ function setupPresence() {
   presenceRef = db.ref(`presence/${uid}`);
   presenceRef.set({ name, online: true });
   presenceRef.onDisconnect().remove();
- 
+
   db.ref('presence').on('value', snap => {
     const data = snap.val() || {};
     const count = Object.keys(data).length;
@@ -943,23 +902,23 @@ function setupPresence() {
     document.getElementById('member-count-label').textContent = count;
   });
 }
- 
+
 // ─── Rooms ────────────────────────────────────────────────────
 function switchRoom(room) {
   currentRoom = room;
   lastMsgSender = null; lastMsgTime = null;
- 
+
   // Update sidebar highlight
   document.querySelectorAll('.room-item').forEach(el => {
     el.classList.toggle('active', el.querySelector('.room-name').textContent === room);
   });
- 
+
   // Update header
   document.getElementById('header-room').textContent = room;
   document.getElementById('header-desc').textContent = ROOM_DESCS[room] || '';
   document.getElementById('msg-input').placeholder = `Message #${room}`;
   document.getElementById('empty-room').textContent = room;
- 
+
   // Clear messages
   const wrapper = document.getElementById('messages-wrapper');
   wrapper.innerHTML = `<div class="empty-state" id="empty-state">
@@ -967,51 +926,51 @@ function switchRoom(room) {
     <h3>Start the conversation</h3>
     <p>Be the first to send a message in <strong>#${room}</strong></p>
   </div>`;
- 
+
   // Detach old listener
   if (messagesRef) messagesRef.off();
- 
+
   // Listen to new room
   // update mobile drawer active room
   document.querySelectorAll('.mobile-room-item').forEach(el => {
     el.classList.toggle('active-room', el.id === 'mr-' + room);
   });
- 
+
   messagesRef = db.ref(`rooms/${room}/messages`).orderByChild('timestamp').limitToLast(80);
   messagesRef.on('child_added', snap => {
     const msg = snap.val();
     appendMessage(msg, snap.key);
   });
 }
- 
+
 // ─── Messages ────────────────────────────────────────────────
 function appendMessage(msg, key) {
   const wrapper = document.getElementById('messages-wrapper');
- 
+
   // Remove empty state
   const emptyState = document.getElementById('empty-state');
   if (emptyState) emptyState.remove();
- 
+
   const isOwn = msg.uid === currentUser.uid;
   const time = new Date(msg.timestamp);
   const timeStr = time.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
- 
+
   // Check if consecutive (same sender within 3 minutes)
   const isConsecutive = (
     lastMsgSender === msg.uid &&
     lastMsgTime && (msg.timestamp - lastMsgTime) < 3 * 60 * 1000
   );
- 
+
   lastMsgSender = msg.uid;
   lastMsgTime = msg.timestamp;
- 
+
   const color = getAvatarColor(msg.uid);
   const initials = getInitials(msg.displayName);
- 
+
   const row = document.createElement('div');
   row.className = `msg-row${isOwn ? ' own' : ''}${isConsecutive ? ' consecutive' : ''}`;
   row.dataset.key = key;
- 
+
   row.innerHTML = `
     <div class="msg-avatar" style="background:${color}">${initials}</div>
     <div class="msg-body">
@@ -1022,21 +981,21 @@ function appendMessage(msg, key) {
       <div class="msg-bubble">${escHtml(msg.text)}</div>
     </div>
   `;
- 
+
   wrapper.appendChild(row);
   wrapper.scrollTop = wrapper.scrollHeight;
 }
- 
+
 async function sendMessage() {
   const input = document.getElementById('msg-input');
   const text = input.value.trim();
   if (!text) return;
- 
+
   const name = currentUser.displayName || currentUser.email.split('@')[0];
- 
+
   input.value = '';
   input.style.height = 'auto';
- 
+
   try {
     await db.ref(`rooms/${currentRoom}/messages`).push({
       text,
@@ -1048,26 +1007,26 @@ async function sendMessage() {
     showToast('Failed to send message.', true);
   }
 }
- 
+
 function handleKey(e) {
   if (e.key === 'Enter' && !e.shiftKey) {
     e.preventDefault();
     sendMessage();
   }
 }
- 
+
 function autoResize(el) {
   el.style.height = 'auto';
   el.style.height = Math.min(el.scrollHeight, 120) + 'px';
 }
- 
+
 // ─── Logout ───────────────────────────────────────────────────
 async function logout() {
   if (presenceRef) await presenceRef.remove();
   await auth.signOut();
   showToast('Signed out. See you soon!');
 }
- 
+
 // ─── Utilities ───────────────────────────────────────────────
 function escHtml(str) {
   return String(str)
@@ -1075,7 +1034,7 @@ function escHtml(str) {
     .replace(/>/g,'&gt;').replace(/"/g,'&quot;')
     .replace(/\n/g,'<br>');
 }
- 
+
 let toastTimer;
 function showToast(msg, isError = false) {
   const t = document.getElementById('toast');
@@ -1084,14 +1043,14 @@ function showToast(msg, isError = false) {
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => t.classList.remove('show'), 3000);
 }
- 
+
 // Enter to submit auth form
 document.addEventListener('keydown', e => {
   if (e.key === 'Enter' && document.getElementById('auth-screen').style.display !== 'none') {
     handleAuth();
   }
 });
- 
+
 // ─── Mobile drawer ─────────────────────────────────────────
 function toggleMobileMenu() {
   const d = document.getElementById('mobile-drawer');
@@ -1100,14 +1059,14 @@ function toggleMobileMenu() {
 function closeMobileMenu() {
   document.getElementById('mobile-drawer').classList.remove('open');
 }
- 
+
 // ─── Android keyboard fix ─────────────────────────────────────
 // When the soft keyboard opens, Android shrinks visualViewport.
 // We pin the chat container to that visible height so the input
 // bar is never buried under the keyboard.
 (function() {
   const chatScreen = document.getElementById('chat-screen');
- 
+
   function applyViewport() {
     if (!window.visualViewport) return;
     const h = window.visualViewport.height;
@@ -1118,12 +1077,12 @@ function closeMobileMenu() {
     const wrap = document.getElementById('messages-wrapper');
     if (wrap) wrap.scrollTop = wrap.scrollHeight;
   }
- 
+
   if (window.visualViewport) {
     window.visualViewport.addEventListener('resize', applyViewport);
     window.visualViewport.addEventListener('scroll', applyViewport);
   }
- 
+
   // Scroll to bottom when input gains focus (keyboard opens)
   document.getElementById('msg-input').addEventListener('focus', () => {
     setTimeout(() => {
