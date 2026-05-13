@@ -527,6 +527,79 @@
       font-family:'Playfair Display',serif;
       font-size:24px;color:var(--cream);letter-spacing:.5px;
     }
+
+    /* ── TYPING INDICATOR ── */
+    .typing-status{
+      display:flex; align-items:center; gap:6px;
+      font-size:11px; color:rgba(255,107,157,.9);
+      font-style:italic; margin-top:1px;
+      animation:fadeIn .3s ease;
+    }
+    @keyframes fadeIn{from{opacity:0;transform:translateY(-4px);}to{opacity:1;transform:translateY(0);}}
+    .typing-dots{display:flex;align-items:center;gap:3px;}
+    .typing-dots span{
+      width:4px;height:4px;border-radius:50%;
+      background:rgba(255,107,157,.9);
+      animation:typBounce 1.2s ease infinite;
+      display:inline-block;
+    }
+    .typing-dots span:nth-child(2){animation-delay:.18s;}
+    .typing-dots span:nth-child(3){animation-delay:.36s;}
+    @keyframes typBounce{
+      0%,60%,100%{transform:translateY(0);}
+      30%        {transform:translateY(-5px);}
+    }
+
+    /* ── REACTIONS ── */
+    .react-bar{
+      display:flex; flex-wrap:wrap; gap:4px;
+      padding:4px 4px 0; margin-top:2px;
+    }
+    .react-chip{
+      display:flex; align-items:center; gap:3px;
+      background:rgba(255,255,255,0.09);
+      border:1px solid rgba(255,255,255,0.18);
+      backdrop-filter:blur(8px);
+      border-radius:20px; padding:2px 8px;
+      font-size:13px; cursor:pointer;
+      transition:transform .12s, background .15s;
+      user-select:none;
+    }
+    .react-chip:active{transform:scale(.88);}
+    .react-chip.mine{
+      background:rgba(255,59,122,0.22);
+      border-color:rgba(255,59,122,0.4);
+    }
+    .react-chip-count{font-size:11px;color:rgba(255,255,255,.6);}
+
+    /* Reaction picker popup */
+    .react-picker{
+      position:absolute; z-index:100;
+      background:rgba(20,5,18,0.92);
+      backdrop-filter:blur(20px) saturate(180%);
+      -webkit-backdrop-filter:blur(20px) saturate(180%);
+      border:1px solid rgba(255,255,255,0.18);
+      border-radius:36px; padding:8px 12px;
+      display:flex; gap:6px; align-items:center;
+      box-shadow:0 8px 32px rgba(0,0,0,.5),
+                 inset 0 1px 0 rgba(255,255,255,.35);
+      animation:pickerPop .18s cubic-bezier(.22,1,.36,1) both;
+      white-space:nowrap;
+    }
+    @keyframes pickerPop{
+      from{opacity:0;transform:scale(.7) translateY(8px);}
+      to  {opacity:1;transform:scale(1) translateY(0);}
+    }
+    .react-picker span{
+      font-size:22px; cursor:pointer; line-height:1;
+      transition:transform .1s;
+      display:inline-block;
+    }
+    .react-picker span:active{transform:scale(1.3);}
+
+    /* Wrap msg-row so picker can be positioned */
+    .msg-wrap{position:relative;}
+
   </style>
 </head>
 <body>
@@ -581,9 +654,13 @@
     <div class="hdr-icon">💕</div>
     <div class="hdr-info">
       <div class="hdr-name">Lumina Chat</div>
-      <div class="hdr-sub">
-        <div class="hdr-dot"></div>
+      <div class="hdr-sub" id="hdr-sub-wrap">
+        <div class="hdr-dot" id="hdr-dot"></div>
         <span id="online-count">0 online</span>
+      </div>
+      <div class="typing-status" id="typing-status" style="display:none;">
+        <span class="typing-dots"><span></span><span></span><span></span></span>
+        <span id="typing-names"></span>
       </div>
     </div>
     <!-- Notification toggle -->
@@ -595,13 +672,7 @@
       <div class="notif-badge" id="notif-badge"></div>
     </button>
     <div class="hdr-avatar" id="hdr-avatar" onclick="togglePanel()"></div>
-    <button class="hdr-logout" onclick="logout()" title="Sign out">
-      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-        <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/>
-        <polyline points="16 17 21 12 16 7"/>
-        <line x1="21" y1="12" x2="9" y2="12"/>
-      </svg>
-    </button>
+
   </div>
 
   <!-- Messages -->
@@ -617,7 +688,7 @@
   <div class="input-area" id="input-area">
     <div class="input-row">
       <textarea id="msg-input" placeholder="Write something sweet…" rows="1"
-        onkeydown="handleKey(event)" oninput="autoResize(this)"></textarea>
+        onkeydown="handleKey(event)" oninput="autoResize(this);onInputTyping()"></textarea>
       <button class="send-btn" onclick="sendMessage()">
         <svg viewBox="0 0 24 24"><path d="M22 2L11 13M22 2L15 22L11 13L2 9L22 2Z"/></svg>
       </button>
@@ -758,6 +829,8 @@ function showChat(){
   document.getElementById('panel-email').textContent = me.email;
   setupPresence();
   setupReadBy();
+  setupTyping();
+  setupReactions();
   loadMessages();
   requestNotifPermission();
 }
@@ -975,14 +1048,20 @@ function appendMsg(msg, key){
 
   row.append(av,body);
 
+  // Wrap in msg-wrap for reaction positioning
+  const msgWrap = document.createElement('div');
+  msgWrap.className = 'msg-wrap';
+  msgWrap.dataset.key = key;
+  msgWrap.appendChild(row);
+
+  // Long-press / right-click opens reaction picker
+  addLongPress(bubble, (e)=> openPicker(e, msgWrap, key));
+
   requestAnimationFrame(()=>{
-    wrap.appendChild(row);
+    wrap.appendChild(msgWrap);
     wrap.scrollTop=wrap.scrollHeight;
-    // Mark as seen
     if(isDocumentVisible()) markAsSeen();
-    // Remove old seen rows then re-render (new message may shift them)
     refreshSeenIndicators();
-    // Notify
     sendBrowserNotif(msg);
   });
 }
@@ -1012,6 +1091,7 @@ async function sendMessage(){
   if(!text) return;
   const name=me.displayName||me.email.split('@')[0];
   inp.value=''; inp.style.height='auto';
+  clearTyping();
   try{
     await db.ref('rooms/'+ROOM+'/messages').push({
       text, uid:me.uid, displayName:name,
@@ -1030,6 +1110,7 @@ function autoResize(el){
 // ── Logout ────────────────────────────────────────────────────
 async function logout(){
   closePanel();
+  clearTyping();
   if(presRef) await presRef.remove();
   if(readByRef){readByRef.off();}
   db.ref('rooms/'+ROOM+'/readBy/'+me.uid).remove();
@@ -1075,6 +1156,178 @@ function showToast(msg,err=false){
     },350);
   },{passive:true});
 })();
+// ══════════════════════════════════════════════════════════════
+// TYPING INDICATOR
+// ══════════════════════════════════════════════════════════════
+let typingTimer = null;
+let typingRef   = null;
+const TYPING_TIMEOUT = 1800;
+
+function setupTyping(){
+  typingRef = db.ref('rooms/'+ROOM+'/typing');
+  typingRef.on('value', snap=>{
+    const data = snap.val() || {};
+    const others = Object.entries(data)
+      .filter(([uid]) => uid !== me.uid)
+      .filter(([,v]) => Date.now() - (v.ts||0) < 5000);
+    const statusEl  = document.getElementById('typing-status');
+    const namesEl   = document.getElementById('typing-names');
+    const subWrap   = document.getElementById('hdr-sub-wrap');
+    if(others.length){
+      const names = others.map(([,v])=>v.name).join(', ');
+      namesEl.textContent = names + (others.length===1?' is typing…':' are typing…');
+      statusEl.style.display = 'flex';
+      subWrap.style.display  = 'none';
+    } else {
+      statusEl.style.display = 'none';
+      subWrap.style.display  = 'flex';
+    }
+  });
+}
+
+function onInputTyping(){
+  if(!me || !typingRef) return;
+  const name = me.displayName || me.email.split('@')[0];
+  db.ref('rooms/'+ROOM+'/typing/'+me.uid).set({name, ts: Date.now()});
+  clearTimeout(typingTimer);
+  typingTimer = setTimeout(clearTyping, TYPING_TIMEOUT);
+}
+function clearTyping(){
+  if(!me) return;
+  db.ref('rooms/'+ROOM+'/typing/'+me.uid).remove();
+}
+
+// Hook typing events onto the textarea
+document.addEventListener('DOMContentLoaded', ()=>{
+  const inp = document.getElementById('msg-input');
+  inp.addEventListener('input', onInputTyping, {passive:true});
+});
+
+// ══════════════════════════════════════════════════════════════
+// REACTIONS
+// ══════════════════════════════════════════════════════════════
+const EMOJIS = ['❤️','😂','😮','😢','👍','🔥','✨','💕'];
+let reactionsRef = null;
+let allReactions = {};   // { msgKey: { uid: emoji } }
+let pickerEl     = null;
+let pickerTarget = null;
+
+function setupReactions(){
+  reactionsRef = db.ref('rooms/'+ROOM+'/reactions');
+  reactionsRef.on('value', snap=>{
+    allReactions = snap.val() || {};
+    refreshAllReactions();
+  });
+}
+
+function refreshAllReactions(){
+  // Re-render reaction bars for every visible message
+  document.querySelectorAll('.msg-wrap[data-key]').forEach(wrap=>{
+    renderReactBar(wrap, wrap.dataset.key);
+  });
+}
+
+function renderReactBar(wrap, key){
+  // Remove old bar
+  const old = wrap.querySelector('.react-bar');
+  if(old) old.remove();
+
+  const reacts = allReactions[key] || {};
+  const entries = Object.entries(reacts);
+  if(!entries.length) return;
+
+  // Count per emoji
+  const counts = {};
+  entries.forEach(([uid,emoji])=>{
+    counts[emoji] = (counts[emoji]||[]);
+    counts[emoji].push(uid);
+  });
+
+  const bar = document.createElement('div');
+  bar.className = 'react-bar';
+  // Position bar to align with bubble
+  const isOwn = wrap.querySelector('.msg-row.own') !== null;
+  bar.style.justifyContent = isOwn ? 'flex-end' : 'flex-start';
+  bar.style.paddingLeft    = isOwn ? '4px' : '42px'; // indent past avatar
+
+  Object.entries(counts).forEach(([emoji, uids])=>{
+    const chip = document.createElement('div');
+    chip.className = 'react-chip' + (uids.includes(me.uid) ? ' mine':'');
+    chip.innerHTML = emoji + '<span class="react-chip-count">'+uids.length+'</span>';
+    chip.addEventListener('click', ()=> toggleReaction(key, emoji));
+    bar.appendChild(chip);
+  });
+
+  // Insert after the msg-row inside this wrap
+  const row = wrap.querySelector('.msg-row');
+  if(row) row.after(bar);
+  else wrap.appendChild(bar);
+}
+
+function toggleReaction(key, emoji){
+  if(!me) return;
+  const path = 'rooms/'+ROOM+'/reactions/'+key+'/'+me.uid;
+  const current = (allReactions[key]||{})[me.uid];
+  if(current === emoji){
+    db.ref(path).remove();
+  } else {
+    db.ref(path).set(emoji);
+  }
+  closePicker();
+}
+
+function openPicker(e, wrapEl, key){
+  e.stopPropagation();
+  closePicker();
+  pickerTarget = key;
+
+  pickerEl = document.createElement('div');
+  pickerEl.className = 'react-picker';
+  EMOJIS.forEach(em=>{
+    const s = document.createElement('span');
+    s.textContent = em;
+    s.addEventListener('click', ev=>{ ev.stopPropagation(); toggleReaction(key,em); });
+    pickerEl.appendChild(s);
+  });
+
+  // Position above the bubble
+  const rect = wrapEl.getBoundingClientRect();
+  const isOwn = wrapEl.querySelector('.msg-row.own') !== null;
+  pickerEl.style.position = 'fixed';
+  pickerEl.style.bottom   = (window.innerHeight - rect.top + 6) + 'px';
+  pickerEl.style.left     = isOwn
+    ? 'auto'
+    : Math.max(8, rect.left) + 'px';
+  pickerEl.style.right    = isOwn
+    ? Math.max(8, window.innerWidth - rect.right) + 'px'
+    : 'auto';
+  document.body.appendChild(pickerEl);
+
+  // Close on outside click
+  setTimeout(()=>{
+    document.addEventListener('click', closePicker, {once:true});
+  }, 10);
+}
+
+function closePicker(){
+  if(pickerEl){ pickerEl.remove(); pickerEl=null; }
+}
+
+// Long-press detection for mobile
+function addLongPress(el, callback){
+  let timer = null;
+  let moved = false;
+  el.addEventListener('touchstart', e=>{
+    moved = false;
+    timer = setTimeout(()=>{ if(!moved) callback(e); }, 480);
+  },{passive:true});
+  el.addEventListener('touchmove',  ()=>{ moved=true; clearTimeout(timer); },{passive:true});
+  el.addEventListener('touchend',   ()=> clearTimeout(timer),{passive:true});
+  el.addEventListener('touchcancel',()=> clearTimeout(timer),{passive:true});
+  // Desktop: right-click
+  el.addEventListener('contextmenu', e=>{ e.preventDefault(); callback(e); });
+}
+
 </script>
 </body>
 </html>
