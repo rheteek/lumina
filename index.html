@@ -837,14 +837,38 @@ function showChat(){
 
 // ── Presence ──────────────────────────────────────────────────
 function setupPresence(){
-  const name=me.displayName||me.email.split('@')[0];
-  presRef=db.ref('presence/'+me.uid);
-  presRef.set({name,online:true});
+  const name = me.displayName || me.email.split('@')[0];
+  presRef = db.ref('presence/' + me.uid);
+
+  // Write presence with a server timestamp (same as White Room)
+  presRef.set({ name, online: true, ts: firebase.database.ServerValue.TIMESTAMP });
+
+  // Clean up on disconnect — works even on browser close
   presRef.onDisconnect().remove();
-  db.ref('presence').on('value',snap=>{
-    const n=Object.keys(snap.val()||{}).length;
-    document.getElementById('online-count').textContent=n+' online';
+
+  // Count only fresh entries (ignore stale/crashed sessions)
+  db.ref('presence').on('value', snap => {
+    const now   = Date.now();
+    const STALE = 35 * 1000; // 35 seconds
+
+    let count = 0;
+    snap.forEach(child => {
+      const d = child.val();
+      if (!d.ts || (now - d.ts) < STALE) count++;
+    });
+
+    const countEl = document.getElementById('online-count');
+    if (countEl) countEl.textContent = count + ' online';
+
+    // Green dot: full brightness when others online, dim when alone
+    const dot = document.getElementById('hdr-dot');
+    if (dot) dot.style.opacity = count > 1 ? '1' : '0.4';
   });
+
+  // Heartbeat every 25s — keeps our entry fresh so we're never marked stale
+  setInterval(() => {
+    if (me && presRef) presRef.update({ ts: firebase.database.ServerValue.TIMESTAMP });
+  }, 25000);
 }
 
 // ── Read receipts (Seen) ──────────────────────────────────────
