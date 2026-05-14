@@ -870,8 +870,6 @@ function refreshSeenIndicators(){
   // Others who have seen (exclude self)
   const others = Object.entries(readByData)
     .filter(([uid])=>uid!==me.uid);
-  if(!others.length) return;
-
   // Find all own message rows
   const ownRows = [...document.querySelectorAll('.msg-row.own[data-key]')];
   if(!ownRows.length) return;
@@ -882,14 +880,16 @@ function refreshSeenIndicators(){
   let lastSeenRow = null;
   let seenBy = [];
 
-  ownRows.forEach(row=>{
-    const rowKey = row.dataset.key;
-    const viewers = others.filter(([,v])=>v.key && v.key >= rowKey);
-    if(viewers.length){
-      lastSeenRow = row;
-      seenBy = viewers;
-    }
-  });
+  if(others.length){
+    ownRows.forEach(row=>{
+      const rowKey = row.dataset.key;
+      const viewers = others.filter(([,v])=>v.key && v.key >= rowKey);
+      if(viewers.length){
+        lastSeenRow = row;
+        seenBy = viewers;
+      }
+    });
+  }
 
   if(lastSeenRow && seenBy.length){
     const sr = document.createElement('div');
@@ -908,9 +908,6 @@ function refreshSeenIndicators(){
       : 'Seen by '+seenBy.length;
     sr.appendChild(lbl);
     lastSeenRow.after(sr);
-    // Update tick on that message bubble
-    const tick=lastSeenRow.querySelector('.msg-tick');
-    if(tick){tick.textContent='✓✓';tick.classList.add('seen');}
   }
 
   // Update ticks: delivered = ✓✓ grey, seen = ✓✓ pink
@@ -1041,7 +1038,7 @@ function appendMsg(msg, key){
   if(isOwn){
     const tk=document.createElement('span');
     tk.className='msg-tick';
-    tk.textContent='✓';
+    tk.textContent='✓✓'; // delivered (grey) by default — turns green when seen
     tr.appendChild(tk);
   }
   body.appendChild(tr);
