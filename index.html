@@ -738,6 +738,7 @@ let lastUid = null, lastTs = null;
 let lastMsgKey = null;
 let readByData = {};
 let notifEnabled = false;
+let initialLoadDone = false;
 const ROOM = 'general';
 
 // ── Floating heart particles ──────────────────────────────────
@@ -929,6 +930,14 @@ async function requestNotifPermission(){
   if(Notification.permission==='granted'){
     notifEnabled=true;
     updateNotifBtn();
+  } else if(Notification.permission==='default'){
+    // Auto-prompt on login after a short delay
+    setTimeout(async()=>{
+      const perm = await Notification.requestPermission();
+      notifEnabled = perm==='granted';
+      if(notifEnabled) showToast('💜 Push notifications ON');
+      updateNotifBtn();
+    }, 1500);
   }
 }
 async function toggleNotifications(){
@@ -951,26 +960,47 @@ function updateNotifBtn(){
   const badge=document.getElementById('notif-badge');
   if(notifEnabled){
     btn.style.color='var(--lavender)';
+    btn.title='Notifications ON — click to turn off';
+    btn.innerHTML=`<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/>
+      <path d="M13.73 21a2 2 0 0 1-3.46 0"/>
+    </svg><div class="notif-badge" id="notif-badge"></div>`;
     badge.classList.remove('show');
   } else {
-    btn.style.color='';
+    btn.style.color='var(--muted)';
+    btn.title='Notifications OFF — click to enable';
+    btn.innerHTML=`<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M13.73 21a2 2 0 0 1-3.46 0"/>
+      <path d="M18.63 13A17.89 17.89 0 0 1 18 8"/>
+      <path d="M6.26 6.26A5.86 5.86 0 0 0 6 8c0 7-3 9-3 9h14"/>
+      <path d="M18 8a6 6 0 0 0-9.33-5"/>
+      <line x1="1" y1="1" x2="23" y2="23"/>
+    </svg><div class="notif-badge show" id="notif-badge" style="background:var(--muted)"></div>`;
   }
 }
 function sendBrowserNotif(msg){
-  if(!notifEnabled) return;
-  if(!document.hidden) return;
   if(msg.uid===me.uid) return;
+  // In-app toast when tab is visible
+  if(!document.hidden){
+    // Already visible in chat — no extra alert needed
+    return;
+  }
+  if(!notifEnabled) return;
   if(!('Notification' in window)||Notification.permission!=='granted') return;
   try{
-    const n=new Notification('💜 LUMINA',{
-      body: `${msg.displayName}: ${msg.text.slice(0,80)}`,
+    const senderName = msg.displayName || 'Someone';
+    const body = msg.text ? msg.text.slice(0,100) : '💜';
+    const n=new Notification('💜 ' + senderName,{
+      body: body,
       icon: 'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><text y=".9em" font-size="90">💜</text></svg>',
+      badge: 'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><text y=".9em" font-size="90">💜</text></svg>',
       tag: 'lumina-msg',
       renotify: true,
-      silent: false
+      silent: false,
+      vibrate: [200, 100, 200]
     });
     n.onclick=()=>{window.focus();n.close();};
-    setTimeout(()=>n.close(),5000);
+    setTimeout(()=>n.close(),6000);
   }catch(e){}
 }
 
@@ -983,9 +1013,14 @@ function loadMessages(){
     <p>Your space is ready.<br/>Say something beautiful...</p>
   </div>`;
   lastUid=null; lastTs=null; lastMsgKey=null;
+  initialLoadDone=false;
   if(msgsRef) msgsRef.off();
   msgsRef=db.ref('rooms/'+ROOM+'/messages')
     .orderByChild('timestamp').limitToLast(80);
+
+  // Mark initial batch as done after first fetch completes
+  msgsRef.once('value', ()=>{ initialLoadDone=true; });
+
   msgsRef.on('child_added',snap=>appendMsg(snap.val(),snap.key));
 }
 
@@ -994,6 +1029,9 @@ function appendMsg(msg, key){
   const wrap=document.getElementById('messages-wrap');
   const empty=document.getElementById('empty-state');
   if(empty) empty.remove();
+
+  // Fire push notification for new incoming messages (not history)
+  if(initialLoadDone) sendBrowserNotif(msg);
 
   const isOwn = msg.uid===me.uid;
   const isSeq = lastUid===msg.uid && lastTs && (msg.timestamp-lastTs)<180000;
