@@ -300,9 +300,62 @@
       display:flex; align-items:center; justify-content:center;
       font-weight:700; border:1.5px solid rgba(224,64,251,.3);
       -webkit-font-smoothing:antialiased;
+      overflow:hidden;
     }
+    .av img{ width:100%; height:100%; object-fit:cover; border-radius:50%; }
     .av-sm{width:28px;height:28px;font-size:10px;}
     .av-md{width:32px;height:32px;font-size:11px;}
+
+    /* Header avatar with photo */
+    .hdr-avatar img{ width:100%; height:100%; object-fit:cover; border-radius:50%; }
+    .hdr-avatar{ overflow:hidden; }
+
+    /* Panel avatar with photo */
+    .panel-av{ overflow:hidden; }
+    .panel-av img{ width:100%; height:100%; object-fit:cover; border-radius:50%; }
+
+    /* Profile picture upload area in modal */
+    .prof-pic-wrap{
+      position:relative; width:88px; height:88px;
+      margin:0 auto 20px; cursor:pointer;
+    }
+    .prof-pic-av{
+      width:88px; height:88px; border-radius:50%;
+      background:linear-gradient(135deg,rgba(224,64,251,.2),rgba(144,0,201,.2));
+      color:var(--rose); display:flex; align-items:center; justify-content:center;
+      font-size:28px; font-weight:700;
+      border:2px solid rgba(224,64,251,.5);
+      box-shadow:0 4px 20px rgba(224,64,251,.25);
+      overflow:hidden;
+    }
+    .prof-pic-av img{ width:100%; height:100%; object-fit:cover; border-radius:50%; }
+    .prof-pic-cam{
+      position:absolute; bottom:2px; right:2px;
+      width:26px; height:26px; border-radius:50%;
+      background:linear-gradient(135deg,var(--rose),var(--rose3));
+      display:flex; align-items:center; justify-content:center;
+      box-shadow:0 2px 8px rgba(224,64,251,.5);
+      border:2px solid var(--bg2);
+      pointer-events:none;
+    }
+    .prof-pic-cam svg{ width:13px; height:13px; fill:#fff; }
+    .prof-pic-remove{
+      display:none; width:100%; padding:8px;
+      background:rgba(255,59,48,.1); border:1px solid rgba(255,59,48,.2);
+      border-radius:10px; color:#ff8080;
+      font-family:'Share Tech Mono',monospace; font-size:12px;
+      cursor:pointer; margin-bottom:12px; transition:background .15s;
+      align-items:center; justify-content:center; gap:6px;
+    }
+    .prof-pic-remove.show{ display:flex; }
+    .prof-pic-remove:hover{ background:rgba(255,59,48,.18); }
+    .prof-pic-uploading{
+      position:absolute; inset:0; border-radius:50%;
+      background:rgba(10,0,16,.7); display:none;
+      align-items:center; justify-content:center;
+      font-size:11px; color:var(--rose); letter-spacing:1px;
+    }
+    .prof-pic-uploading.show{ display:flex; }
 
     /* Message rows */
     .msg-row{
@@ -489,6 +542,103 @@
       transition:background .15s,color .15s;
     }
     .panel-close:hover{background:rgba(255,255,255,.14);color:var(--cream);}
+    .panel-btn-rose{
+      width:100%;padding:13px 16px;margin-top:8px;
+      background:rgba(224,64,251,.1);border:1px solid rgba(224,64,251,.22);
+      border-radius:14px;color:var(--rose);
+      font-family:'Share Tech Mono',monospace;font-size:14px;font-weight:500;
+      cursor:pointer;display:flex;align-items:center;gap:8px;
+      transition:background .15s;
+    }
+    .panel-btn-rose:hover{background:rgba(224,64,251,.2);}
+    .panel-btn-warn{
+      width:100%;padding:13px 16px;margin-top:8px;
+      background:rgba(255,160,0,.08);border:1px solid rgba(255,160,0,.22);
+      border-radius:14px;color:#ffb300;
+      font-family:'Share Tech Mono',monospace;font-size:14px;font-weight:500;
+      cursor:pointer;display:flex;align-items:center;gap:8px;
+      transition:background .15s;
+    }
+    .panel-btn-warn:hover{background:rgba(255,160,0,.15);}
+    /* Profile Modal */
+    .prof-modal-overlay{
+      position:fixed;inset:0;background:rgba(0,0,0,.6);
+      backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);
+      z-index:400;display:flex;align-items:center;justify-content:center;
+      opacity:0;pointer-events:none;transition:opacity .22s;padding:20px;
+    }
+    .prof-modal-overlay.open{opacity:1;pointer-events:all;}
+    .prof-modal{
+      width:100%;max-width:360px;border-radius:24px;
+      padding:32px 28px 24px;
+      animation:fadeUp .25s cubic-bezier(.22,1,.36,1) both;
+    }
+    .prof-modal h3{
+      font-family:'Orbitron',sans-serif;font-size:14px;color:var(--rose);
+      letter-spacing:2px;text-transform:uppercase;margin-bottom:20px;text-align:center;
+    }
+    .prof-modal input{
+      width:100%;padding:13px 16px;border-radius:14px;
+      color:var(--cream);font-family:'Share Tech Mono',monospace;font-size:15px;
+      outline:none;margin-bottom:14px;
+      background:rgba(255,255,255,.06);
+      border:1px solid rgba(224,64,251,.25);
+      transition:border-color .2s,box-shadow .2s;
+    }
+    .prof-modal input:focus{
+      border-color:rgba(224,64,251,.6);
+      box-shadow:0 0 0 3px rgba(224,64,251,.15);
+    }
+    .prof-modal input::placeholder{color:var(--muted);}
+    .prof-modal-btns{display:flex;gap:10px;margin-top:4px;}
+    .prof-modal-btns button{
+      flex:1;padding:12px;border-radius:14px;
+      font-family:'Share Tech Mono',monospace;font-size:14px;
+      cursor:pointer;border:none;transition:opacity .15s;
+    }
+    .prof-modal-btns .btn-confirm{
+      background:linear-gradient(135deg,var(--rose),var(--rose3));
+      color:#fff;box-shadow:0 4px 14px rgba(224,64,251,.35);
+    }
+    .prof-modal-btns .btn-cancel{
+      background:rgba(255,255,255,.07);
+      border:1px solid rgba(255,255,255,.1);color:var(--muted);
+    }
+    .prof-modal-btns button:active{opacity:.8;}
+    /* Confirm danger modal */
+    .danger-modal-overlay{
+      position:fixed;inset:0;background:rgba(0,0,0,.65);
+      backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);
+      z-index:400;display:flex;align-items:center;justify-content:center;
+      opacity:0;pointer-events:none;transition:opacity .22s;padding:20px;
+    }
+    .danger-modal-overlay.open{opacity:1;pointer-events:all;}
+    .danger-modal{
+      width:100%;max-width:340px;border-radius:24px;
+      padding:32px 28px 24px;text-align:center;
+      animation:fadeUp .25s cubic-bezier(.22,1,.36,1) both;
+    }
+    .danger-modal .dm-icon{font-size:40px;margin-bottom:12px;}
+    .danger-modal h3{
+      font-family:'Orbitron',sans-serif;font-size:13px;color:var(--danger);
+      letter-spacing:2px;text-transform:uppercase;margin-bottom:10px;
+    }
+    .danger-modal p{font-size:13px;color:var(--muted);line-height:1.6;margin-bottom:20px;}
+    .danger-modal-btns{display:flex;gap:10px;}
+    .danger-modal-btns button{
+      flex:1;padding:12px;border-radius:14px;
+      font-family:'Share Tech Mono',monospace;font-size:14px;
+      cursor:pointer;border:none;transition:opacity .15s;
+    }
+    .danger-modal-btns .btn-danger{
+      background:rgba(255,59,48,.18);border:1px solid rgba(255,59,48,.35);
+      color:#ff8080;
+    }
+    .danger-modal-btns .btn-cancel2{
+      background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.1);
+      color:var(--muted);
+    }
+    .danger-modal-btns button:active{opacity:.8;}
 
     /* ══════════════════════════════════════════════════════════
        TOAST
@@ -704,7 +854,24 @@
       <div class="panel-email" id="panel-email"></div>
     </div>
     <div class="panel-body">
-      <button class="panel-btn" onclick="logout()">
+      <!-- Set Profile -->
+      <button class="panel-btn-rose" onclick="openProfileModal()">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/>
+          <circle cx="12" cy="7" r="4"/>
+        </svg>
+        Set Profile
+      </button>
+      <!-- Reset Password -->
+      <button class="panel-btn-warn" onclick="sendPasswordReset()">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="3" y="11" width="18" height="11" rx="2" ry="2"/>
+          <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
+        </svg>
+        Reset Password
+      </button>
+      <!-- Sign Out -->
+      <button class="panel-btn" onclick="logout()" style="margin-top:8px;">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/>
           <polyline points="16 17 21 12 16 7"/>
@@ -712,6 +879,58 @@
         </svg>
         Sign Out
       </button>
+      <!-- Remove Account (danger) -->
+      <button class="panel-btn" onclick="openDangerModal()" style="margin-top:8px;background:rgba(255,59,48,.05);border-color:rgba(255,59,48,.15);">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <polyline points="3 6 5 6 21 6"/>
+          <path d="M19 6l-1 14H6L5 6"/>
+          <path d="M10 11v6M14 11v6"/>
+          <path d="M9 6V4h6v2"/>
+        </svg>
+        Remove Account
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- Profile Edit Modal -->
+<div class="prof-modal-overlay" id="prof-modal-overlay" onclick="closeProfModal()">
+  <div class="prof-modal glass" onclick="event.stopPropagation()">
+    <h3>✏️ Edit Profile</h3>
+
+    <!-- Photo upload area -->
+    <div class="prof-pic-wrap" onclick="document.getElementById('prof-pic-input').click()">
+      <div class="prof-pic-av" id="prof-pic-av"></div>
+      <div class="prof-pic-cam">
+        <svg viewBox="0 0 24 24"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+      </div>
+      <div class="prof-pic-uploading" id="prof-pic-uploading">↑</div>
+    </div>
+    <input type="file" id="prof-pic-input" accept="image/*" style="display:none" onchange="handlePicSelected(event)"/>
+
+    <!-- Remove photo button (visible only when photo exists) -->
+    <button class="prof-pic-remove" id="prof-pic-remove-btn" onclick="removeProfilePic(event)">
+      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14H6L5 6"/><path d="M9 6V4h6v2"/></svg>
+      Remove photo
+    </button>
+
+    <input type="text" id="prof-name-input" placeholder="Your display name…" maxlength="32" autocomplete="off"/>
+    <div class="prof-modal-btns">
+      <button class="btn-cancel" onclick="closeProfModal()">Cancel</button>
+      <button class="btn-confirm" onclick="saveProfile()">Save</button>
+    </div>
+  </div>
+</div>
+
+<!-- Danger Confirm Modal -->
+<div class="danger-modal-overlay" id="danger-modal-overlay" onclick="closeDangerModal()">
+  <div class="danger-modal glass" onclick="event.stopPropagation()">
+    <div class="dm-icon">⚠️</div>
+    <h3>Remove Account</h3>
+    <p>This will permanently delete your account. This action cannot be undone.</p>
+    <div class="danger-modal-btns">
+      <button class="btn-cancel2" onclick="closeDangerModal()">Cancel</button>
+      <button class="btn-danger" onclick="removeAccount()">Delete</button>
     </div>
   </div>
 </div>
@@ -734,12 +953,15 @@ const db   = firebase.database();
 
 // ── State ─────────────────────────────────────────────────────
 let me = null, msgsRef = null, presRef = null, readByRef = null;
-let lastUid = null, lastTs = null;
-let lastMsgKey = null;
+let lastUid = null, lastTs = null, lastMsgKey = null;
+let lastDateStr = null;
 let readByData = {};
 let notifEnabled = false;
 let initialLoadDone = false;
 let swReg = null;
+let unreadCount = 0;
+let userPhotos = {};   // uid → base64 data URL cache
+let myPhotoURL = null; // current user's photo
 const ROOM = 'general';
 
 // ── Register Service Worker (required for Android Chrome notifications) ──
@@ -782,6 +1004,20 @@ function initials(name){
   if(!name) return '?';
   const p=name.trim().split(/\s+/);
   return p.length>1?(p[0][0]+p[1][0]).toUpperCase():name.slice(0,2).toUpperCase();
+}
+
+// Set an avatar element to either a photo or initials
+function setAvatarEl(el, photoURL, name){
+  el.innerHTML = '';
+  if(photoURL){
+    const img = document.createElement('img');
+    img.src = photoURL;
+    img.alt = name || '';
+    img.onerror = ()=>{ el.innerHTML=''; el.textContent=initials(name); };
+    el.appendChild(img);
+  } else {
+    el.textContent = initials(name);
+  }
 }
 
 // ── Auth observer ─────────────────────────────────────────────
@@ -838,20 +1074,54 @@ function showChat(){
   document.getElementById('auth-screen').style.display='none';
   document.getElementById('chat-screen').classList.add('visible');
   const name = me.displayName || me.email.split('@')[0];
-  const ini  = initials(name);
-  document.getElementById('hdr-avatar').textContent  = ini;
-  document.getElementById('panel-av').textContent    = ini;
+  // Show initials first; setupUserPhotos will update once RTDB data arrives
+  setAvatarEl(document.getElementById('hdr-avatar'), null, name);
+  setAvatarEl(document.getElementById('panel-av'),   null, name);
   document.getElementById('panel-name').textContent  = name;
   document.getElementById('panel-email').textContent = me.email;
   setupPresence();
   setupReadBy();
   setupTyping();
   setupReactions();
+  setupUserPhotos();
   loadMessages();
   requestNotifPermission();
 }
 
-// ── Presence ──────────────────────────────────────────────────
+// ── User Photos (RTDB, no Storage cost) ──────────────────────
+function setupUserPhotos(){
+  db.ref('users').on('value', snap=>{
+    const data = snap.val() || {};
+    // Cache all photos
+    Object.entries(data).forEach(([uid, u])=>{
+      userPhotos[uid] = u.photoURL || null;
+    });
+    // Update own avatars live
+    if(me){
+      myPhotoURL = userPhotos[me.uid] || null;
+      const name = me.displayName || me.email.split('@')[0];
+      setAvatarEl(document.getElementById('hdr-avatar'), myPhotoURL, name);
+      setAvatarEl(document.getElementById('panel-av'),   myPhotoURL, name);
+      // Update modal preview if it's open
+      const overlay = document.getElementById('prof-modal-overlay');
+      if(overlay.classList.contains('open')){
+        setAvatarEl(document.getElementById('prof-pic-av'), myPhotoURL, name);
+        document.getElementById('prof-pic-remove-btn')
+          .classList.toggle('show', !!myPhotoURL);
+      }
+    }
+    // Refresh already-rendered message avatars
+    document.querySelectorAll('.av[data-uid]').forEach(el=>{
+      const uid = el.dataset.uid;
+      if(userPhotos[uid] !== undefined){
+        const name = el.dataset.name || '';
+        setAvatarEl(el, userPhotos[uid], name);
+      }
+    });
+  });
+}
+
+
 function setupPresence(){
   const name=me.displayName||me.email.split('@')[0];
   presRef=db.ref('presence/'+me.uid);
@@ -988,6 +1258,11 @@ function updateNotifBtn(){
 }
 function sendBrowserNotif(msg){
   if(msg.uid===me.uid) return;
+  // Title badge for unread messages
+  if(document.hidden && initialLoadDone){
+    unreadCount++;
+    document.title = '('+unreadCount+') Lumina 💜';
+  }
   // In-app toast when tab is visible
   if(!document.hidden){
     // Already visible in chat — no extra alert needed
@@ -1020,7 +1295,7 @@ function loadMessages(){
     <h3>YOU'RE CONNECTED</h3>
     <p>Your space is ready.<br/>Say something beautiful...</p>
   </div>`;
-  lastUid=null; lastTs=null; lastMsgKey=null;
+  lastUid=null; lastTs=null; lastMsgKey=null; lastDateStr=null;
   initialLoadDone=false;
   if(msgsRef) msgsRef.off();
   msgsRef=db.ref('rooms/'+ROOM+'/messages')
@@ -1046,6 +1321,16 @@ function appendMsg(msg, key){
   const isGap = lastUid && lastUid!==msg.uid;
   lastUid=msg.uid; lastTs=msg.timestamp; lastMsgKey=key;
 
+  // Date divider
+  const msgDate = new Date(msg.timestamp);
+  const today = new Date();
+  const yesterday = new Date(today); yesterday.setDate(today.getDate()-1);
+  const msgDateStr = msgDate.toDateString();
+  let dateLabel = '';
+  if(msgDateStr === today.toDateString()) dateLabel = 'Today';
+  else if(msgDateStr === yesterday.toDateString()) dateLabel = 'Yesterday';
+  else dateLabel = msgDate.toLocaleDateString([],{weekday:'long',month:'short',day:'numeric'});
+
   const timeStr=new Date(msg.timestamp)
     .toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
 
@@ -1055,7 +1340,9 @@ function appendMsg(msg, key){
 
   const av=document.createElement('div');
   av.className='av av-md';
-  av.textContent=initials(msg.displayName);
+  av.dataset.uid  = msg.uid;
+  av.dataset.name = msg.displayName || '';
+  setAvatarEl(av, userPhotos[msg.uid] || null, msg.displayName);
 
   const body=document.createElement('div');
   body.className='msg-body';
@@ -1096,6 +1383,14 @@ function appendMsg(msg, key){
   addLongPress(bubble, (e)=> openPicker(e, msgWrap, key));
 
   requestAnimationFrame(()=>{
+    // Insert date divider if date changed
+    if(msgDateStr !== lastDateStr){
+      lastDateStr = msgDateStr;
+      const dl = document.createElement('div');
+      dl.className = 'day-label';
+      dl.textContent = dateLabel;
+      wrap.appendChild(dl);
+    }
     wrap.appendChild(msgWrap);
     wrap.scrollTop=wrap.scrollHeight;
     if(isDocumentVisible()) markAsSeen();
@@ -1118,7 +1413,12 @@ document.addEventListener('DOMContentLoaded',()=>{
   }
 });
 document.addEventListener('visibilitychange',()=>{
-  if(!document.hidden) markAsSeen();
+  if(!document.hidden){
+    markAsSeen();
+    // Clear title notification counter
+    unreadCount = 0;
+    document.title = 'Lumina 💜';
+  }
 });
 
 // ── Send ──────────────────────────────────────────────────────
@@ -1142,6 +1442,126 @@ function handleKey(e){
 function autoResize(el){
   el.style.height='auto';
   el.style.height=Math.min(el.scrollHeight,100)+'px';
+}
+
+// ── Profile Modal ─────────────────────────────────────────────
+function openProfileModal(){
+  closePanel();
+  const name = me.displayName || me.email.split('@')[0];
+  document.getElementById('prof-name-input').value = name;
+  setAvatarEl(document.getElementById('prof-pic-av'), myPhotoURL, name);
+  document.getElementById('prof-pic-remove-btn').classList.toggle('show', !!myPhotoURL);
+  document.getElementById('prof-modal-overlay').classList.add('open');
+  setTimeout(()=>document.getElementById('prof-name-input').focus(), 200);
+}
+function closeProfModal(){
+  document.getElementById('prof-modal-overlay').classList.remove('open');
+  document.getElementById('prof-pic-input').value = '';
+}
+
+// Resize image to max 200px via canvas, return a data URL (base64 JPEG ~20-40 KB)
+function resizeImage(file, maxSize=200){
+  return new Promise(resolve=>{
+    const img = new Image();
+    const url = URL.createObjectURL(file);
+    img.onload = ()=>{
+      URL.revokeObjectURL(url);
+      const scale = Math.min(maxSize/img.width, maxSize/img.height, 1);
+      const w = Math.round(img.width * scale);
+      const h = Math.round(img.height * scale);
+      const c = document.createElement('canvas');
+      c.width = w; c.height = h;
+      c.getContext('2d').drawImage(img, 0, 0, w, h);
+      resolve(c.toDataURL('image/jpeg', 0.82));
+    };
+    img.src = url;
+  });
+}
+
+async function handlePicSelected(e){
+  const file = e.target.files[0];
+  if(!file) return;
+  const uploading = document.getElementById('prof-pic-uploading');
+  uploading.classList.add('show');
+  try{
+    const dataURL = await resizeImage(file);
+    // Save base64 to RTDB — free, uses existing database
+    await db.ref('users/'+me.uid+'/photoURL').set(dataURL);
+    showToast('Photo updated 💜');
+  }catch(err){
+    showToast('Failed to save photo.', true);
+  }finally{
+    uploading.classList.remove('show');
+  }
+}
+
+async function removeProfilePic(e){
+  e.stopPropagation();
+  const uploading = document.getElementById('prof-pic-uploading');
+  uploading.classList.add('show');
+  try{
+    await db.ref('users/'+me.uid+'/photoURL').remove();
+    showToast('Photo removed.');
+  }catch(err){
+    showToast('Failed to remove photo.', true);
+  }finally{
+    uploading.classList.remove('show');
+  }
+}
+
+async function saveProfile(){
+  const name = document.getElementById('prof-name-input').value.trim();
+  if(!name){ showToast('Name cannot be empty.', true); return; }
+  try{
+    await auth.currentUser.updateProfile({ displayName: name });
+    me = auth.currentUser;
+    setAvatarEl(document.getElementById('hdr-avatar'), myPhotoURL, name);
+    setAvatarEl(document.getElementById('panel-av'),   myPhotoURL, name);
+    document.getElementById('panel-name').textContent = name;
+    db.ref('presence/'+me.uid).update({ name });
+    closeProfModal();
+    showToast('Profile updated 💜');
+  }catch(e){
+    showToast('Failed to update profile.', true);
+  }
+}
+
+// ── Reset Password ────────────────────────────────────────────
+async function sendPasswordReset(){
+  closePanel();
+  if(!me || !me.email){ showToast('No email on file.', true); return; }
+  try{
+    await auth.sendPasswordResetEmail(me.email);
+    showToast('Reset email sent to '+me.email+' 💜');
+  }catch(e){
+    showToast('Failed to send reset email.', true);
+  }
+}
+
+// ── Remove Account Modal ──────────────────────────────────────
+function openDangerModal(){
+  closePanel();
+  document.getElementById('danger-modal-overlay').classList.add('open');
+}
+function closeDangerModal(){
+  document.getElementById('danger-modal-overlay').classList.remove('open');
+}
+async function removeAccount(){
+  closeDangerModal();
+  try{
+    clearTyping();
+    if(presRef) await presRef.remove();
+    if(readByRef){ readByRef.off(); }
+    db.ref('rooms/'+ROOM+'/readBy/'+me.uid).remove();
+    await auth.currentUser.delete();
+    showToast('Account removed. Goodbye 💜');
+  }catch(e){
+    if(e.code === 'auth/requires-recent-login'){
+      showToast('Please sign out and sign in again to delete.', true);
+    } else {
+      showToast('Failed to remove account.', true);
+    }
+  }
 }
 
 // ── Logout ────────────────────────────────────────────────────
