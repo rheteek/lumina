@@ -9,6 +9,8 @@
   <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-database-compat.js"></script>
+  <!-- Firebase config is in firebase-config.js — add that file to .gitignore -->
+  <script src="firebase-config.js"></script>
 
   <style>
     *,*::before,*::after{box-sizing:border-box;margin:0;padding:0;}
@@ -782,6 +784,112 @@
     /* Wrap msg-row so picker can be positioned */
     .msg-wrap{position:relative;}
 
+    /* ── Users List Panel ─────────────────────────────────────── */
+    .users-overlay{
+      position:fixed;inset:0;z-index:200;
+      background:rgba(0,0,0,.55);
+      backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);
+      opacity:0;pointer-events:none;transition:opacity .22s;
+    }
+    .users-overlay.open{opacity:1;pointer-events:all;}
+    .users-panel{
+      position:absolute;left:0;top:0;bottom:0;width:300px;max-width:88vw;
+      border-radius:0 24px 24px 0;
+      display:flex;flex-direction:column;
+      transform:translateX(-100%);
+      transition:transform .28s cubic-bezier(.4,0,.2,1);
+    }
+    .users-overlay.open .users-panel{transform:translateX(0);}
+    .users-hdr{
+      padding:22px 20px 14px;
+      display:flex;align-items:center;justify-content:space-between;
+      border-bottom:1px solid rgba(255,255,255,.07);
+      background:linear-gradient(160deg,rgba(224,64,251,.07) 0%,transparent 100%);
+      border-radius:0 24px 0 0;
+    }
+    .users-hdr-title{
+      font-family:'Syne',sans-serif;font-size:13px;font-weight:700;
+      color:var(--rose);letter-spacing:.15em;text-transform:uppercase;
+    }
+    .users-hdr-count{
+      font-size:11px;color:var(--muted);
+      background:rgba(224,64,251,.1);border:1px solid rgba(224,64,251,.15);
+      padding:3px 10px;border-radius:20px;letter-spacing:.04em;
+    }
+    .users-close{
+      width:30px;height:30px;border-radius:50%;
+      background:rgba(255,255,255,.06);border:none;
+      color:var(--muted);font-size:14px;cursor:pointer;
+      display:flex;align-items:center;justify-content:center;
+      transition:background .15s;
+    }
+    .users-close:hover{background:rgba(255,255,255,.14);color:var(--cream);}
+    .users-section-label{
+      font-size:10px;color:var(--muted);letter-spacing:.12em;
+      text-transform:uppercase;padding:14px 20px 6px;
+      opacity:.6;
+    }
+    .users-list{
+      flex:1;overflow-y:auto;padding:6px 0 12px;
+    }
+    .users-list::-webkit-scrollbar{width:3px;}
+    .users-list::-webkit-scrollbar-thumb{background:rgba(224,64,251,.2);border-radius:2px;}
+    .user-row{
+      display:flex;align-items:center;gap:12px;
+      padding:10px 16px;
+      border-radius:14px;margin:2px 10px;
+      transition:background .15s;
+    }
+    .user-row:hover{background:rgba(224,64,251,.07);}
+    .user-row .av{
+      width:38px;height:38px;font-size:13px;flex-shrink:0;
+    }
+    .user-info{flex:1;min-width:0;}
+    .user-name-row{
+      display:flex;align-items:center;gap:7px;
+    }
+    .user-display-name{
+      font-size:13px;font-weight:500;color:var(--cream);
+      white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+    }
+    .user-you-tag{
+      font-size:9px;color:var(--rose);
+      background:rgba(224,64,251,.12);border:1px solid rgba(224,64,251,.2);
+      padding:1px 6px;border-radius:6px;letter-spacing:.05em;flex-shrink:0;
+    }
+    .user-status-text{
+      font-size:11px;color:var(--muted);margin-top:2px;
+    }
+    .user-status-text.is-online{color:rgba(76,210,96,.85);}
+    .status-dot{
+      width:8px;height:8px;border-radius:50%;flex-shrink:0;
+      border:1.5px solid var(--bg2);
+    }
+    .status-dot.online{
+      background:#4cd260;
+      box-shadow:0 0 7px rgba(76,210,96,.7);
+    }
+    .status-dot.offline{
+      background:rgba(156,77,204,.35);
+    }
+    /* Header users button */
+    .users-btn{
+      position:relative;width:36px;height:36px;border-radius:50%;
+      background:rgba(224,64,251,.08);border:1px solid rgba(224,64,251,.15);
+      color:var(--muted);display:flex;align-items:center;justify-content:center;
+      cursor:pointer;transition:background .15s,color .15s;flex-shrink:0;
+    }
+    .users-btn:hover{background:rgba(224,64,251,.18);color:var(--rose);}
+    .users-badge{
+      position:absolute;top:-3px;right:-3px;
+      min-width:16px;height:16px;border-radius:8px;
+      background:linear-gradient(135deg,var(--rose),var(--rose3));
+      color:#fff;font-size:9px;font-weight:700;
+      display:none;align-items:center;justify-content:center;
+      padding:0 4px;border:1.5px solid var(--bg1);
+    }
+    .users-badge.show{display:flex;}
+
   </style>
 </head>
 <body>
@@ -841,6 +949,16 @@
         <span id="typing-names"></span>
       </div>
     </div>
+    <!-- Users list toggle -->
+    <button class="users-btn" id="users-btn" onclick="toggleUserList()" title="Members">
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/>
+        <circle cx="9" cy="7" r="4"/>
+        <path d="M23 21v-2a4 4 0 0 0-3-3.87"/>
+        <path d="M16 3.13a4 4 0 0 1 0 7.75"/>
+      </svg>
+      <div class="users-badge" id="users-badge"></div>
+    </button>
     <!-- Notification toggle -->
     <button class="notif-btn" id="notif-btn" onclick="toggleNotifications()" title="Notifications">
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -870,6 +988,24 @@
       <button class="send-btn" onclick="sendMessage()">
         <svg viewBox="0 0 24 24"><path d="M22 2L11 13M22 2L15 22L11 13L2 9L22 2Z"/></svg>
       </button>
+    </div>
+  </div>
+</div>
+
+<!-- Users List Panel -->
+<div class="users-overlay" id="users-overlay" onclick="closeUserList()">
+  <div class="users-panel glass" onclick="event.stopPropagation()">
+    <div class="users-hdr">
+      <div>
+        <div class="users-hdr-title">Members</div>
+      </div>
+      <div style="display:flex;align-items:center;gap:10px;">
+        <div class="users-hdr-count" id="users-hdr-count">0 online</div>
+        <button class="users-close" onclick="closeUserList()">✕</button>
+      </div>
+    </div>
+    <div class="users-list" id="users-list">
+      <!-- populated by renderUserList() -->
     </div>
   </div>
 </div>
@@ -961,15 +1097,7 @@
 
 <script>
 // ── Firebase ──────────────────────────────────────────────────
-firebase.initializeApp({
-  apiKey: "AIzaSyBzUaAuJ0_EG-fcKrCGXHMCFcx7vzUIjmw",
-  authDomain: "lumina-chat-21207.firebaseapp.com",
-  databaseURL: "https://lumina-chat-21207-default-rtdb.asia-southeast1.firebasedatabase.app",
-  projectId: "lumina-chat-21207",
-  storageBucket: "lumina-chat-21207.firebasestorage.app",
-  messagingSenderId: "1008255883121",
-  appId: "1:1008255883121:web:b92e1601299f0f9319c8d0",
-});
+firebase.initializeApp(window.__FIREBASE_CONFIG__);
 const auth = firebase.auth();
 const db   = firebase.database();
 
@@ -1140,19 +1268,122 @@ function setupUserPhotos(){
         setAvatarEl(el, userPhotos[uid], name);
       }
     });
-  });
-}
+  }); // end db.ref('users').on
+} // end setupUserPhotos
 
 
 function setupPresence(){
-  const name=me.displayName||me.email.split('@')[0];
-  presRef=db.ref('presence/'+me.uid);
-  presRef.set({name,online:true});
-  presRef.onDisconnect().remove();
-  db.ref('presence').on('value',snap=>{
-    const n=Object.keys(snap.val()||{}).length;
-    document.getElementById('online-count').textContent=n+' online';
+  const name = me.displayName || me.email.split('@')[0];
+  presRef = db.ref('presence/' + me.uid);
+
+  // Write online status — persist entry with lastSeen on disconnect
+  presRef.set({ uid: me.uid, name, online: true, lastSeen: null });
+  presRef.onDisconnect().update({
+    online:   false,
+    lastSeen: firebase.database.ServerValue.TIMESTAMP
   });
+
+  // Listen for all presence changes → update header count + user list
+  db.ref('presence').on('value', snap => {
+    const data = snap.val() || {};
+    const online = Object.values(data).filter(u => u.online).length;
+    document.getElementById('online-count').textContent = online + ' online';
+    renderUserList(data);
+  });
+}
+
+// ── Relative time helper ──────────────────────────────────────
+function relativeTime(ts){
+  if(!ts) return 'a while ago';
+  const diff = Date.now() - ts;
+  const s = Math.floor(diff / 1000);
+  if(s < 60)  return 'just now';
+  const m = Math.floor(s / 60);
+  if(m < 60)  return m + 'm ago';
+  const h = Math.floor(m / 60);
+  if(h < 24)  return h + 'h ago';
+  const d = Math.floor(h / 24);
+  if(d === 1) return 'yesterday';
+  if(d < 7)   return d + 'd ago';
+  return new Date(ts).toLocaleDateString([], { month:'short', day:'numeric' });
+}
+
+// ── Render user list ──────────────────────────────────────────
+function renderUserList(presenceData){
+  const list = document.getElementById('users-list');
+  if(!list) return;
+
+  const users = Object.values(presenceData);
+  // Sort: online first, then by lastSeen descending
+  users.sort((a, b) => {
+    if(a.online && !b.online) return -1;
+    if(!a.online && b.online) return 1;
+    return (b.lastSeen || 0) - (a.lastSeen || 0);
+  });
+
+  const onlineUsers  = users.filter(u => u.online);
+  const offlineUsers = users.filter(u => !u.online);
+
+  // Update badge
+  const badge = document.getElementById('users-badge');
+  if(badge){
+    badge.textContent = onlineUsers.length;
+    badge.classList.toggle('show', onlineUsers.length > 0);
+  }
+  // Update header count
+  const countEl = document.getElementById('users-hdr-count');
+  if(countEl) countEl.textContent = onlineUsers.length + ' online';
+
+  let html = '';
+
+  if(onlineUsers.length){
+    html += `<div class="users-section-label">Online — ${onlineUsers.length}</div>`;
+    onlineUsers.forEach(u => { html += userRowHTML(u, true); });
+  }
+  if(offlineUsers.length){
+    html += `<div class="users-section-label">Offline — ${offlineUsers.length}</div>`;
+    offlineUsers.forEach(u => { html += userRowHTML(u, false); });
+  }
+
+  list.innerHTML = html;
+
+  // Hydrate avatars after innerHTML (photos from userPhotos cache)
+  list.querySelectorAll('.av[data-uid]').forEach(el => {
+    const uid = el.dataset.uid;
+    const name = el.dataset.name || '';
+    setAvatarEl(el, userPhotos[uid] || null, name);
+  });
+}
+
+function userRowHTML(u, online){
+  const isMe = me && u.uid === me.uid;
+  const statusText = online
+    ? 'Online'
+    : (u.lastSeen ? 'Last seen ' + relativeTime(u.lastSeen) : 'Offline');
+  return `
+    <div class="user-row">
+      <div class="av" data-uid="${u.uid}" data-name="${u.name||''}"></div>
+      <div class="user-info">
+        <div class="user-name-row">
+          <span class="user-display-name">${u.name || 'Unknown'}</span>
+          ${isMe ? '<span class="user-you-tag">you</span>' : ''}
+        </div>
+        <div class="user-status-text${online?' is-online':''}">${statusText}</div>
+      </div>
+      <div class="status-dot ${online?'online':'offline'}"></div>
+    </div>`;
+}
+
+// ── User List open/close ──────────────────────────────────────
+function toggleUserList(){
+  const ov = document.getElementById('users-overlay');
+  ov.classList.contains('open') ? closeUserList() : openUserList();
+}
+function openUserList(){
+  document.getElementById('users-overlay').classList.add('open');
+}
+function closeUserList(){
+  document.getElementById('users-overlay').classList.remove('open');
 }
 
 // ── Read receipts (Seen) ──────────────────────────────────────
