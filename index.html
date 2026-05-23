@@ -1112,8 +1112,10 @@ let notifEnabled = false;
 let initialLoadDone = false;
 let swReg = null;
 let unreadCount = 0;
-let userPhotos = {};   // uid → base64 data URL cache
-let myPhotoURL = null; // current user's photo
+let userPhotos      = {};   // uid → base64 photo cache
+let myPhotoURL      = null; // current user's photo
+let allUsersData    = {};   // uid → { name, email, uid }  — permanent registry
+let allPresenceData = {};   // uid → { online, lastSeen }  — live status
 const ROOM = 'general';
 
 // ── Register Service Worker (required for Android Chrome notifications) ──
@@ -1231,6 +1233,8 @@ function showChat(){
   setAvatarEl(document.getElementById('panel-av'),   null, name);
   document.getElementById('panel-name').textContent  = name;
   document.getElementById('panel-email').textContent = me.email;
+  // ── Write to permanent user registry (all registered members) ──
+  db.ref('users/'+me.uid).update({ uid: me.uid, name, email: me.email });
   setupPresence();
   setupReadBy();
   setupTyping();
@@ -1241,20 +1245,18 @@ function showChat(){
 }
 
 // ── User Photos (RTDB, no Storage cost) ──────────────────────
+// ── User Photos & Registry (RTDB) ────────────────────────────
 function setupUserPhotos(){
   db.ref('users').on('value', snap=>{
-    const data = snap.val() || {};
-    // Cache all photos
-    Object.entries(data).forEach(([uid, u])=>{
+    allUsersData = snap.val() || {};
+    Object.entries(allUsersData).forEach(([uid, u])=>{
       userPhotos[uid] = u.photoURL || null;
     });
-    // Update own avatars live
     if(me){
       myPhotoURL = userPhotos[me.uid] || null;
       const name = me.displayName || me.email.split('@')[0];
       setAvatarEl(document.getElementById('hdr-avatar'), myPhotoURL, name);
       setAvatarEl(document.getElementById('panel-av'),   myPhotoURL, name);
-      // Update modal preview if it's open
       const overlay = document.getElementById('prof-modal-overlay');
       if(overlay.classList.contains('open')){
         setAvatarEl(document.getElementById('prof-pic-av'), myPhotoURL, name);
@@ -1262,34 +1264,51 @@ function setupUserPhotos(){
           .classList.toggle('show', !!myPhotoURL);
       }
     }
-    // Refresh already-rendered message avatars
     document.querySelectorAll('.av[data-uid]').forEach(el=>{
       const uid = el.dataset.uid;
-      if(userPhotos[uid] !== undefined){
-        const name = el.dataset.name || '';
-        setAvatarEl(el, userPhotos[uid], name);
-      }
+      if(userPhotos[uid] !== undefined)
+        setAvatarEl(el, userPhotos[uid], el.dataset.name || '');
     });
-  }); // end db.ref('users').on
-} // end setupUserPhotos
+    mergeAndRenderUsers();
+  });
+}
 
-
+// ── Presence (status only — name lives in users/) ─────────────
 function setupPresence(){
-  const name = me.displayName || me.email.split('@')[0];
   presRef = db.ref('presence/' + me.uid);
-
-  // Write online status — persist entry with lastSeen on disconnect
-  presRef.set({ uid: me.uid, name, online: true, lastSeen: null });
+  // update() keeps lastSeen intact — never overwrite it on reconnect
+  presRef.update({ online: true });
   presRef.onDisconnect().update({
     online:   false,
     lastSeen: firebase.database.ServerValue.TIMESTAMP
   });
-
-  // Listen for all presence changes → update header count + user list
+  // Listen to ALL presence changes → re-render user list
   db.ref('presence').on('value', snap => {
-    const data   = snap.val() || {};
-    renderUserList(data);
+    allPresenceData = snap.val() || {};
+    mergeAndRenderUsers();
   });
+}
+
+// ── Merge users registry + presence → render ─────────────────
+function mergeAndRenderUsers(){
+  const rows = Object.keys(allUsersData).map(uid => {
+    const u    = allUsersData[uid]    || {};
+    const pres = allPresenceData[uid] || {};
+    return {
+      uid,
+      name:     u.name     || 'Member',
+      photoURL: u.photoURL || null,
+      online:   pres.online    || false,
+      lastSeen: pres.lastSeen  || null,
+    };
+  });
+  // Online first, then offline sorted by lastSeen (most recent first)
+  rows.sort((a, b) => {
+    if(a.online && !b.online) return -1;
+    if(!a.online && b.online) return 1;
+    return (b.lastSeen || 0) - (a.lastSeen || 0);
+  });
+  renderUserList(rows);
 }
 
 // ── Last-seen time — shows actual clock time e.g. "5:10 AM" ──
@@ -1304,69 +1323,62 @@ function lastSeenTime(ts){
   return d.toLocaleDateString([],{month:'short',day:'numeric'})+' '+time;
 }
 
-// ── Render user list ──────────────────────────────────────────
-function renderUserList(presenceData){
+// ── Render user list (receives pre-merged array from mergeAndRenderUsers) ──
+function renderUserList(users){
   const list = document.getElementById('users-list');
   if(!list) return;
 
-  const users = Object.values(presenceData);
-  // Sort: online first, then by lastSeen descending
-  users.sort((a, b) => {
-    if(a.online && !b.online) return -1;
-    if(!a.online && b.online) return 1;
-    return (b.lastSeen || 0) - (a.lastSeen || 0);
-  });
-
-  const onlineUsers  = users.filter(u => u.online);
+  const onlineUsers  = users.filter(u =>  u.online);
   const offlineUsers = users.filter(u => !u.online);
 
-  // Update badge
+  // Badge: online count
   const badge = document.getElementById('users-badge');
   if(badge){
     badge.textContent = onlineUsers.length;
     badge.classList.toggle('show', onlineUsers.length > 0);
   }
-  // Update header count
   const countEl = document.getElementById('users-hdr-count');
   if(countEl) countEl.textContent = onlineUsers.length + ' online';
 
   let html = '';
-
   if(onlineUsers.length){
     html += `<div class="users-section-label">Online — ${onlineUsers.length}</div>`;
-    onlineUsers.forEach(u => { html += userRowHTML(u, true); });
+    onlineUsers.forEach(u => { html += userRowHTML(u); });
   }
   if(offlineUsers.length){
     html += `<div class="users-section-label">Offline — ${offlineUsers.length}</div>`;
-    offlineUsers.forEach(u => { html += userRowHTML(u, false); });
+    offlineUsers.forEach(u => { html += userRowHTML(u); });
+  }
+  if(!html){
+    html = '<div class="users-section-label" style="text-align:center;padding:28px 0;opacity:.5;">No members yet</div>';
   }
 
   list.innerHTML = html;
 
-  // Hydrate avatars after innerHTML (photos from userPhotos cache)
+  // Hydrate avatars from photo cache
   list.querySelectorAll('.av[data-uid]').forEach(el => {
-    const uid = el.dataset.uid;
-    const name = el.dataset.name || '';
-    setAvatarEl(el, userPhotos[uid] || null, name);
+    setAvatarEl(el, userPhotos[el.dataset.uid] || null, el.dataset.name || '');
   });
 }
 
-function userRowHTML(u, online){
-  const isMe = me && u.uid === me.uid;
-  const statusText = online
+function userRowHTML(u){
+  const isMe       = me && u.uid === me.uid;
+  const statusText = u.online
     ? 'Online'
-    : (u.lastSeen ? 'Last seen at ' + lastSeenTime(u.lastSeen) : 'Offline');
+    : (u.lastSeen ? 'Last seen at ' + lastSeenTime(u.lastSeen) : 'Never active');
+  const safeNameAttr = (u.name||'').replace(/"/g,'&quot;');
+  const safeName     = u.name || 'Member';
   return `
     <div class="user-row">
-      <div class="av" data-uid="${u.uid}" data-name="${u.name||''}"></div>
+      <div class="av" data-uid="${u.uid}" data-name="${safeNameAttr}"></div>
       <div class="user-info">
         <div class="user-name-row">
-          <span class="user-display-name">${u.name || 'Unknown'}</span>
+          <span class="user-display-name">${safeName}</span>
           ${isMe ? '<span class="user-you-tag">you</span>' : ''}
         </div>
-        <div class="user-status-text${online?' is-online':''}">${statusText}</div>
+        <div class="user-status-text${u.online?' is-online':''}">${statusText}</div>
       </div>
-      <div class="status-dot ${online?'online':'offline'}"></div>
+      <div class="status-dot ${u.online?'online':'offline'}"></div>
     </div>`;
 }
 
@@ -1767,7 +1779,7 @@ async function saveProfile(){
     setAvatarEl(document.getElementById('hdr-avatar'), myPhotoURL, name);
     setAvatarEl(document.getElementById('panel-av'),   myPhotoURL, name);
     document.getElementById('panel-name').textContent = name;
-    db.ref('presence/'+me.uid).update({ name });
+    db.ref('users/'+me.uid).update({ name });
     closeProfModal();
     showToast('Profile updated 💜');
   }catch(e){
