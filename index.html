@@ -166,10 +166,14 @@ input::placeholder,textarea::placeholder{color:var(--faint)}
 @media (pointer:coarse){.bub{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}}
 
 /* ── Reaction picker ── */
-#picker{position:fixed;z-index:30;display:flex;align-items:center;gap:2px;padding:4px;background:var(--raised);border:1px solid var(--line);border-radius:999px}
-#picker button{min-width:38px;height:38px;border-radius:999px;font-size:20px;display:grid;place-items:center}
-#picker button:hover,#picker button.on{background:var(--hover)}
-#picker .txt{font-size:13px;padding:0 12px;color:var(--muted);font-weight:500}
+#picker{position:fixed;z-index:30;display:flex;flex-direction:column;gap:2px;padding:6px;background:var(--raised);border:1px solid var(--line);border-radius:18px}
+#picker .emo{display:flex;gap:2px}
+#picker .emo button{min-width:38px;height:38px;border-radius:999px;font-size:20px;display:grid;place-items:center}
+#picker .emo button:hover,#picker .emo button.on{background:var(--hover)}
+#picker .acts{display:flex;gap:2px;border-top:1px solid var(--line);margin-top:4px;padding-top:4px}
+#picker .acts button{flex:1;height:36px;border-radius:10px;font-size:14px;font-weight:500;color:var(--muted);padding:0 10px}
+#picker .acts button:hover{background:var(--hover)}
+#picker .acts .del{color:var(--danger)}
 
 /* ── Profile ── */
 .pad{flex:1;min-height:0;padding-bottom:32px}
@@ -227,11 +231,11 @@ div.row{cursor:pointer}
 .pbtn.line{background:transparent;border:1px solid var(--line);color:var(--text)}
 .pbtn:disabled{opacity:.55;cursor:default}
 .pbtn.lg{height:44px;padding:0 26px;font-size:15px}
-#find-card{display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center;padding:8px 24px 28px}
-#find-card .nm{display:flex;align-items:center;justify-content:center;gap:6px;font-size:20px;font-weight:700;margin-top:8px}
-#find-card .un{color:var(--muted)}
-#find-card .cardact{display:flex;gap:10px;margin-top:14px;flex-wrap:wrap;justify-content:center}
-#find-card .cancel{margin-top:6px;font-size:14px}
+#find-card,#bg-card{display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center;padding:8px 24px 28px}
+#find-card .nm,#bg-card .nm{display:flex;align-items:center;justify-content:center;gap:6px;font-size:20px;font-weight:700;margin-top:8px}
+#find-card .un,#bg-card .un{color:var(--muted)}
+#find-card .cardact,#bg-card .cardact{display:flex;gap:10px;margin-top:14px;flex-wrap:wrap;justify-content:center}
+#find-card .cancel,#bg-card .cancel{margin-top:6px;font-size:14px}
 #notice{display:flex;align-items:center;gap:12px;padding:12px 16px calc(12px + env(safe-area-inset-bottom));background:var(--panel);border-top:1px solid var(--line);color:var(--muted);font-size:14px}
 #notice span{flex:1}
 #new-list{flex:1;min-height:120px;padding-bottom:12px}
@@ -239,6 +243,20 @@ div.row{cursor:pointer}
   dialog{margin:auto auto 0;width:100%;max-width:none;border-radius:20px 20px 0 0;border-bottom:0}
   dialog#dlg-photo{margin:auto;width:min(92vw,420px);border-radius:20px;border-bottom:1px solid var(--line)}
 }
+
+/* ── Deleted messages, blocking, admin, danger zone ── */
+.bub.gone,.mine .bub.gone{background:transparent;border:1px dashed var(--line);color:var(--muted);font-style:italic}
+.row-btn small{float:right;color:var(--muted)}
+.pbtn.warnline{background:transparent;border:1px solid var(--danger);color:var(--danger)}
+#bg-card .un.off{color:var(--danger);font-weight:600}
+#dlg-msg .dlg-b,#dlg-chat .dlg-b{gap:10px;padding-top:4px}
+.danger-zone{margin:64px 16px 28px;color:var(--muted);font-size:13.5px}
+.danger-zone summary{cursor:pointer;padding:10px 4px;list-style:none;user-select:none}
+.danger-zone summary::-webkit-details-marker{display:none}
+.danger-zone summary::before{content:"▸  "}
+.danger-zone[open] summary::before{content:"▾  "}
+.danger-zone p{margin:4px 4px 12px}
+.danger-zone .btn{width:100%}
 
 /* ── Photos ── */
 .bub.img{padding:4px 4px 6px}
@@ -276,6 +294,7 @@ dialog#dlg-img{width:min(96vw,900px)}
   <symbol id="i-userplus" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-3.4 3.2-5.5 6.5-5.5s5.9 2.1 6.5 5.5"/><path d="M19 8v6M16 11h6"/></symbol>
   <symbol id="i-verified" viewBox="0 0 24 24"><path d="M12.00 1.70 L15.33 3.96 L19.28 4.72 L20.04 8.67 L22.30 12.00 L20.04 15.33 L19.28 19.28 L15.33 20.04 L12.00 22.30 L8.67 20.04 L4.72 19.28 L3.96 15.33 L1.70 12.00 L3.96 8.67 L4.72 4.72 L8.67 3.96Z" fill="currentColor" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><path d="M8.1 12.4l2.7 2.7 5.2-5.6" fill="none" stroke="#fff" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></symbol>
   <symbol id="i-image" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><circle cx="9" cy="10" r="1.6"/><path d="M4 17l5-4.5 3.5 3L16 12l4 4"/></symbol>
+  <symbol id="i-more" viewBox="0 0 24 24"><circle cx="12" cy="5" r="1.5" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.5" fill="currentColor" stroke="none"/><circle cx="12" cy="19" r="1.5" fill="currentColor" stroke="none"/></symbol>
   <symbol id="i-chev" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></symbol>
 </defs></svg>
 
@@ -324,7 +343,7 @@ dialog#dlg-img{width:min(96vw,900px)}
 
     <section id="v-list" class="page">
       <header class="bar">
-        <h1>Chats</h1>
+        <h1 data-app>Cognito</h1>
         <button class="icon" id="b-find" aria-label="Find people"><svg class="ic"><use href="#i-userplus"/></svg></button>
         <button class="me" id="b-me" aria-label="Your profile"></button>
       </header>
@@ -364,8 +383,17 @@ dialog#dlg-img{width:min(96vw,900px)}
         </div>
 
         <div class="group">
+          <label class="toggle"><span>Hide last seen &amp; online<small>Contacts won’t see when you were last active</small></span><input type="checkbox" id="pf-hide"><i></i></label>
+          <button class="row-btn" id="pf-blocked" type="button">Blocked users <small id="pf-blocked-n"></small></button>
+        </div>
+
+        <div class="group">
           <label class="toggle"><span>Notifications<small>Alert me about new messages while the app is in the background</small></span><input type="checkbox" id="pf-notif"><i></i></label>
           <label class="toggle"><span>Message sound<small>Play a short tone for new messages</small></span><input type="checkbox" id="pf-sound"><i></i></label>
+        </div>
+
+        <div class="group" id="pf-admin" hidden>
+          <button class="row-btn" id="pf-bg" type="button">Manage users</button>
         </div>
 
         <div class="group">
@@ -373,13 +401,11 @@ dialog#dlg-img{width:min(96vw,900px)}
           <button class="row-btn" id="pf-out">Sign out</button>
         </div>
 
-        <div class="group" id="pf-admin" hidden>
-          <button class="row-btn" id="pf-bg" type="button">Manage verified badges</button>
-        </div>
-
-        <div class="group">
-          <button class="row-btn danger" id="pf-del">Delete account…</button>
-        </div>
+        <details class="danger-zone" id="pf-dz">
+          <summary>Danger zone</summary>
+          <p>Deleting your account permanently removes your profile, photo and contacts. This can’t be undone.</p>
+          <button class="btn warn" id="pf-del" type="button">Delete my account…</button>
+        </details>
       </div>
     </section>
 
@@ -397,6 +423,7 @@ dialog#dlg-img{width:min(96vw,900px)}
         <button class="icon back" id="c-back" aria-label="Back to chats"><svg class="ic"><use href="#i-back"/></svg></button>
         <span id="c-av"></span>
         <div class="who"><div id="c-name"></div><div id="c-status"></div></div>
+        <button class="icon" id="c-more" type="button" aria-label="More options"><svg class="ic"><use href="#i-more"/></svg></button>
       </header>
       <div id="msgs" class="scroll" role="log" aria-live="polite">
         <div id="more-wrap" hidden><button id="more" type="button">Load earlier messages</button></div>
@@ -452,10 +479,45 @@ dialog#dlg-img{width:min(96vw,900px)}
   <div id="ph-body"></div>
 </dialog>
 
-<dialog id="dlg-bg" aria-label="Verified badges">
-  <div class="dlg-h"><h2>Verified badges</h2><button class="icon" id="bg-x" aria-label="Close"><svg class="ic"><use href="#i-x"/></svg></button></div>
+<dialog id="dlg-bg" aria-label="Manage users">
+  <div class="dlg-h">
+    <button class="icon" id="bg-back" aria-label="Back" hidden><svg class="ic"><use href="#i-back"/></svg></button>
+    <h2 id="bg-title">Manage users</h2>
+    <button class="icon" id="bg-x" aria-label="Close"><svg class="ic"><use href="#i-x"/></svg></button>
+  </div>
   <div id="bg-wrap"><input id="bg-q" type="search" placeholder="Search people" autocomplete="off"></div>
   <div id="bg-list" class="scroll"></div>
+  <div id="bg-card" hidden></div>
+</dialog>
+
+<dialog id="dlg-msg" aria-label="Delete message">
+  <div class="dlg-h"><h2>Delete message?</h2></div>
+  <div class="dlg-b">
+    <button class="btn warn" id="dm-all" type="button">Delete for everyone</button>
+    <button class="btn" id="dm-me" type="button">Delete for me</button>
+    <button class="btn" id="dm-no" type="button">Cancel</button>
+  </div>
+</dialog>
+
+<dialog id="dlg-chat" aria-label="Chat options">
+  <div class="dlg-h"><h2 id="cm-title"></h2><button class="icon" id="cm-x" aria-label="Close"><svg class="ic"><use href="#i-x"/></svg></button></div>
+  <div class="dlg-b">
+    <button class="btn" id="cm-photo" type="button">View profile photo</button>
+    <button class="btn warn" id="cm-block" type="button">Block</button>
+  </div>
+</dialog>
+
+<dialog id="dlg-blocked" aria-label="Blocked users">
+  <div class="dlg-h"><h2>Blocked users</h2><button class="icon" id="bl-x" aria-label="Close"><svg class="ic"><use href="#i-x"/></svg></button></div>
+  <div id="bl-list" class="scroll" style="padding-bottom:12px;min-height:120px"></div>
+</dialog>
+
+<dialog id="dlg-confirm" aria-label="Confirm">
+  <div class="dlg-h"><h2 id="cf-t"></h2></div>
+  <div class="dlg-b">
+    <p id="cf-p"></p>
+    <div class="dlg-act"><button class="btn" id="cf-no" type="button">Cancel</button><button class="btn warn" id="cf-ok" type="button">OK</button></div>
+  </div>
 </dialog>
 
 <dialog id="dlg-send" aria-label="Send photo">
@@ -475,12 +537,13 @@ dialog#dlg-img{width:min(96vw,900px)}
 <dialog id="dlg-del" aria-label="Delete account">
   <div class="dlg-h"><h2>Delete account</h2></div>
   <div class="dlg-b">
-    <p>This permanently removes your profile and photo. Messages you already sent stay in your friends’ chats. Enter your password to confirm.</p>
-    <input id="del-pass" type="password" autocomplete="current-password" placeholder="Password">
+    <p>This permanently removes your profile, photo and contacts. Messages you already sent stay in your friends’ chats. This can’t be undone.</p>
+    <input id="del-pass" type="password" autocomplete="current-password" placeholder="Your password">
+    <input id="del-type" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Type DELETE to confirm">
     <p id="del-err" style="color:var(--danger)" role="alert"></p>
     <div class="dlg-act">
       <button class="btn" id="del-no" type="button">Cancel</button>
-      <button class="btn warn" id="del-go" type="button">Delete account</button>
+      <button class="btn warn" id="del-go" type="button" disabled>Delete account</button>
     </div>
   </div>
 </dialog>
@@ -518,8 +581,8 @@ const store = {
   set(k, v){ try { localStorage.setItem(k, v); } catch {} },
 };
 const prefs = { notif: true, sound: true };
-try { Object.assign(prefs, JSON.parse(store.get('Cognito.prefs') || '{}')); } catch {}
-const savePrefs = () => store.set('Cognito.prefs', JSON.stringify(prefs));
+try { Object.assign(prefs, JSON.parse(store.get('cognito.prefs') || '{}')); } catch {}
+const savePrefs = () => store.set('cognito.prefs', JSON.stringify(prefs));
 
 /* ═══ State ═══════════════════════════════════════════════════ */
 const S = {
@@ -536,6 +599,10 @@ const S = {
   filter: 'all', q: '',
   ready: false,
   isAdmin: false,
+  blocked: new Map(),    // uid → timestamp   (people I blocked)
+  disabled: new Set(),   // uids an admin has locked out
+  hideSeen: false,       // my "hide last seen" setting
+  kicked: false,
 };
 let offs = [];           // global listener detach fns
 const photoFetch = new Map();
@@ -644,7 +711,7 @@ async function syncPhoto(u) {
   const uid = u.uid;
   if (u.photoURL) { setPhoto(uid, u.photoURL); return; }       // photo not migrated yet
   if (!u.pv)      { setPhoto(uid, null); return; }
-  const c = store.get('Cognito.p.' + uid);
+  const c = store.get('cognito.p.' + uid);
   if (c) {
     const i = c.indexOf('|');
     setPhoto(uid, c.slice(i + 1));                              // show cached copy immediately
@@ -654,7 +721,7 @@ async function syncPhoto(u) {
   photoFetch.set(uid, u.pv);
   try {
     const d = (await db.ref('photos/' + uid).once('value')).val();
-    if (d) { store.set('Cognito.p.' + uid, u.pv + '|' + d); setPhoto(uid, d); } else setPhoto(uid, null);
+    if (d) { store.set('cognito.p.' + uid, u.pv + '|' + d); setPhoto(uid, d); } else setPhoto(uid, null);
   } catch (e) { onDenied(e); }
 }
 
@@ -712,6 +779,9 @@ $('#forgot').addEventListener('click', async () => {
 async function routeAuth(user) {
   const seq = ++authSeq;
   if (!user) { stop(); showPanel('login'); return; }
+  const off = await db.ref('disabled/' + user.uid).once('value').then(x => x.val() === true).catch(() => false);
+  if (seq !== authSeq) return;
+  if (off) { await auth.signOut().catch(() => {}); setTimeout(() => authMsg('Your account has been disabled by the app owner.'), 150); return; }
   let un = null;
   try { un = await readRetry('users/' + user.uid + '/username'); }
   catch (e) {
@@ -787,35 +857,80 @@ $('#gate').addEventListener('submit', async e => {
 
 async function signOut() {
   try {
-    const p = db.ref('presence/' + S.me.uid);
-    await p.update({ online: false, lastSeen: TS });
-    p.onDisconnect().cancel();
+    if (!S.hideSeen) {
+      const p = db.ref('presence/' + S.me.uid);
+      await p.update({ online: false, lastSeen: TS });
+      p.onDisconnect().cancel();
+    }
   } catch {}
   await auth.signOut();
 }
 
 /* ═══ Session lifecycle ═══════════════════════════════════════ */
+/* ── presence: honours "hide last seen"; others only watch their contacts ── */
+let presenceOn = false;
+const presOffs = new Map();
+const presMe = () => db.ref('presence/' + S.me.uid);
+function goOnline() {
+  if (S.hideSeen || !S.me) return;
+  const p = presMe();
+  p.onDisconnect().update({ online: false, lastSeen: TS })
+    .then(() => { if (!document.hidden && !S.hideSeen) p.update({ online: true }); })
+    .catch(onDenied);
+}
+function initPresence() {
+  presenceOn = true;
+  const conn = db.ref('.info/connected');
+  const onConn = s => { if (s.val() === true) goOnline(); };
+  conn.on('value', onConn); offs.push(() => conn.off('value', onConn));
+}
+function applyHideSeen() {                      // nothing is published while hidden — there's nothing to leak
+  const p = presMe();
+  if (S.hideSeen) { p.onDisconnect().cancel().catch(() => {}); p.remove().catch(() => {}); }
+  else goOnline();
+}
+function watchPresence(uid) {
+  if (presOffs.has(uid)) return;
+  const ref = db.ref('presence/' + uid);
+  const fn = s => {
+    const v = s.val(); if (v) S.presence.set(uid, v); else S.presence.delete(uid);
+    refreshAvatars(uid); if (S.cur && S.cur.uid === uid) paintStatus(); schedule();
+  };
+  ref.on('value', fn, onDenied);
+  presOffs.set(uid, () => ref.off('value', fn));
+}
+function unwatchPresence(uid) {
+  const f = presOffs.get(uid); if (f) f(); presOffs.delete(uid);
+  S.presence.delete(uid); refreshAvatars(uid);
+}
+async function kickOut() {                      // an admin disabled this account
+  S.kicked = true;
+  try { await auth.signOut(); } catch {}
+  setTimeout(() => authMsg('Your account has been disabled by the app owner.'), 150);
+}
+
 function start(user) {
   if (S.me && S.me.uid === user.uid) return;
   S.me = { uid: user.uid, email: user.email || '', name: user.displayName || (user.email || 'Me').split('@')[0] };
   $('#auth').hidden = true; $('#app').hidden = false;
-  S.ready = false;
+  S.ready = false; S.kicked = false;
 
   // Registry entry (name only — photos live in their own node)
   db.ref('users/' + S.me.uid + '/name').set(S.me.name).catch(onDenied);
   db.ref('users/' + S.me.uid + '/email').remove().catch(() => {});      // contact details are no longer public
   migrateLegacyPhoto();
 
-  // Presence: one write when the connection is up, one when the app is hidden/shown.
-  const conn = db.ref('.info/connected');
-  const pres = db.ref('presence/' + S.me.uid);
-  const onConn = s => {
-    if (s.val() !== true) return;
-    pres.onDisconnect().update({ online: false, lastSeen: TS })
-      .then(() => { if (!document.hidden) pres.update({ online: true }); })
-      .catch(onDenied);
-  };
-  conn.on('value', onConn); offs.push(() => conn.off('value', onConn));
+  // Presence: the "hide last seen" setting is read first, so nothing is published before it is known.
+  const me0 = S.me.uid;
+  db.ref('settings/' + me0 + '/hideSeen').once('value')
+    .then(s => { S.hideSeen = s.val() === true; }).catch(() => {})
+    .then(() => { if (S.me && S.me.uid === me0) initPresence(); });
+  listen(db.ref('settings/' + me0 + '/hideSeen'), 'value', s => {
+    const v = s.val() === true;
+    if (v !== S.hideSeen) { S.hideSeen = v; if (presenceOn) applyHideSeen(); }
+    paintProfile();
+  });
+  offs.push(() => { presOffs.forEach(f => f()); presOffs.clear(); presenceOn = false; });
 
   // People, status, and my chat list. Child events keep every update tiny.
   const users = db.ref('users');
@@ -823,7 +938,7 @@ function start(user) {
     const u = s.val() || {}; u.uid = s.key; S.users.set(s.key, u);
     if (S.photos.has(s.key)) syncPhoto(u);          // already showing it → pick up changes
     refreshAvatars(s.key);
-    if ($('#dlg-bg').open) renderBadges();
+    if ($('#dlg-bg').open) refreshAdmin();
     if (S.cur && S.cur.uid === s.key) paintHeader();
     if (S.me.uid === s.key) paintProfile();
     schedule();
@@ -831,17 +946,6 @@ function start(user) {
   listen(users, 'child_added', onUser);
   listen(users, 'child_changed', onUser);
   listen(users, 'child_removed', s => { S.users.delete(s.key); S.photos.delete(s.key); schedule(); });
-
-  const presRef = db.ref('presence');
-  const onPres = s => {
-    S.presence.set(s.key, s.val() || {});
-    refreshAvatars(s.key);
-    if (S.cur && S.cur.uid === s.key) paintStatus();
-    schedule();
-  };
-  listen(presRef, 'child_added', onPres);
-  listen(presRef, 'child_changed', onPres);
-  listen(presRef, 'child_removed', s => { S.presence.delete(s.key); refreshAvatars(s.key); schedule(); });
 
   const chats = db.ref('userChats/' + S.me.uid);
   const onIdx = s => {
@@ -857,16 +961,16 @@ function start(user) {
   const contacts = db.ref('contacts/' + S.me.uid);
   const onContact = s => {
     const isNew = !S.contacts.has(s.key);
-    S.contacts.set(s.key, s.val());
+    S.contacts.set(s.key, s.val()); watchPresence(s.key);
     if (S.ready && isNew && !S.accepting.has(s.key)) {
       toast(nameOf(s.key) + ' accepted your request');
-      if (document.hidden) notifyRaw(nameOf(s.key), 'Accepted your friend request', 'Cognito-c-' + s.key, s.key); else chime();
+      if (document.hidden) notifyRaw(nameOf(s.key), 'Accepted your friend request', 'cognito-c-' + s.key, s.key); else chime();
     }
     S.accepting.delete(s.key);
     refreshActions(); paintComposer(); schedule();
   };
   listen(contacts, 'child_added', onContact);
-  listen(contacts, 'child_removed', s => { S.contacts.delete(s.key); refreshActions(); paintComposer(); schedule(); });
+  listen(contacts, 'child_removed', s => { S.contacts.delete(s.key); unwatchPresence(s.key); refreshActions(); paintComposer(); schedule(); });
 
   const reqs = db.ref('requests/' + S.me.uid);
   const onReq = s => {
@@ -881,6 +985,18 @@ function start(user) {
 
   listen(db.ref('admins/' + S.me.uid), 'value', s => { S.isAdmin = s.val() === true; paintProfile(); });
 
+  const blocks = db.ref('blocks/' + me0);
+  const blockChanged = () => { refreshActions(); paintComposer(); schedule(); paintProfile(); if ($('#dlg-blocked').open) renderBlocked(); };
+  listen(blocks, 'child_added', s => { S.blocked.set(s.key, s.val()); blockChanged(); });
+  listen(blocks, 'child_removed', s => { S.blocked.delete(s.key); blockChanged(); });
+
+  const dis = db.ref('disabled');
+  const disChanged = () => { refreshActions(); paintComposer(); schedule(); if ($('#dlg-bg').open) refreshAdmin(); };
+  const onDis = s => { if (s.key === me0) return; if (s.val() === true) S.disabled.add(s.key); else S.disabled.delete(s.key); disChanged(); };
+  listen(dis, 'child_added', onDis); listen(dis, 'child_changed', onDis);
+  listen(dis, 'child_removed', s => { S.disabled.delete(s.key); disChanged(); });
+  listen(db.ref('disabled/' + me0), 'value', s => { if (s.val() === true) kickOut(); });
+
   Promise.all([chats.once('value'), contacts.once('value'), reqs.once('value')])
     .then(() => { S.ready = true; paintComposer(); }).catch(onDenied);
 
@@ -894,11 +1010,12 @@ function stop() {
   S.me = null; S.ready = false;
   S.users.clear(); S.presence.clear(); S.index.clear(); S.photos.clear();
   S.contacts.clear(); S.incoming.clear(); S.sent.clear(); S.accepting.clear(); sentBusy.clear(); S.isAdmin = false;
+  S.blocked.clear(); S.disabled.clear(); S.hideSeen = false;
   $('#req-banner').hidden = true;
   rowEls.clear(); $('#list').textContent = ''; stripSig = ''; $('#strip').textContent = '';
   $('#app').hidden = true; $('#auth').hidden = false;
   $('#pass').value = ''; authMsg('');
-  ['#dlg-new', '#dlg-find', '#dlg-req', '#dlg-un', '#dlg-del', '#dlg-photo', '#dlg-bg', '#dlg-send', '#dlg-img'].forEach(d => { if ($(d).open) $(d).close(); });
+  ['#dlg-new', '#dlg-find', '#dlg-req', '#dlg-un', '#dlg-del', '#dlg-photo', '#dlg-bg', '#dlg-send', '#dlg-img', '#dlg-msg', '#dlg-chat', '#dlg-blocked', '#dlg-confirm'].forEach(d => { if ($(d).open) $(d).close(); });
   document.title = APP_NAME;
 }
 
@@ -922,7 +1039,7 @@ function route() {
   closePicker();
   const h = location.hash.replace(/^#\/?/, '');
   const app = $('#app');
-  if (h === 'me') { nameDirty = false; $('#v-list').hidden = true; $('#v-profile').hidden = false; paintProfile(); return; }
+  if (h === 'me') { nameDirty = false; $('#pf-dz').open = false; $('#v-list').hidden = true; $('#v-profile').hidden = false; paintProfile(); return; }
   $('#v-list').hidden = false; $('#v-profile').hidden = true;
   const m = h.match(/^u\/(.+)$/);
   if (m) { app.dataset.view = 'chat'; openChat(decodeURIComponent(m[1])); }
@@ -990,7 +1107,7 @@ function renderList() {
 function renderStrip() {
   if (!S.me) return;
   const strip = $('#strip');
-  const on = [...S.contacts.keys()].filter(u => u !== S.me.uid && isOnline(u))
+  const on = [...S.contacts.keys()].filter(u => u !== S.me.uid && isOnline(u) && !S.blocked.has(u) && !S.disabled.has(u))
     .sort((a, b) => nameOf(a).localeCompare(nameOf(b)));
   strip.hidden = !on.length;
   const sig = on.join(',');
@@ -1019,7 +1136,7 @@ function renderNew() {
   const q = $('#new-q').value.trim().replace(/^@/, '').toLowerCase(), list = $('#new-list');
   list.textContent = '';
   const users = [...S.contacts.keys()].map(uid => S.users.get(uid))
-    .filter(u => u && (!q || ((u.name || '') + ' ' + (u.username || '')).toLowerCase().includes(q)))
+    .filter(u => u && !S.blocked.has(u.uid) && !S.disabled.has(u.uid) && (!q || ((u.name || '') + ' ' + (u.username || '')).toLowerCase().includes(q)))
     .sort((a, b) => (isOnline(b.uid) - isOnline(a.uid)) || (a.name || '').localeCompare(b.name || ''));
   if (!users.length) {
     const d = document.createElement('div'); d.className = 'empty';
@@ -1047,6 +1164,7 @@ $('#new-list').addEventListener('click', e => {
 /* ═══ Find people · friend requests ═════════════════════════ */
 const sentBusy = new Set();
 function relOf(uid) {
+  if (S.blocked.has(uid)) return 'blocked';
   if (S.contacts.has(uid)) return 'contact';
   if (S.incoming.has(uid)) return 'incoming';
   const st = S.sent.get(uid);
@@ -1068,7 +1186,8 @@ function actionBtns(uid, big) {
     else b.addEventListener('click', ev => { ev.stopPropagation(); b.disabled = true; fn(uid); });
     return b;
   };
-  if (rel === 'contact') out.push(mk('Message', '', openChatWith));
+  if (rel === 'blocked') out.push(mk('Unblock', 'line', unblockUser));
+  else if (rel === 'contact') out.push(mk('Message', '', openChatWith));
   else if (rel === 'incoming') { out.push(mk('Accept', '', acceptReq)); out.push(mk('Decline', 'line', declineReq)); }
   else if (rel.startsWith('sent')) {            // a declined request looks the same to the sender
     out.push(mk('Requested', 'ghost', null));
@@ -1130,7 +1249,7 @@ function renderFind() {
   list.textContent = '';
   const msg = t => { const d = document.createElement('div'); d.className = 'empty'; d.textContent = t; list.appendChild(d); };
   if (q.length < 2) return msg('Type at least 2 letters of a username.');
-  const res = [...S.users.values()].filter(u => u.uid !== S.me.uid && u.username && u.username.includes(q))
+  const res = [...S.users.values()].filter(u => u.uid !== S.me.uid && u.username && !S.disabled.has(u.uid) && u.username.includes(q))
     .sort((a, b) => (b.username.startsWith(q) - a.username.startsWith(q)) || a.username.localeCompare(b.username)).slice(0, 20);
   if (!res.length) return msg('No one found with that username.');
   res.forEach(u => { list.appendChild(personRow(u, '@' + u.username)); ensureSent(u.uid); });
@@ -1171,7 +1290,7 @@ $('#req-x').addEventListener('click', () => $('#dlg-req').close());
 function incomingReq(uid) {
   const n = nameOf(uid);
   toast(n + ' sent you a friend request');
-  if (document.hidden) notifyRaw(n, 'Sent you a friend request', 'Cognito-r-' + uid, null); else chime();
+  if (document.hidden) notifyRaw(n, 'Sent you a friend request', 'cognito-r-' + uid, null); else chime();
 }
 
 /* ═══ Profile photo viewer ═══════════════════════════════════ */
@@ -1190,7 +1309,14 @@ $('#ph-x').addEventListener('click', () => $('#dlg-photo').close());
 $('#dlg-photo').addEventListener('click', e => { if (e.target.id === 'dlg-photo') $('#dlg-photo').close(); });
 
 /* ═══ Verified badges (admins only) ═══════════════════════════ */
-function renderBadges() {
+let adminUid = null;
+function showAdminList() {
+  adminUid = null;
+  $('#bg-list').hidden = false; $('#bg-wrap').hidden = false; $('#bg-card').hidden = true;
+  $('#bg-back').hidden = true; $('#bg-title').textContent = 'Manage users';
+}
+function refreshAdmin() { renderBadges(); if (adminUid) paintAdminCard(); }
+function renderBadges() {                       // everyone, tap a person to manage them
   const q = $('#bg-q').value.trim().replace(/^@/, '').toLowerCase(), list = $('#bg-list');
   list.textContent = '';
   const users = [...S.users.values()].filter(u => !q || ((u.name || '') + ' ' + (u.username || '')).toLowerCase().includes(q))
@@ -1200,21 +1326,48 @@ function renderBadges() {
     const r = document.createElement('div'); r.className = 'row'; r.dataset.uid = u.uid;
     const body = document.createElement('span'); body.className = 'rbody';
     const n = document.createElement('span'); n.className = 'rname'; paintName(n, u.uid);
-    const s = document.createElement('span'); s.className = 'rprev'; s.textContent = u.username ? '@' + u.username : 'no username yet';
-    body.append(n, s);
-    const b = document.createElement('button'); b.type = 'button'; b.className = 'pbtn' + (u.verified ? ' line' : ''); b.textContent = u.verified ? 'Remove' : 'Verify';
-    b.addEventListener('click', () => { b.disabled = true; toggleVerified(u.uid); });
-    r.append(avw(u.uid, 44), body, b); list.appendChild(r);
+    const s = document.createElement('span'); s.className = 'rprev';
+    s.textContent = (u.username ? '@' + u.username : 'no username yet') + (S.disabled.has(u.uid) ? ' · login disabled' : '');
+    body.append(n, s); r.append(avw(u.uid, 44), body); list.appendChild(r);
   });
+}
+function paintAdminCard() {
+  const uid = adminUid; if (!uid) return;
+  const u = S.users.get(uid) || {}, off = S.disabled.has(uid), card = $('#bg-card');
+  card.textContent = '';
+  const nm = document.createElement('div'); nm.className = 'nm'; paintName(nm, uid);
+  const un = document.createElement('div'); un.className = 'un' + (off ? ' off' : ''); un.textContent = off ? 'Login disabled' : '@' + (u.username || '');
+  const act = document.createElement('div'); act.className = 'cardact';
+  const mk = (label, cls, fn) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'pbtn lg ' + cls; b.textContent = label; b.addEventListener('click', () => { b.disabled = true; fn(uid); }); return b; };
+  act.appendChild(mk(u.verified ? 'Remove badge' : 'Give verified badge', u.verified ? 'line' : '', toggleVerified));
+  if (!S.me || uid !== S.me.uid) act.appendChild(mk(off ? 'Enable login' : 'Disable login', 'warnline', toggleDisabled));
+  card.append(avw(uid, 96), nm, un, act);
+}
+function openAdminCard(uid) {
+  adminUid = uid;
+  $('#bg-list').hidden = true; $('#bg-wrap').hidden = true; $('#bg-card').hidden = false;
+  $('#bg-back').hidden = false; $('#bg-title').textContent = 'Manage user';
+  paintAdminCard();
 }
 async function toggleVerified(uid) {
   const was = !!(S.users.get(uid) || {}).verified;
   try { await db.ref('users/' + uid + '/verified').set(was ? null : true); toast(was ? 'Badge removed' : nameOf(uid) + ' is now verified'); }
-  catch (e) { onDenied(e); toast('Couldn’t update the badge.', true); renderBadges(); }
+  catch (e) { onDenied(e); toast('Couldn’t update the badge.', true); }
+  refreshAdmin();
 }
-$('#pf-bg').addEventListener('click', () => { $('#bg-q').value = ''; renderBadges(); $('#dlg-bg').showModal(); });
+async function toggleDisabled(uid) {
+  const off = S.disabled.has(uid);
+  if (!off && !(await ask('Disable ' + nameOf(uid) + '’s login?', 'They’ll be signed out right away and can’t use the app until you enable them again. You can undo this at any time.', 'Disable login'))) { refreshAdmin(); return; }
+  try { await db.ref('disabled/' + uid).set(off ? null : true); toast(off ? nameOf(uid) + ' can sign in again' : nameOf(uid) + '’s login is disabled'); }
+  catch (e) { onDenied(e); toast('Couldn’t change that. Admins can’t be disabled.', true); }
+  refreshAdmin();
+}
+$('#pf-bg').addEventListener('click', () => { $('#bg-q').value = ''; showAdminList(); renderBadges(); $('#dlg-bg').showModal(); });
 $('#bg-x').addEventListener('click', () => $('#dlg-bg').close());
+$('#bg-back').addEventListener('click', () => { showAdminList(); renderBadges(); });
 $('#bg-q').addEventListener('input', renderBadges);
+$('#bg-list').addEventListener('click', e => { const r = e.target.closest('.row'); if (r) openAdminCard(r.dataset.uid); });
+$('#dlg-bg').addEventListener('close', showAdminList);
 
 /* ═══ Conversation ════════════════════════════════════════════ */
 const msgsEl = $('#msgs'), moreWrap = $('#more-wrap');
@@ -1227,7 +1380,7 @@ function openChat(uid) {
   closeChat();
   const base = 'chats/' + chatId(S.me.uid, uid);
   const c = S.cur = {
-    uid, base, msgs: [], keys: new Set(), els: new Map(), reacts: {}, queue: [],
+    uid, base, msgs: [], keys: new Set(), els: new Map(), reacts: {}, queue: [], hidden: new Set(),
     pending: new Set(), failed: new Map(), ready: false, hasMore: false, loadingMore: false,
     partnerRead: 0, lastReadKey: null, typing: false, typingSent: false, tt: 0, raf: 0, offs: [],
     tref: db.ref(base + '/typing/' + S.me.uid),
@@ -1247,10 +1400,16 @@ function openChat(uid) {
     if (typeof m.timestamp !== 'number') m.timestamp = Date.now();
     c.queue.push(m); scheduleFlush();
   });
-  on(q, 'child_changed', s => {                 // server confirms its timestamp
-    const m = s.val(), old = c.msgs.find(x => x.key === s.key), row = c.els.get(s.key);
-    if (!m || !old || old.timestamp === m.timestamp) return;
+  on(q, 'child_changed', s => {
+    const m = s.val(), old = c.msgs.find(x => x.key === s.key);
+    if (!m || !old) return;
+    if (m.del && !old.del) {                      // deleted for everyone → turn it into a tombstone
+      ['text', 'th', 'iw', 'ih'].forEach(k => delete old[k]); old.del = true;
+      imgCache.delete(c.base + '/' + s.key); rerender(); return;
+    }
+    if (old.timestamp === m.timestamp) return;    // server confirmed its timestamp
     old.timestamp = m.timestamp;
+    const row = c.els.get(s.key);
     if (row) { row.dataset.ts = m.timestamp; row.querySelector('time').textContent = fmtTime(m.timestamp); tickState(row); }
   });
   q.once('value').then(s => {
@@ -1271,6 +1430,9 @@ function openChat(uid) {
     $$('.msg.mine', msgsEl).forEach(tickState);
   });
 
+  // "delete for me": messages I've hidden in this chat
+  on(db.ref(base + '/hidden/' + S.me.uid), 'child_added', s => { if (c.hidden.has(s.key)) return; c.hidden.add(s.key); if (c.ready) rerender(); });
+
   schedule(); paintComposer();
   if (!mobile()) $('#in').focus();
 }
@@ -1279,15 +1441,20 @@ function openChat(uid) {
 function paintComposer() {
   const c = S.cur; if (!c) return;
   if (!S.ready) { $('#composer').hidden = true; $('#notice').hidden = true; return; }
-  const contact = S.contacts.has(c.uid);
-  $('#composer').hidden = !contact; $('#notice').hidden = contact;
-  if (contact) return;
-  const rel = relOf(c.uid), name = nameOf(c.uid), t = $('#notice-t'), b = $('#notice-b');
+  const t = $('#notice-t'), b = $('#notice-b'), name = nameOf(c.uid);
+  const show = (text, label, fn) => {
+    $('#composer').hidden = true; $('#notice').hidden = false; t.textContent = text;
+    b.hidden = !label; b.disabled = false; b.onclick = null;
+    if (label) { b.textContent = label; b.onclick = () => { b.disabled = true; fn(); }; }
+  };
+  if (S.blocked.has(c.uid))  return show('You blocked ' + firstName(name) + '.', 'Unblock', () => unblockUser(c.uid));
+  if (S.disabled.has(c.uid)) return show('This account is no longer available.', '', null);
+  if (S.contacts.has(c.uid)) { $('#composer').hidden = false; $('#notice').hidden = true; return; }
+  const rel = relOf(c.uid);
   ensureSent(c.uid);
-  b.hidden = false; b.disabled = false; b.onclick = null;
-  if (rel === 'incoming')          { t.textContent = name + ' sent you a request.'; b.textContent = 'Accept'; b.onclick = () => { b.disabled = true; acceptReq(c.uid); }; }
-  else if (rel.startsWith('sent')) { t.textContent = 'Request sent. You can chat once ' + firstName(name) + ' accepts.'; b.hidden = true; }
-  else                             { t.textContent = 'Add ' + firstName(name) + ' to start chatting.'; b.textContent = 'Add'; b.onclick = () => { b.disabled = true; sendRequest(c.uid); }; }
+  if (rel === 'incoming')          return show(name + ' sent you a request.', 'Accept', () => acceptReq(c.uid));
+  if (rel.startsWith('sent'))      return show('Request sent. You can chat once ' + firstName(name) + ' accepts.', '', null);
+  show('Add ' + firstName(name) + ' to start chatting.', 'Add', () => sendRequest(c.uid));
 }
 
 function closeChat() {
@@ -1318,13 +1485,23 @@ function paintStatus() {
 }
 
 /* ── rendering messages ── */
+const lastVisible = c => { for (let i = c.msgs.length - 1; i >= 0; i--) if (!c.hidden.has(c.msgs[i].key)) return c.msgs[i]; return null; };
+function rerender() {                           // rebuild the rows (after a delete), keeping the scroll position
+  const c = S.cur; if (!c) return;
+  const dist = msgsEl.scrollHeight - msgsEl.scrollTop, bottom = stuck();
+  clearRows(); c.els.clear();
+  const frag = document.createDocumentFragment(); let prev = null;
+  c.msgs.forEach(m => { if (c.hidden.has(m.key)) return; build(m, prev, frag); prev = m; });
+  msgsEl.appendChild(frag);
+  if (bottom) toBottom(); else msgsEl.scrollTop = msgsEl.scrollHeight - dist;
+}
 function scheduleFlush() { const c = S.cur; if (c && !c.raf) c.raf = raf(() => { c.raf = 0; flush(); }); }
 function flush() {
   const c = S.cur; if (!c || !c.queue.length) return;
   const items = c.queue.splice(0).sort((a, b) => a.timestamp - b.timestamp || (a.key < b.key ? -1 : 1));
   const stick = !c.ready || stuck() || items.some(m => m.uid === S.me.uid);
   const frag = document.createDocumentFragment();
-  items.forEach(m => { const prev = c.msgs[c.msgs.length - 1]; c.msgs.push(m); build(m, prev, frag); });
+  items.forEach(m => { const prev = lastVisible(c); c.msgs.push(m); if (!c.hidden.has(m.key)) build(m, prev, frag); });
   msgsEl.appendChild(frag);
   if (stick) toBottom();
   if (c.ready) markRead();
@@ -1351,7 +1528,9 @@ function build(m, prev, parent) {
   row.className = 'msg ' + (mine ? 'mine' : 'theirs') + (seq ? ' seq' : '');
   row.dataset.key = m.key; row.dataset.ts = m.timestamp;
   const b = document.createElement('div'); b.className = 'bub';
-  if (m.th) {                                       // photo message: small preview now, full photo on tap
+  if (m.del) {                                      // deleted for everyone
+    row.classList.add('gone'); b.classList.add('gone'); b.textContent = '🚫 This message was deleted';
+  } else if (m.th) {                               // photo message: small preview now, full photo on tap
     b.classList.add('img');
     const im = document.createElement('img'); im.className = 'mimg'; im.alt = 'Photo'; im.decoding = 'async'; im.src = m.th;
     if (m.iw && m.ih) im.style.aspectRatio = m.iw + ' / ' + m.ih;
@@ -1382,6 +1561,7 @@ function tickState(row) {
 function paintReacts(key) {
   const c = S.cur; if (!c) return;
   const row = c.els.get(key); if (!row) return;
+  if (row.classList.contains('gone')) { row.querySelector('.reacts').hidden = true; return; }
   const box = row.querySelector('.reacts'), counts = {};
   Object.entries(c.reacts[key] || {}).forEach(([u, e]) => { (counts[e] = counts[e] || []).push(u); });
   box.textContent = '';
@@ -1408,7 +1588,7 @@ $('#more').addEventListener('click', async () => {
     const h = msgsEl.scrollHeight;
     clearRows(); c.els.clear();
     const frag = document.createDocumentFragment(); let prev = null;
-    c.msgs.forEach(m => { build(m, prev, frag); prev = m; });
+    c.msgs.forEach(m => { if (c.hidden.has(m.key)) return; build(m, prev, frag); prev = m; });
     msgsEl.appendChild(frag);
     msgsEl.scrollTop += msgsEl.scrollHeight - h;
     moreWrap.hidden = !c.hasMore;
@@ -1601,23 +1781,28 @@ function toggleReact(key, emoji) {
 }
 function openPicker(row) {
   closePicker();
+  if (row.classList.contains('gone')) return;
   const c = S.cur, key = row.dataset.key, p = $('#picker');
   const mine = (c.reacts[key] || {})[S.me.uid];
   p.textContent = '';
+  const emo = document.createElement('div'); emo.className = 'emo';
   EMOJI.forEach(e => {
     const b = document.createElement('button'); b.type = 'button'; b.textContent = e; if (e === mine) b.className = 'on';
-    b.addEventListener('click', () => { toggleReact(key, e); closePicker(); }); p.appendChild(b);
+    b.addEventListener('click', () => { toggleReact(key, e); closePicker(); }); emo.appendChild(b);
   });
+  const acts = document.createElement('div'); acts.className = 'acts';
   const msgObj = c.msgs.find(x => x.key === key);
   if (msgObj && msgObj.text) {
-    const cp = document.createElement('button'); cp.type = 'button'; cp.className = 'txt'; cp.textContent = 'Copy';
+    const cp = document.createElement('button'); cp.type = 'button'; cp.textContent = 'Copy';
     cp.addEventListener('click', () => {
       if (navigator.clipboard) navigator.clipboard.writeText(msgObj.text).then(() => toast('Copied')).catch(() => {});
       closePicker();
     });
-    p.appendChild(cp);
+    acts.appendChild(cp);
   }
-  p.hidden = false;
+  const del = document.createElement('button'); del.type = 'button'; del.className = 'del'; del.textContent = 'Delete';
+  del.addEventListener('click', () => { closePicker(); openDelete(key); }); acts.appendChild(del);
+  p.append(emo, acts); p.hidden = false;
   const r = row.querySelector('.bub').getBoundingClientRect(), pw = p.offsetWidth, ph = p.offsetHeight;
   let x = row.classList.contains('mine') ? r.right - pw : r.left;
   x = Math.max(8, Math.min(x, innerWidth - pw - 8));
@@ -1639,6 +1824,98 @@ document.addEventListener('pointerdown', e => { if (!e.target.closest('#picker')
 document.addEventListener('keydown', e => { if (e.key === 'Escape') closePicker(); });
 $('#c-back').addEventListener('click', back);
 
+/* ── delete a message: for me, or for everyone (your own messages) ── */
+let delKey = null;
+function openDelete(key) {
+  const c = S.cur, m = c && c.msgs.find(x => x.key === key); if (!m) return;
+  if (c.pending.has(key) || c.failed.has(key)) { toast('Wait until it has been sent.', true); return; }
+  delKey = key;
+  $('#dm-all').hidden = !(m.uid === S.me.uid && !m.del);
+  $('#dlg-msg').showModal();
+}
+$('#dm-no').addEventListener('click', () => $('#dlg-msg').close());
+$('#dm-me').addEventListener('click', () => { const k = delKey; $('#dlg-msg').close(); deleteForMe(k); });
+$('#dm-all').addEventListener('click', () => { const k = delKey; $('#dlg-msg').close(); deleteForAll(k); });
+async function deleteForMe(key) {
+  const c = S.cur; if (!c) return;
+  try {
+    await db.ref(c.base + '/hidden/' + S.me.uid + '/' + key).set(true);
+    if (!c.hidden.has(key)) { c.hidden.add(key); rerender(); }
+    toast('Message deleted for you');
+  } catch (e) { onDenied(e); toast('Couldn’t delete the message.', true); }
+}
+async function deleteForAll(key) {
+  const c = S.cur, m = c && c.msgs.find(x => x.key === key); if (!m) return;
+  const b = c.base + '/messages/' + key, up = {};
+  up[b + '/text'] = null; up[b + '/th'] = null; up[b + '/iw'] = null; up[b + '/ih'] = null; up[b + '/del'] = true;
+  if (m.th) up[c.base + '/images/' + key] = null;
+  const wasLast = c.msgs[c.msgs.length - 1] === m, me = S.me.uid, other = c.uid;
+  try {
+    await db.ref().update(up);
+    imgCache.delete(c.base + '/' + key);
+    if (S.cur === c && !m.del) { ['text', 'th', 'iw', 'ih'].forEach(k => delete m[k]); m.del = true; rerender(); }
+    toast('Message deleted for everyone');
+    if (wasLast) {                              // keep the chat-list previews honest (best effort)
+      db.ref('userChats/' + me + '/' + other + '/last').set('🚫 Message deleted').catch(() => {});
+      if (S.contacts.has(other) && !S.blocked.has(other)) db.ref('userChats/' + other + '/' + me + '/last').set('🚫 Message deleted').catch(() => {});
+    }
+  } catch (e) { onDenied(e); toast('Couldn’t delete the message.', true); }
+}
+
+/* ── confirm dialog, chat menu, blocking ── */
+function ask(title, text, okLabel) {
+  return new Promise(res => {
+    $('#cf-t').textContent = title; $('#cf-p').textContent = text; $('#cf-ok').textContent = okLabel;
+    const d = $('#dlg-confirm'); let done = false;
+    const fin = v => { if (done) return; done = true; if (d.open) d.close(); res(v); };
+    $('#cf-ok').onclick = () => fin(true); $('#cf-no').onclick = () => fin(false); d.onclose = () => fin(false);
+    d.showModal();
+  });
+}
+async function blockUser(uid) {
+  const me = S.me.uid, up = {};
+  up['blocks/' + me + '/' + uid] = TS;
+  if (S.incoming.has(uid)) up['requests/' + me + '/' + uid] = null;     // drop a pending request from them
+  try { await db.ref().update(up); toast(nameOf(uid) + ' is blocked'); }
+  catch (e) { onDenied(e); toast('Couldn’t block them.', true); }
+}
+async function unblockUser(uid) {
+  try { await db.ref('blocks/' + S.me.uid + '/' + uid).remove(); toast(nameOf(uid) + ' is unblocked'); }
+  catch (e) { onDenied(e); toast('Couldn’t unblock them.', true); }
+  refreshActions();
+}
+$('#c-more').addEventListener('click', () => {
+  const c = S.cur; if (!c) return;
+  const blocked = S.blocked.has(c.uid), b = $('#cm-block');
+  $('#cm-title').textContent = nameOf(c.uid);
+  b.textContent = (blocked ? 'Unblock ' : 'Block ') + firstName(nameOf(c.uid)); b.className = 'btn ' + (blocked ? 'primary' : 'warn');
+  $('#dlg-chat').showModal();
+});
+$('#cm-x').addEventListener('click', () => $('#dlg-chat').close());
+$('#cm-photo').addEventListener('click', () => { const c = S.cur; $('#dlg-chat').close(); if (c) openPhoto(c.uid); });
+$('#cm-block').addEventListener('click', async () => {
+  const c = S.cur; $('#dlg-chat').close(); if (!c) return;
+  if (S.blocked.has(c.uid)) return unblockUser(c.uid);
+  if (await ask('Block ' + nameOf(c.uid) + '?', 'They won’t be able to message you or send you requests, and they won’t see your photo, last seen or online status. They aren’t told that you blocked them.', 'Block')) blockUser(c.uid);
+});
+function renderBlocked() {
+  const list = $('#bl-list'); list.textContent = '';
+  if (!S.blocked.size) { const d = document.createElement('div'); d.className = 'empty'; d.textContent = 'You haven’t blocked anyone.'; list.appendChild(d); return; }
+  [...S.blocked.keys()].forEach(uid => {
+    const u = S.users.get(uid) || { uid };
+    const r = document.createElement('div'); r.className = 'row'; r.dataset.uid = uid;
+    const body = document.createElement('span'); body.className = 'rbody';
+    const n = document.createElement('span'); n.className = 'rname'; paintName(n, uid);
+    const sub = document.createElement('span'); sub.className = 'rprev'; sub.textContent = u.username ? '@' + u.username : '';
+    body.append(n, sub);
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'pbtn line'; b.textContent = 'Unblock';
+    b.addEventListener('click', () => { b.disabled = true; unblockUser(uid); });
+    r.append(avw(uid, 44), body, b); list.appendChild(r);
+  });
+}
+$('#pf-blocked').addEventListener('click', () => { renderBlocked(); $('#dlg-blocked').showModal(); });
+$('#bl-x').addEventListener('click', () => $('#dlg-blocked').close());
+
 /* ═══ Alerts: sound, notification, title badge ═══════════════ */
 let ac = null;
 function unlockAudio() {
@@ -1658,6 +1935,7 @@ function chime() {
   } catch {}
 }
 function incoming(uid, v) {
+  if (S.blocked.has(uid)) return;
   if (isViewing(uid)) return;
   if (document.hidden) notify(uid, v); else chime();
 }
@@ -1669,7 +1947,7 @@ function notifyRaw(title, body, tag, uid) {
     else { const n = new Notification(title, opts); n.onclick = () => { window.focus(); if (uid) nav('#/u/' + encodeURIComponent(uid)); n.close(); }; }
   } catch {}
 }
-function notify(uid, v) { notifyRaw(nameOf(uid), v.last || 'New message', 'Cognito-' + uid, uid); }
+function notify(uid, v) { notifyRaw(nameOf(uid), v.last || 'New message', 'cognito-' + uid, uid); }
 function paintTitle() {
   let n = S.incoming.size; S.index.forEach((v, u) => { if (!isViewing(u)) n += v.unread || 0; });
   document.title = (n ? '(' + n + ') ' : '') + APP_NAME;
@@ -1680,11 +1958,11 @@ function paintTitle() {
 document.addEventListener('visibilitychange', () => {
   if (!S.me) return;
   const p = db.ref('presence/' + S.me.uid);
-  if (document.hidden) { p.update({ online: false, lastSeen: TS }).catch(() => {}); stopTyping(S.cur); }
-  else { p.update({ online: true }).catch(() => {}); markRead(); schedule(); }
+  if (document.hidden) { if (!S.hideSeen) p.update({ online: false, lastSeen: TS }).catch(() => {}); stopTyping(S.cur); }
+  else { if (!S.hideSeen && presenceOn) p.update({ online: true }).catch(() => {}); markRead(); schedule(); }
   paintTitle();
 });
-addEventListener('pagehide', () => { if (S.me) db.ref('presence/' + S.me.uid).update({ online: false, lastSeen: TS }); });
+addEventListener('pagehide', () => { if (S.me && !S.hideSeen) db.ref('presence/' + S.me.uid).update({ online: false, lastSeen: TS }); });
 
 /* ═══ Profile ═════════════════════════════════════════════════ */
 let nameDirty = false;
@@ -1698,6 +1976,8 @@ function paintProfile() {
   if (!old) slot.prepend(avw(S.me.uid, 96));
   paintName($('#pf-title'), S.me.uid);
   $('#pf-admin').hidden = !S.isAdmin;
+  $('#pf-hide').checked = S.hideSeen;
+  $('#pf-blocked-n').textContent = S.blocked.size ? String(S.blocked.size) : '';
   if (!nameDirty) $('#pf-name').value = S.me.name;
   $('#pf-email').textContent = S.me.email;
   const rec = S.users.get(S.me.uid) || {};
@@ -1755,7 +2035,7 @@ $('#pf-file').addEventListener('change', async e => {
   try {
     const data = await toAvatar(f), uid = S.me.uid, pv = Date.now();
     await db.ref().update({ ['photos/' + uid]: data, ['users/' + uid + '/pv']: pv, ['users/' + uid + '/photoURL']: null });
-    store.set('Cognito.p.' + uid, pv + '|' + data); setPhoto(uid, data); toast('Photo updated');
+    store.set('cognito.p.' + uid, pv + '|' + data); setPhoto(uid, data); toast('Photo updated');
   } catch (err) { onDenied(err); toast('Couldn’t update your photo.', true); }
 });
 async function toAvatar(file, size = 288) {
@@ -1777,7 +2057,7 @@ $('#pf-remove').addEventListener('click', async () => {
   const uid = S.me.uid;
   try {
     await db.ref().update({ ['photos/' + uid]: null, ['users/' + uid + '/pv']: null, ['users/' + uid + '/photoURL']: null });
-    store.set('Cognito.p.' + uid, ''); setPhoto(uid, null); toast('Photo removed');
+    store.set('cognito.p.' + uid, ''); setPhoto(uid, null); toast('Photo removed');
   } catch (e) { onDenied(e); toast('Couldn’t remove your photo.', true); }
 });
 
@@ -1790,6 +2070,14 @@ $('#pf-notif').addEventListener('change', async e => {
   } else prefs.notif = false;
   savePrefs(); paintProfile();
 });
+$('#pf-hide').addEventListener('change', async e => {
+  const v = e.target.checked;
+  try {
+    await db.ref('settings/' + S.me.uid + '/hideSeen').set(v ? true : null);
+    S.hideSeen = v; applyHideSeen();
+    toast(v ? 'Your last seen and online status are hidden' : 'Contacts can see your last seen and online status again');
+  } catch (err) { onDenied(err); e.target.checked = !v; toast('Couldn’t change that setting.', true); }
+});
 $('#pf-sound').addEventListener('change', e => { prefs.sound = e.target.checked; savePrefs(); if (prefs.sound) { unlockAudio(); chime(); } });
 
 $('#pf-reset').addEventListener('click', async () => {
@@ -1799,7 +2087,9 @@ $('#pf-reset').addEventListener('click', async () => {
 });
 $('#pf-out').addEventListener('click', () => { history.replaceState(null, '', '#/'); signOut(); });
 
-$('#pf-del').addEventListener('click', () => { $('#del-pass').value = ''; $('#del-err').textContent = ''; $('#dlg-del').showModal(); });
+const delReady = () => { $('#del-go').disabled = !($('#del-pass').value && $('#del-type').value.trim().toUpperCase() === 'DELETE'); };
+$('#del-pass').addEventListener('input', delReady); $('#del-type').addEventListener('input', delReady);
+$('#pf-del').addEventListener('click', () => { $('#del-pass').value = ''; $('#del-type').value = ''; $('#del-err').textContent = ''; delReady(); $('#dlg-del').showModal(); });
 $('#del-no').addEventListener('click', () => $('#dlg-del').close());
 $('#del-go').addEventListener('click', async () => {
   const pw = $('#del-pass').value, err = $('#del-err'), u = auth.currentUser;
@@ -1810,7 +2100,7 @@ $('#del-go').addEventListener('click', async () => {
     const uid = S.me.uid, up = {}, un = (S.users.get(uid) || {}).username;
     db.ref('presence/' + uid).onDisconnect().cancel();
     up['users/' + uid] = null; up['photos/' + uid] = null; up['presence/' + uid] = null; up['userChats/' + uid] = null;
-    up['requests/' + uid] = null; up['contacts/' + uid] = null;
+    up['requests/' + uid] = null; up['contacts/' + uid] = null; up['blocks/' + uid] = null; up['settings/' + uid] = null;
     if (un) up['usernames/' + un] = null;
     S.contacts.forEach((_, other) => { up['contacts/' + other + '/' + uid] = null; up['userChats/' + other + '/' + uid] = null; });
     await db.ref().update(up);
