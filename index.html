@@ -258,6 +258,10 @@ div.row{cursor:pointer}
 .danger-zone p{margin:4px 4px 12px}
 .danger-zone .btn{width:100%}
 
+#ttl-note{align-self:center;margin:6px 0 4px;padding:4px 12px;border-radius:999px;background:var(--raised);color:var(--faint);font-size:12px}
+.rprev.faint{font-style:italic;color:var(--faint)}
+#pf-ttl{color:var(--muted);font-size:13.5px;white-space:normal}
+
 /* ── Photos ── */
 .bub.img{padding:4px 4px 6px}
 .mimg{display:block;width:min(260px,64vw);max-height:360px;object-fit:cover;border-radius:14px;cursor:pointer;background:var(--hover)}
@@ -385,6 +389,7 @@ dialog#dlg-img{width:min(96vw,900px)}
         <div class="group">
           <label class="toggle"><span>Hide last seen &amp; online<small>Contacts won’t see when you were last active</small></span><input type="checkbox" id="pf-hide"><i></i></label>
           <button class="row-btn" id="pf-blocked" type="button">Blocked users <small id="pf-blocked-n"></small></button>
+          <div class="field"><div class="val" id="pf-ttl"></div></div>
         </div>
 
         <div class="group">
@@ -426,6 +431,7 @@ dialog#dlg-img{width:min(96vw,900px)}
         <button class="icon" id="c-more" type="button" aria-label="More options"><svg class="ic"><use href="#i-more"/></svg></button>
       </header>
       <div id="msgs" class="scroll" role="log" aria-live="polite">
+        <div id="ttl-note"></div>
         <div id="more-wrap" hidden><button id="more" type="button">Load earlier messages</button></div>
       </div>
       <button class="jump" id="jump" hidden aria-label="Jump to latest message"><svg class="ic"><use href="#i-down"/></svg></button>
@@ -570,6 +576,17 @@ $$('[data-app]').forEach(e => { e.textContent = APP_NAME; });
 
 const UN_RE = /^[a-z0-9_.]{3,20}$/;
 const UN_COOLDOWN = 15 * 864e5;            // a username can change once every 15 days
+// Messages disappear after this long. They vanish from the screen at that exact moment and are physically
+// deleted from the database by whoever opens the app next (the free plan has no server timer).
+// Keep this equal to the TTL in the rules file.
+const MESSAGE_TTL_HOURS = 24;
+const TTL = MESSAGE_TTL_HOURS * 3600e3;
+$('#ttl-note').textContent = 'Messages disappear after ' + MESSAGE_TTL_HOURS + ' hours';
+$('#pf-ttl').textContent = 'Messages disappear automatically after ' + MESSAGE_TTL_HOURS + ' hours';
+let serverOffset = 0;                       // corrects for a wrong clock on this device
+const nowMs = () => Date.now() + serverOffset;
+const expired = ts => !!ts && nowMs() - ts >= TTL;
+const PURGE_MARGIN = 5000;                  // database deletes wait this long past expiry (the clock is already corrected by serverOffset)
 
 let swReg = null;                      // service worker (Android Chrome needs it for notifications)
 if ('serviceWorker' in navigator) {
@@ -867,6 +884,63 @@ async function signOut() {
 }
 
 /* ═══ Session lifecycle ═══════════════════════════════════════ */
+/* ═══ Auto-delete: messages expire after MESSAGE_TTL_HOURS ═════ */
+const purged = new Map();
+let hkT = 0;
+async function purgeChat(base, force) {         // delete expired messages (+ their photos, reactions, my hidden-markers)
+  if (!S.me) return;
+  const t = Date.now();
+  if (!force && (purged.get(base) || 0) > t - 6e5) return;      // at most every 10 minutes per chat
+  purged.set(base, t);
+  const cutoff = nowMs() - TTL - PURGE_MARGIN;
+  try {
+    for (let round = 0; round < 5; round++) {                   // up to 500 messages per run
+      const snap = await db.ref(base + '/messages').orderByChild('timestamp').endAt(cutoff).limitToFirst(100).once('value');
+      if (!S.me || !snap.numChildren()) break;
+      const up = {}, me = S.me.uid;
+      snap.forEach(ch => {
+        const k = ch.key, m = ch.val() || {};
+        up[base + '/messages/' + k] = null;
+        if (m.th) up[base + '/images/' + k] = null;
+        up[base + '/reactions/' + k] = null;
+        up[base + '/hidden/' + me + '/' + k] = null;
+      });
+      await db.ref().update(up);
+      if (snap.numChildren() < 100) break;
+    }
+  } catch (e) { console.warn('[' + APP_NAME + '] cleanup skipped:', e && (e.code || e.message)); }
+}
+function cleanIndex() {                         // blank the preview / unread count of chats whose messages have all expired
+  if (!S.me) return;
+  S.index.forEach((v, other) => {
+    if (v.ts && expired(v.ts) && (v.last || v.unread)) db.ref('userChats/' + S.me.uid + '/' + other).update({ last: '', unread: 0 }).catch(() => {});
+  });
+}
+function dropExpired() {                        // remove rows that just reached the limit
+  const c = S.cur; if (!c) return;
+  const n = c.msgs.length;
+  c.msgs = c.msgs.filter(m => !expired(m.timestamp));
+  if (c.msgs.length !== n) {
+    rerender();
+    setTimeout(() => { if (S.cur === c) purgeChat(c.base, true); }, PURGE_MARGIN + 1000);   // then delete them for real
+  }
+}
+function scheduleHousekeeping() {               // ONE timer aimed at the next expiry — nothing ticks in between
+  clearTimeout(hkT);
+  if (!S.me || document.hidden) return;
+  let next = Infinity;
+  S.index.forEach(v => { if (v.ts && !expired(v.ts)) next = Math.min(next, v.ts + TTL); });
+  if (S.cur) S.cur.msgs.forEach(m => { if (!expired(m.timestamp)) next = Math.min(next, m.timestamp + TTL); });
+  if (next === Infinity) return;
+  hkT = setTimeout(() => housekeeping(true), Math.min(Math.max(next - nowMs() + 500, 1000), 2147e6));
+}
+function housekeeping(force) {
+  if (!S.me) return;
+  if (S.cur) { dropExpired(); purgeChat(S.cur.base, force); }
+  cleanIndex(); schedule(); paintTitle();
+  scheduleHousekeeping();
+}
+
 /* ── presence: honours "hide last seen"; others only watch their contacts ── */
 let presenceOn = false;
 const presOffs = new Map();
@@ -953,6 +1027,7 @@ function start(user) {
     S.index.set(s.key, v);
     if (S.ready && v.from && v.from !== S.me.uid && (!prev || v.ts !== prev.ts)) incoming(s.key, v);
     paintTitle(); schedule();
+    if (S.ready) scheduleHousekeeping();
   };
   listen(chats, 'child_added', onIdx);
   listen(chats, 'child_changed', onIdx);
@@ -983,6 +1058,7 @@ function start(user) {
   listen(reqs, 'child_changed', onReq);
   listen(reqs, 'child_removed', s => { S.incoming.delete(s.key); paintReqs(); refreshActions(); paintComposer(); paintTitle(); });
 
+  listen(db.ref('.info/serverTimeOffset'), 'value', s => { serverOffset = s.val() || 0; });
   listen(db.ref('admins/' + S.me.uid), 'value', s => { S.isAdmin = s.val() === true; paintProfile(); });
 
   const blocks = db.ref('blocks/' + me0);
@@ -998,7 +1074,11 @@ function start(user) {
   listen(db.ref('disabled/' + me0), 'value', s => { if (s.val() === true) kickOut(); });
 
   Promise.all([chats.once('value'), contacts.once('value'), reqs.once('value')])
-    .then(() => { S.ready = true; paintComposer(); }).catch(onDenied);
+    .then(() => {
+      S.ready = true; paintComposer();
+      S.index.forEach((v, other) => purgeChat('chats/' + chatId(S.me.uid, other)));   // clear anything that expired while you were away
+      housekeeping(false);
+    }).catch(onDenied);
 
   $('#b-me').replaceChildren(avw(S.me.uid, 36));
   paintProfile(); renderList(); route();
@@ -1011,6 +1091,7 @@ function stop() {
   S.users.clear(); S.presence.clear(); S.index.clear(); S.photos.clear();
   S.contacts.clear(); S.incoming.clear(); S.sent.clear(); S.accepting.clear(); sentBusy.clear(); S.isAdmin = false;
   S.blocked.clear(); S.disabled.clear(); S.hideSeen = false;
+  clearTimeout(hkT); purged.clear();
   $('#req-banner').hidden = true;
   rowEls.clear(); $('#list').textContent = ''; stripSig = ''; $('#strip').textContent = '';
   $('#app').hidden = true; $('#auth').hidden = false;
@@ -1064,11 +1145,14 @@ function mkRow(uid) {
   return el;
 }
 function fillRow(el, r) {
-  const unread = isViewing(r.uid) ? 0 : (r.unread || 0);
+  const stale = expired(r.ts);
+  const unread = (isViewing(r.uid) || stale) ? 0 : (r.unread || 0);
   paintName(el.querySelector('.rname'), r.uid);
   const t = el.querySelector('.rtime');
-  t.textContent = r.ts ? listTime(r.ts) : ''; t.classList.toggle('new', unread > 0);
-  el.querySelector('.rprev').textContent = (r.from === S.me.uid ? 'You: ' : '') + (r.last || '');
+  t.textContent = r.ts && !stale ? listTime(r.ts) : ''; t.classList.toggle('new', unread > 0);
+  const pv = el.querySelector('.rprev'), none = stale || !r.last;
+  pv.textContent = none ? 'No recent messages' : (r.from === S.me.uid ? 'You: ' : '') + r.last;
+  pv.classList.toggle('faint', none);
   const b = el.querySelector('.badge');
   b.hidden = !unread; b.textContent = unread > 99 ? '99+' : unread;
   el.classList.toggle('sel', !!(S.cur && S.cur.uid === r.uid));
@@ -1078,7 +1162,7 @@ function renderList() {
   const list = $('#list'), q = S.q.trim().replace(/^@/, '').toLowerCase();
   const rows = [...S.index.entries()]
     .map(([uid, v]) => ({ uid, ...v }))
-    .filter(r => (S.filter === 'unread' ? (r.unread || 0) > 0 && !isViewing(r.uid) : S.filter === 'online' ? isOnline(r.uid) : true))
+    .filter(r => (S.filter === 'unread' ? (r.unread || 0) > 0 && !isViewing(r.uid) && !expired(r.ts) : S.filter === 'online' ? isOnline(r.uid) : true))
     .filter(r => !q || (nameOf(r.uid) + ' ' + ((S.users.get(r.uid) || {}).username || '')).toLowerCase().includes(q))
     .sort((a, b) => (b.ts || 0) - (a.ts || 0));
 
@@ -1398,6 +1482,7 @@ function openChat(uid) {
     const m = s.val(); if (!m || c.keys.has(s.key)) return;
     c.keys.add(s.key); m.key = s.key;
     if (typeof m.timestamp !== 'number') m.timestamp = Date.now();
+    if (expired(m.timestamp)) return;               // older than the limit: never shown (and deleted below)
     c.queue.push(m); scheduleFlush();
   });
   on(q, 'child_changed', s => {
@@ -1417,6 +1502,7 @@ function openChat(uid) {
     c.hasMore = s.numChildren() >= PAGE;
     flush(); c.ready = true;
     moreWrap.hidden = !c.hasMore; toBottom(); markRead();
+    purgeChat(c.base); scheduleHousekeeping();
   }).catch(onDenied);
 
   // reactions (per-message deltas), partner typing, partner read-time
@@ -1505,6 +1591,7 @@ function flush() {
   msgsEl.appendChild(frag);
   if (stick) toBottom();
   if (c.ready) markRead();
+  scheduleHousekeeping();
 }
 const URL_RE = /\b((?:https?:\/\/|www\.)[^\s<]+[^\s<.,;:!?'")\]])/gi;
 function linkify(el, text) {
@@ -1582,8 +1669,8 @@ $('#more').addEventListener('click', async () => {
     const s = await db.ref(c.base + '/messages').orderByChild('timestamp').endAt(first.timestamp).limitToLast(PAGE + 1).once('value');
     if (S.cur !== c) return;
     const older = [];
-    s.forEach(ch => { if (!c.keys.has(ch.key)) { const m = ch.val(); m.key = ch.key; c.keys.add(ch.key); older.push(m); } });
-    c.hasMore = s.numChildren() >= PAGE + 1;
+    s.forEach(ch => { if (!c.keys.has(ch.key)) { const m = ch.val(); m.key = ch.key; c.keys.add(ch.key); if (!expired(m.timestamp)) older.push(m); } });
+    c.hasMore = s.numChildren() >= PAGE + 1 && older.length > 0;
     c.msgs = older.concat(c.msgs);
     const h = msgsEl.scrollHeight;
     clearRows(); c.els.clear();
@@ -1949,7 +2036,7 @@ function notifyRaw(title, body, tag, uid) {
 }
 function notify(uid, v) { notifyRaw(nameOf(uid), v.last || 'New message', 'cognito-' + uid, uid); }
 function paintTitle() {
-  let n = S.incoming.size; S.index.forEach((v, u) => { if (!isViewing(u)) n += v.unread || 0; });
+  let n = S.incoming.size; S.index.forEach((v, u) => { if (!isViewing(u) && !expired(v.ts)) n += v.unread || 0; });
   document.title = (n ? '(' + n + ') ' : '') + APP_NAME;
   if (navigator.setAppBadge) { (n ? navigator.setAppBadge(n) : navigator.clearAppBadge()).catch(() => {}); }
 }
@@ -1958,8 +2045,8 @@ function paintTitle() {
 document.addEventListener('visibilitychange', () => {
   if (!S.me) return;
   const p = db.ref('presence/' + S.me.uid);
-  if (document.hidden) { if (!S.hideSeen) p.update({ online: false, lastSeen: TS }).catch(() => {}); stopTyping(S.cur); }
-  else { if (!S.hideSeen && presenceOn) p.update({ online: true }).catch(() => {}); markRead(); schedule(); }
+  if (document.hidden) { if (!S.hideSeen) p.update({ online: false, lastSeen: TS }).catch(() => {}); stopTyping(S.cur); clearTimeout(hkT); }
+  else { if (!S.hideSeen && presenceOn) p.update({ online: true }).catch(() => {}); markRead(); housekeeping(false); }
   paintTitle();
 });
 addEventListener('pagehide', () => { if (S.me && !S.hideSeen) db.ref('presence/' + S.me.uid).update({ online: false, lastSeen: TS }); });
