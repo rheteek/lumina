@@ -1,8 +1,7 @@
 import React, { useEffect } from 'react';
 import './firebaseConfig.js';
 
-
-const LOGO_DATA_URI = "data:image/jpeg;base64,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";
+const LOGO_DATA_URI = "/logo.png";
 
 function ensureFirebaseLoaded() {
   if (window.firebase && window.firebase.auth && window.firebase.database) {
@@ -49,7 +48,7 @@ const auth = firebase.auth();
 const db   = firebase.database();
 const TS   = firebase.database.ServerValue.TIMESTAMP;
 const PAGE = 40;                       // messages loaded per page
-const LOGO = ($('link[rel="icon"]') && $('link[rel="icon"]').href) || 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAUDBAQEAwUEBAQFBQUGBwwIBwcHBw8LCwkMEQ8SEhEPERETFhwXExQaFRERGCEYGh0dHx8fExciJCIeJBweHx7/2wBDAQUFBQcGBw4ICA4eFBEUHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh7/wAARCACQAJADASIAAhEBAxEB/8QAHQABAAIDAQEBAQAAAAAAAAAAAAcIBAUGAwIBCf/EAEAQAAEDAwIDBgIGCQEJAAAAAAECAwQABREGIRIxQQcTIlFhcQiBFCMyQmKRFRYzUnKCobHBJCU0U4OSorLR4f/EABsBAQACAwEBAAAAAAAAAAAAAAAEBQIDBgEH/8QANBEAAgECBAMFBwIHAAAAAAAAAAECAxEEEiExBRNBBlFxgZEiMqGx0eHwFGEVIzNCYoLB/9oADAMBAAIRAxEAPwCmVKUoBSlKAUpSgFKUoBSlKAUpSgFKUoBSlKAUpSgFKUoBSlKAUpSgPWPHfkFYYZcdKElauBJOEjmTjoK8qnu4dnU6wfDVYtcxGls3ePcVXCQttRDiIz4S2gbdMJbV/wAw1wqG7Xd+F6dam1lYB71hXdLVnz4difdJqPWrqi1mWhb8N4TLiEZKlNKa6O+q8fr6kfUqQ5GlNKuRstSr3FfycoU208nHnxAoP9K0D1oszSiG5FwfG4yWkNj/AMlV5HF0pbMzq9n8dR/qQt5r6nN16OsvNJQp1paEuJ4kFSSOIeY8x610tsZjMyEqYitIKSMuO/WlPrg+H+lSVC0jM1R2M6q1e6yt6ZKkpdgLcJU4Y8UELx6EKVsOqKzhWzyskR8Vw79NRVSctW9F835eHUgylKVuK0UpSgFKUoBSlKAUpTFAKk/4dezKT2i61aRJZWmwwFJeuT3IFOchoH95eMeieI9KxtC9ld0u3cXDUHf2e1uALbSW8y5afJlo74P/ABFYQM535Vb/ALJIMXTtrjWi2QI0KCOBSGGyXFqWoHJWr7xOASr+wwKAk64acgX/AEtK05PiNohXGEqK4lAwltBGAAOmNiPLA5VQZnTk7T13u+l7okpnWWYphf4k80qHoRuPev6LWgqCOJxSVrPUDGB5VWL43tOJseobJr+3slLVwR+jLoUjYqT4mVn1xkZ/CKiY2k6tFqO6Oh7L8Qp4DiUJ1fcej8+vk7MgO4BCEqQFYURhR/xXMT0hrZOCkcjWbep/fNqUg/WY+zjnWlafceUlrck8/wD1VXhqMoxuzuuN8So1avLgvAybRbZl9u8CwW0EzblJTHQkdMkZUfQD/NXxt1igWLTds0/b2kG3xIqY7Z4ftkcyofiOSfc1BnwXaFbuWobvreW2DGtyTBgEj7TyhlxY9knH81WP1Q2WoXcRgUuvJ7pohOUpJBwVDoB/8q6oxyx8T5nxKu6tdrpHQoH23aIXozWD7cVpQtMtSnYSufAM7tE+aeXqOE9a4Krz6q0RF1RZza9Sx/py0NJzJT4FlQSd0nfgIJ6/MEVV/tP7ItQ6QXInxEKu9jbIzMYTlUfO4S+gZ7s+u6T0PStpAI4pSlAKUpQClKUArv8As+1T+qrDMuLYbNcFrUQZLzWJTKx0QtWUpODsQnNcBWfaCVl2Lk/WDjT/ABJ3H9MisKjaV0SsJCFSpkmr328fvsWE0zr+xXO6hL8hdpnSD4lXRw5znYhw7K3xzIqddAsriSTI4uNpwBXFjIWT97bY/LzqlVmcfSjuXFJeYWPE06gLQT5lJ2+Y3qTNDark6TjKesF3m2J1J/3VQ+mW94+rLh42/dKj7VFWNhF5Z6F3LsziatPm4ZZl3Oya/wCP4eBeCFN7pjiWCD0FR/22MQtY6LuemZriAiY0Q24rk06PE25noAoD5ZqIbL8SgP8AptVWVDBCcJm2twusnbmptXjQPzroZWpLLqK3CVaZ8WfFcHjcbc4un3hzSfQ4qXGcZK6Zz9ahUoSy1ItP9ypNzU6jCZCFNSmAWH2zzS4g8Kh+YzWNBadkSm2YKO9lSFpaZR1W4o8KQPma7ztssi4Wo0XdpJ+jXltSyrGxkNYDn/UkoV7k159h9mLN5kanktZh2dSAFqzgPu7A7c+BHEr0JTUWNJKWX8sX9XHylQVfra3+233Lc9k1ug6K0babBHUkoiNEOOpH7R07uL9yrPyxXTSJTaipwFK20oIBScqB/CkbnYk/0qHhrWBb0CZcJ7UaE2jCXHlBDfiI+9nxHHRIJrmr78Q8CE53Wj7J+kHMEfTJ5LEcK/eSn7av6VKlJRV2UFKjUrSy002ywMSOwmO8+y62EhviKn1YbTsTxKJ5D1NRdrXtl0DpZ4Q7TxX66NoUHGbSeJIUo5V3jowjBPPGag6/6zuOsUrVq27S7og7tW6ITDgNn1QnxOfMiuOv8p56GmHHS1FhtnwssIDbZPmQPtH1OTUSWOhmyx3Oio9lsVyudXsl3Jpt+l0vP0PjtN1FG1TMlXI6Zsdh8eUiE0e9cUeiikhBPUkJFcBWwvKihTUbOeBPEr3Vv/bFa+pNJtxuykx0KdOq6dNWt8+vpt5ClKVsIYpSlAK2elWy9qKC0BnjeCce9ayt9oRQj6gRPUMphtre388YT/3EVqru1KXgWHCYZ8dRX+S9L6/A6csohqUVjcHcedYlykd43xIcwRyT/iv26TWpURx4rw4Oo5e1c5JcW4kqz4T94nAFVFCi56y3PonFeJU8OnTo6xaurHw++406TxZUDzSeVe9quc+JNTKhyHmH847xhZQv2yOfsQa3Wj9F6i1YSiyWWTLaTuuSsd1HbHUlxW3yG9STC7FF2SO3Ivksz5JTxmJDUWmkjyU4Rxq88JCdhzq0jB20RwdbExUvaldd2/2OQ1Lr67XfRgsl4YgznWX0So8hLZaksKTkEqSnwKSUkg7A8j0r8sevrpb9Gx7BamINt4VOPvPrb72TJccIJWlKvABwhKRscBI9a7ftLuVrsekY2k7PbYVsRclJfntxWwOKO0QQFL3WvjcwMqJ+x61+dks+2ao0nI0heYESebc6p2C3IaCg3HdJKuFWy08C8jKVD7YprfJfXvPGo8tYjJ/LvbLd723/ADToQxcZU2XLMiS66+5n9o8rvFgemdh8gKyICSshxRKyOp6VN147BnZKFy9NXFLCsk/RJ3EtvH4XUjiA9wR61G2stNX/AEdIRH1FpyVauLYPrHeR3AeRQ6nKT/etFeFS21y04ZiMI5Xc8v7PT06GCmS0UBtvHqc+XlWFcZHGDk+EDkK1sh1SZgUyPqiNuE7Y9D5V5vLdzsvf1FR4YdJplxieLynBwttpoYV7VxXaSegWQPYbVhVmXgH6cpZGO8AX+Y3/AK5rDq0p+4jhcbd4io33v5ilKVmRhSlKAVvrSy8GmYkFh2ZMkKDi2o6C4vhGyU4HXfPzFaGus0d2han0qyItsltmETlcV1pJbcOc74wc+uawnBTVmSMNiJYeTnFa9/d+bEiaB7Ddb6hWHZoi2CKsheZILr3Co4BS0nl5bkVZLQPw3dnVihplTozuoLpjJfuKgptB/C0MJ5+eeVRb2PdtNgvFyixrmtVluAKUpQXD3MjfBHEeu+cEDkNzVkoOoW0rRHIBcdALKFqOHARtlWCPQ+VexhGOyPKuJq1VacrowLxYUtMlmIlMfgxw922EIAx9kJBG1R7KbfDk5q4YS2wkKLq1ZQBgkk8uQztU1yW/pUYKUkd6RvwnYe1QN8VNwTZ9INWKKUoueoHjGQc7ojpALznsE4T/ADGvZNRV2a6VOVWahBXbdl5lV9c3w37UE67ICkNSl8MZB+5HR4Wx6ZwVH1NeXZ1qB7S+r4F64iGWXOCSnnxML8K/fGyh6isGWyXH1FA4W+SE9QkbAVkw4SXCkOo2IwoDqDzFV/PUfaZ2H8KlWXIjslZfX11LyaPdbfDclvhdZdSFpUFghSiSSAB6DOKky2QoE20riTobLsZWQph9CXEqT5EHII9KgT4Vbk1c9DqiSHf9p2B8wpCgrBcZKSWV+o4Rtnqn1qYnZy4NvCGVhRQPDxqOSc75Pn61YJqSujj6lOVKbhNWadn4oiPtl7A+zm4OOT7C07pm4K3IgKHcK9S0rYD+Eiq36r7KNV2R9S22mL4wkZKofheCfMtK3J/h4qtvf7sFvLQ6rj/cP9wKgHtK7XrLaZrkO3oTeZzat+FeGGlDopX3iPJO3rWMqcZbm2jiqtH3Xp3dPQg7UMOObWhaH0plxXC27HdSUPBJ33Sd9jnP8Qrm66nXGvNRaxU2L0/HW01+ybbjoT3Y8grHHj3Ua5alOGRWvcyxmJ/U1OZlSdle22gpSlZkUUpSgFKUoBVj/ha7UHjOZ0XfXlPOE5tL7isq48fsCT5j7O/PbqKrhXrFfeiyWpMdxTTzSwttaTgpUDkEexoD+pNjlKkNoxlJHMHz5YNUn+IPXiNV9qd1uMV3vYEIfoq3HPhLbZ+tcH8a84PlUo33tfdR2E/rLFeCLteIohtBJxwSVZQ4oe3CtX5VVlDanFpbb4u7bTgE4GMdf8/Oo2JaccrLrgkJRrc6K1W3i/ovjY38NLDzXeFQHDz4q8JEnAcbbGEIPsVVhMPtNnu3p0VI6KLmfzAzS5fQ++UYlzivBY+6op3/AJgNqrVRebXY7epxGPKSi0pLdXV35Ej/AA866/VbtNil93hg3doW2YCfCFZyys+yvD7E1Z3UdwXHC3ZLi+BzhQhoJySr26/4qhKyRxJKilRAAUPMHII+dWKn9pzj3Y1+syloNx+iiGoK+19MP1ZV+WV4q0w+kcvccFxZOVfmv+7fxOI+IDtKmSrrK0zZpJajtqKZbravEpXVvPkOR8zkVCVfS1KWtS1qKlKOSScknzr5reVYpSlAKUpQClKUApSlAKUpQG5a1DNTZotpcPexoa3nIyFE4Qt3hClY6nCdvc1q35Dz5y64pQ6DoPlXlSscqvfqbedUycu/s9wpSlZGo9WH3WT4FbdUncH5VsJt8kyLSq1pSluKuQmStAOQXQgo4h7g/nWqpXmVXubOdPJy76ClKV6axSlKAUpSgFKUoBSlKAUpSgFKUoBSlKAUpSgFKUoBSlKAUpSgP//Z';
+const LOGO = ($('link[rel="icon"]') && $('link[rel="icon"]').href) || LOGO_DATA_URI;
 const APP_NAME = 'Cognito';                    // the app's name — change it here (and in <title>)
 $$('[data-app]').forEach(e => { e.textContent = APP_NAME; });
 
@@ -83,9 +82,10 @@ const savePrefs = () => store.set('cognito.prefs', JSON.stringify(prefs));
 /* ═══ State ═══════════════════════════════════════════════════ */
 const S = {
   me: null,
-  users: new Map(),      // uid → { uid, name, username, usernameChangedAt, pv, photoURL? }
+  users: new Map(),      // uid → { uid, name, username, usernameChangedAt, bio?, pv, photoURL? }
   presence: new Map(),   // uid → { online, lastSeen }
   statuses: new Map(),   // uid → { uid, ts, type: 'text'|'image', text?, bg?, img? }
+  statusMeta: new Map(), // uid → { views: { viewerUid: ts }, likes: { viewerUid: true } }
   seenSt: new Set(),     // 'uid|ts' of viewed statuses
   index: new Map(),      // otherUid → { last, ts, from, unread }   (my chat list)
   contacts: new Map(),   // uid → timestamp          (accepted friends)
@@ -459,14 +459,19 @@ function dropExpired() {                        // remove rows that just reached
     setTimeout(() => { if (S.cur === c) purgeChat(c.base, true); }, PURGE_MARGIN + 1000);   // then delete them for real
   }
 }
-function purgeStatuses() {                      // delete expired statuses (>24h) from DB so they take no storage
+function purgeStatuses() {                      // delete expired statuses (>24h) & their views/likes from DB
   if (!S.me) return;
   let changed = false;
   S.statuses.forEach((st, uid) => {
     if (!st || !st.ts || expired(st.ts)) {
-      S.statuses.delete(uid); changed = true;
+      S.statuses.delete(uid); S.statusMeta.delete(uid); changed = true;
       const delay = st && st.ts ? Math.max(0, (st.ts + TTL + PURGE_MARGIN) - nowMs() + 300) : 0;
-      setTimeout(() => { if (S.me) db.ref('statuses/' + uid).remove().catch(() => {}); }, delay);
+      setTimeout(() => {
+        if (S.me) {
+          db.ref('statuses/' + uid).remove().catch(() => {});
+          db.ref('statusMeta/' + uid).remove().catch(() => {});
+        }
+      }, delay);
     }
   });
   if (changed) {
@@ -548,18 +553,24 @@ const statusOffs = new Map();
 function watchStatus(uid) {
   if (!uid || !S.me || statusOffs.has(uid)) return;
   const ref = db.ref('statuses/' + uid);
+  const metaRef = db.ref('statusMeta/' + uid);
   const fn = s => {
     const v = s.val();
     if (v && typeof v.ts === 'number') {
       if (expired(v.ts)) {
-        S.statuses.delete(uid);
+        S.statuses.delete(uid); S.statusMeta.delete(uid);
         const delay = Math.max(0, (v.ts + TTL + PURGE_MARGIN) - nowMs() + 300);
-        setTimeout(() => { if (S.me) ref.remove().catch(() => {}); }, delay);
+        setTimeout(() => {
+          if (S.me) {
+            ref.remove().catch(() => {});
+            metaRef.remove().catch(() => {});
+          }
+        }, delay);
       } else {
         S.statuses.set(uid, v);
       }
     } else {
-      S.statuses.delete(uid);
+      S.statuses.delete(uid); S.statusMeta.delete(uid);
     }
     if ($('#dlg-st-view').open && stViewUid === uid) {
       if (!S.statuses.has(uid)) closeStatusView();
@@ -567,12 +578,21 @@ function watchStatus(uid) {
     }
     schedule(); scheduleHousekeeping();
   };
+  const metaFn = s => {
+    const mv = s.val() || {};
+    S.statusMeta.set(uid, { views: mv.views || {}, likes: mv.likes || {} });
+    Object.keys(mv.views || {}).forEach(vUid => watchUser(vUid));
+    Object.keys(mv.likes || {}).forEach(lUid => watchUser(lUid));
+    if ($('#dlg-st-view').open && stViewUid === uid) paintStatusFooter(uid);
+    if ($('#dlg-st-views').open && stViewUid === uid) renderStatusViewers(uid);
+  };
   ref.on('value', fn, () => { S.statuses.delete(uid); schedule(); });
-  statusOffs.set(uid, () => ref.off('value', fn));
+  metaRef.on('value', metaFn, () => { S.statusMeta.delete(uid); });
+  statusOffs.set(uid, () => { ref.off('value', fn); metaRef.off('value', metaFn); });
 }
 function unwatchStatus(uid) {
   const f = statusOffs.get(uid); if (f) f(); statusOffs.delete(uid);
-  S.statuses.delete(uid); schedule();
+  S.statuses.delete(uid); S.statusMeta.delete(uid); schedule();
 }
 async function kickOut() {                      // an admin disabled this account
   S.kicked = true;
@@ -588,6 +608,8 @@ function onUser(s) {
   if (S.photos.has(s.key)) syncPhoto(u);          // already showing it → pick up changes
   refreshAvatars(s.key);
   if ($('#dlg-bg').open) refreshAdmin();
+  if ($('#dlg-card').open && $('#pcard').dataset.uid === s.key) openCard(s.key);
+  if ($('#dlg-st-views').open && stViewUid) renderStatusViewers(stViewUid);
   if (S.cur && S.cur.uid === s.key) paintHeader();
   if (S.me && S.me.uid === s.key) paintProfile();
   schedule();
@@ -715,7 +737,7 @@ function start(user) {
       housekeeping(false);
     }).catch(onDenied);
 
-  $('#b-me').replaceChildren(avw(S.me.uid, 30));
+  $('#b-me').replaceChildren(avw(S.me.uid, 34));
   paintProfile(); renderList(); route();
 }
 
@@ -724,7 +746,7 @@ function stop() {
   closeChat();
   S.me = null; S.ready = false;
   closeStatusView();
-  S.users.clear(); S.presence.clear(); S.statuses.clear(); S.seenSt.clear(); S.index.clear(); S.photos.clear();
+  S.users.clear(); S.presence.clear(); S.statuses.clear(); S.statusMeta.clear(); S.seenSt.clear(); S.index.clear(); S.photos.clear();
   S.contacts.clear(); S.incoming.clear(); S.sent.clear(); S.accepting.clear(); sentBusy.clear(); S.isAdmin = false;
   S.blocked.clear(); S.disabled.clear(); S.seen = 'contacts'; S.photoMode = 'everyone'; S.namePass = false; S.passes.clear(); S.tab = 'chats'; S.q = ''; S.fq = ''; S.found = null; clearTimeout(lookupT);
   clearTimeout(hkT); purged.clear();
@@ -732,7 +754,7 @@ function stop() {
   showTab('chats');
   $('#app').hidden = true; $('#auth').hidden = false;
   $('#pass').value = ''; authMsg('');
-  ['#dlg-card', '#dlg-un', '#dlg-em', '#dlg-del', '#dlg-photo', '#dlg-bg', '#dlg-send', '#dlg-img', '#dlg-msg', '#dlg-chat', '#dlg-row-chat', '#dlg-st-create', '#dlg-st-view', '#dlg-blocked', '#dlg-confirm'].forEach(d => { if ($(d).open) $(d).close(); });
+  ['#dlg-card', '#dlg-un', '#dlg-em', '#dlg-del', '#dlg-photo', '#dlg-bg', '#dlg-send', '#dlg-img', '#dlg-msg', '#dlg-chat', '#dlg-row-chat', '#dlg-st-create', '#dlg-st-view', '#dlg-st-views', '#dlg-install', '#dlg-blocked', '#dlg-confirm'].forEach(d => { if ($(d).open) $(d).close(); });
   document.title = APP_NAME;
 }
 
@@ -761,7 +783,7 @@ function route() {
   const h = location.hash.replace(/^#\/?/, ''), app = $('#app'), m = h.match(/^u\/(.+)$/);
   if (m) { app.dataset.view = 'chat'; openChat(decodeURIComponent(m[1])); return; }
   app.dataset.view = 'list';
-  if (h === 'me')     { nameDirty = false; $('#pf-dz').open = false; showTab('me'); paintProfile(); return; }
+  if (h === 'me')     { nameDirty = false; bioDirty = false; $('#pf-dz').open = false; showTab('me'); paintProfile(); return; }
   if (h === 'people') { showTab('people'); paintPeople(); return; }
   showTab('chats'); if (mobile()) closeChat();
 }
@@ -852,12 +874,12 @@ function renderResults() {
 /* ═══ 24-Hour Status Feed & WhatsApp-Style 15s Viewer ════════ */
 const STATUS_VIEW_MS = 15000;
 const ST_BGS = [
-  'linear-gradient(135deg,#2f6bff 0%,#7c5cff 100%)',
+  'linear-gradient(135deg,#4f46e5 0%,#7c3aed 52%,#c026d3 100%)',
   'linear-gradient(135deg,#0d9488 0%,#0284c7 100%)',
   'linear-gradient(135deg,#f97316 0%,#db2777 100%)',
   'linear-gradient(135deg,#9333ea 0%,#e11d48 100%)',
   'linear-gradient(135deg,#1e293b 0%,#334155 100%)',
-  'linear-gradient(135deg,#4f46e5 0%,#06b6d4 100%)',
+  'linear-gradient(135deg,#2563eb 0%,#06b6d4 100%)',
 ];
 function isStSeen(uid, ts) { return S.seenSt.has(uid + '|' + ts); }
 function markStSeen(uid, ts) {
@@ -999,6 +1021,7 @@ $('#stc-go').addEventListener('click', async () => {
     ? { uid, ts: TS, type: 'text', text: $('#stc-in').value.trim().slice(0, 500), bg: String(stcBg) }
     : { uid, ts: TS, type: 'image', img: stcImg };
   try {
+    await db.ref('statusMeta/' + uid).remove().catch(() => {});
     await db.ref('statuses/' + uid).set(payload);
     $('#dlg-st-create').close();
   } catch (e) {
@@ -1008,12 +1031,12 @@ $('#stc-go').addEventListener('click', async () => {
   }
 });
 
-/* ── WhatsApp-Style 15-Second Status Viewer ── */
+/* ── WhatsApp-Style 15-Second Status Viewer (with Viewers & Likes) ── */
 let stQueue = [], stIdx = 0, stViewUid = null, stRaf = 0, stElapsed = 0, stLastTick = 0, stPaused = false;
 function stopStTimer() { cancelAnimationFrame(stRaf); stRaf = 0; }
 function stepStTimer(now) {
   if (!$('#dlg-st-view').open) return;
-  if (!stPaused) {
+  if (!stPaused && !$('#dlg-st-views').open) {
     stElapsed += Math.max(0, now - stLastTick);
     const pct = Math.min(100, (stElapsed / STATUS_VIEW_MS) * 100);
     const fills = $$('.stv-fill', $('#stv-prog'));
@@ -1026,11 +1049,69 @@ function stepStTimer(now) {
   stLastTick = now;
   stRaf = raf(stepStTimer);
 }
+function paintStatusFooter(uid) {
+  if (!S.me) return;
+  const mine = uid === S.me.uid;
+  const meta = S.statusMeta.get(uid) || { views: {}, likes: {} };
+  const viewsObj = meta.views || {}, likesObj = meta.likes || {};
+  const vUids = new Set([...Object.keys(viewsObj), ...Object.keys(likesObj)]);
+  vUids.delete(uid);
+  const vCount = vUids.size;
+  const lCount = Object.keys(likesObj).filter(k => k !== uid && likesObj[k]).length;
+
+  const vBtn = $('#stv-viewers-btn'), likeBtn = $('#stv-like'), hint = $('#stv-hint');
+  vBtn.hidden = !mine;
+  likeBtn.hidden = mine;
+  hint.hidden = mine;
+  if (mine) {
+    $('#stv-viewers-cnt').textContent = vCount + (vCount === 1 ? ' view' : ' views') + (lCount ? ' · ❤️ ' + lCount : '');
+  } else {
+    const liked = !!likesObj[S.me.uid];
+    likeBtn.classList.toggle('liked', liked);
+    $('#stv-like-lbl').textContent = liked ? 'Liked' : 'Like';
+  }
+}
+function renderStatusViewers(uid) {
+  const meta = S.statusMeta.get(uid) || { views: {}, likes: {} };
+  const viewsObj = meta.views || {}, likesObj = meta.likes || {};
+  const allUids = [...new Set([...Object.keys(viewsObj), ...Object.keys(likesObj)])].filter(u => u !== uid);
+  allUids.sort((a, b) => (viewsObj[b] || 0) - (viewsObj[a] || 0));
+  const lCount = allUids.filter(u => likesObj[u]).length;
+  $('#stvv-title').textContent = 'Viewed by (' + allUids.length + ')' + (lCount ? ' · ❤️ ' + lCount : '');
+  const list = $('#stv-v-list'); list.textContent = '';
+  if (!allUids.length) {
+    const d = document.createElement('div'); d.className = 'empty';
+    d.innerHTML = '<strong>No views yet</strong>Friends who view or like your status will appear here.';
+    list.appendChild(d);
+    return;
+  }
+  allUids.forEach(vUid => {
+    watchUser(vUid);
+    const r = document.createElement('div'); r.className = 'row'; r.dataset.uid = vUid;
+    const body = document.createElement('span'); body.className = 'rbody';
+    const n = document.createElement('span'); n.className = 'rname'; paintName(n, vUid);
+    const s = document.createElement('span'); s.className = 'rprev';
+    const vTs = viewsObj[vUid];
+    s.textContent = vTs ? 'Viewed ' + seenText(vTs) : 'Liked your status';
+    body.append(n, s);
+    r.append(avw(vUid, 44), body);
+    if (likesObj[vUid]) {
+      const heart = document.createElement('span');
+      heart.className = 'stv-like-badge'; heart.textContent = '❤️';
+      heart.title = 'Liked your status';
+      r.appendChild(heart);
+    }
+    list.appendChild(r);
+  });
+}
 function renderStatusSlide(uid) {
   const st = S.statuses.get(uid);
   if (!st || expired(st.ts)) { nextStatusSlide(); return; }
   stViewUid = uid;
   markStSeen(uid, st.ts);
+  if (S.me && uid !== S.me.uid) {
+    db.ref('statusMeta/' + uid + '/views/' + S.me.uid).set(TS).catch(() => {});
+  }
 
   // Segmented top progress bars
   const prog = $('#stv-prog'); prog.textContent = '';
@@ -1046,6 +1127,7 @@ function renderStatusSlide(uid) {
   paintName($('#stv-name'), uid, uid === S.me.uid ? 'My status' : nameOf(uid));
   $('#stv-time').textContent = seenText(st.ts);
   $('#stv-acts').hidden = uid !== S.me.uid;
+  paintStatusFooter(uid);
 
   // Stage content (text or image)
   const stage = $('#stv-stage'), txtEl = $('#stv-text'), imgEl = $('#stv-img');
@@ -1102,23 +1184,52 @@ function prevStatusSlide() {
 function closeStatusView() {
   stopStTimer();
   stViewUid = null; stQueue = [];
+  if ($('#dlg-st-views').open) $('#dlg-st-views').close();
   if ($('#dlg-st-view').open) $('#dlg-st-view').close();
 }
 $('#stv-x').addEventListener('click', closeStatusView);
 $('#dlg-st-view').addEventListener('close', stopStTimer);
-$('#stv-new').addEventListener('click', () => openStatusCreate());
 $('#stv-del').addEventListener('click', async () => {
   if (!S.me) return;
   stopStTimer();
   try {
-    await db.ref('statuses/' + S.me.uid).remove();
-    S.statuses.delete(S.me.uid);
+    const uid = S.me.uid;
+    await db.ref('statuses/' + uid).remove();
+    await db.ref('statusMeta/' + uid).remove().catch(() => {});
+    S.statuses.delete(uid); S.statusMeta.delete(uid);
     closeStatusView();
     schedule();
   } catch (e) {
     onDenied(e);
     toast('Couldn’t delete your status.', true);
   }
+});
+$('#stv-like').addEventListener('click', async e => {
+  e.stopPropagation();
+  if (!S.me || !stViewUid || stViewUid === S.me.uid) return;
+  const uid = stViewUid;
+  const meta = S.statusMeta.get(uid) || { views: {}, likes: {} };
+  const liked = !!(meta.likes && meta.likes[S.me.uid]);
+  if (navigator.vibrate) navigator.vibrate(10);
+  try {
+    await db.ref('statusMeta/' + uid + '/likes/' + S.me.uid).set(liked ? null : true);
+  } catch (err) {
+    onDenied(err);
+    toast('Couldn’t like status.', true);
+  }
+});
+$('#stv-viewers-btn').addEventListener('click', e => {
+  e.stopPropagation();
+  if (!stViewUid) return;
+  stPaused = true;
+  renderStatusViewers(stViewUid);
+  $('#dlg-st-views').showModal();
+});
+$('#stvv-x').addEventListener('click', () => $('#dlg-st-views').close());
+$('#dlg-st-views').addEventListener('close', () => { stPaused = false; stLastTick = performance.now(); });
+$('#stv-v-list').addEventListener('click', e => {
+  const r = e.target.closest('.row');
+  if (r) { $('#dlg-st-views').close(); closeStatusView(); openCard(r.dataset.uid); }
 });
 let stHoldAt = 0;
 $('#stv-stage').addEventListener('pointerdown', () => { stPaused = true; stHoldAt = Date.now(); });
@@ -1133,7 +1244,12 @@ $('#stv-stage').addEventListener('click', e => {
 
 /* ═══ Home Page Chat Row Actions (Right-Click on PC / Long-Press on Android) ═══ */
 let rowMenuUid = null, rowLp = null, rowLpAt = 0;
-const cancelRowLP = () => { if (rowLp) { clearTimeout(rowLp.t); rowLp = null; } };
+const cancelRowLP = () => {
+  if (rowLp) {
+    if (rowLp.r) rowLp.r.classList.remove('holding');
+    clearTimeout(rowLp.t); rowLp = null;
+  }
+};
 function openRowChatMenu(uid) {
   if (!uid || !S.me) return;
   rowMenuUid = uid;
@@ -1153,9 +1269,11 @@ function bindChatRowHold(container, isResults) {
     if (e.pointerType === 'mouse' || e.target.closest('.pact')) return;
     const r = e.target.closest('.row');
     if (!r || (isResults && r.dataset.kind !== 'chat')) return;
+    r.classList.add('holding');
     rowLp = {
-      x: e.clientX, y: e.clientY,
+      x: e.clientX, y: e.clientY, r,
       t: setTimeout(() => {
+        r.classList.remove('holding');
         rowLp = null; rowLpAt = Date.now();
         if (navigator.vibrate) navigator.vibrate(8);
         openRowChatMenu(r.dataset.uid);
@@ -1299,28 +1417,58 @@ function personRow(u, sub) {
   r.append(avw(u.uid, 52), body, act);
   return r;
 }
-/* profile card: tap a person anywhere */
+/* profile card: upgraded modern social profile card with banner, status pill & bio */
 function seenLine(p) { return p ? (p.online ? 'Online' : (p.lastSeen ? 'Last seen ' + seenText(p.lastSeen) : '')) : ''; }
 function openCard(uid) {
   const u = S.users.get(uid); if (!u) return;
   const card = $('#pcard'); card.dataset.uid = uid; card.textContent = '';
+
+  const banner = document.createElement('div'); banner.className = 'pcard-banner';
+  banner.style.background = 'linear-gradient(135deg,hsl(' + hue(uid) + ' 72% 48%) 0%,hsl(' + ((hue(uid) + 48) % 360) + ' 76% 42%) 100%)';
+  const closeBtn = document.createElement('button'); closeBtn.type = 'button'; closeBtn.className = 'pcard-close'; closeBtn.setAttribute('aria-label', 'Close');
+  closeBtn.innerHTML = '<svg class="ic"><use href="#i-x"/></svg>';
+  closeBtn.addEventListener('click', () => $('#dlg-card').close());
+  banner.appendChild(closeBtn);
+
+  const avWrap = document.createElement('div'); avWrap.className = 'pcard-av-wrap';
+  avWrap.appendChild(avw(uid, 108));
+
   const nm = document.createElement('div'); nm.className = 'nm'; paintName(nm, uid);
-  const un = document.createElement('div'); un.className = 'un'; un.textContent = '@' + (u.username || '');
-  const st = document.createElement('div'); st.className = 'un'; st.id = 'card-st';
+
+  const pills = document.createElement('div'); pills.className = 'pcard-pills';
+  const un = document.createElement('span'); un.className = 'pcard-un'; un.textContent = '@' + (u.username || 'member');
+  const st = document.createElement('span'); st.className = 'pcard-st'; st.id = 'card-st'; st.hidden = true;
+  pills.append(un, st);
+
+  const bioBox = document.createElement('div');
+  const bioTxt = (u.bio || '').trim();
+  bioBox.className = 'pcard-bio' + (bioTxt ? '' : ' empty-bio');
+  bioBox.textContent = bioTxt || 'No bio added yet.';
+
   const act = document.createElement('div'); act.className = 'cardact pact'; act.dataset.uid = uid; act.dataset.big = '1';
   paintActions(act, uid, true);
-  card.append(avw(uid, 104), nm, un, st, act); ensureSent(uid);
-  $('#dlg-card').showModal();
-  if (S.contacts.has(uid)) st.textContent = seenLine(S.presence.get(uid));
-  else db.ref('presencePub/' + uid).once('value').then(s => { if (card.dataset.uid === uid) st.textContent = seenLine(s.val()); }).catch(() => {});
+
+  card.append(banner, avWrap, nm, pills, bioBox, act);
+  ensureSent(uid);
+  if (!$('#dlg-card').open) $('#dlg-card').showModal();
+
+  const applySt = p => {
+    const txt = seenLine(p);
+    st.textContent = txt;
+    st.hidden = !txt;
+    st.classList.toggle('online', !!(p && p.online));
+  };
+  if (S.contacts.has(uid)) applySt(S.presence.get(uid));
+  else db.ref('presencePub/' + uid).once('value').then(s => { if (card.dataset.uid === uid) applySt(s.val()); }).catch(() => {});
 }
 $('#card-x').addEventListener('click', () => $('#dlg-card').close());
+$('#dlg-card').addEventListener('click', e => { if (e.target.id === 'dlg-card') $('#dlg-card').close(); });
 
 /* People tab: friend search + friend requests + friends */
 function paintPeople() {
   if (!S.me) return;
   const q = (S.fq || '').trim().replace(/^@/, '').toLowerCase();
-  const match = u => !q || ((u.name || '') + ' ' + (u.username || '')).toLowerCase().includes(q);
+  const match = u => !q || ((u.name || '') + ' ' + (u.username || '') + ' ' + (u.bio || '')).toLowerCase().includes(q);
   const reqEntries = [...S.incoming.entries()]
     .map(([uid, meta]) => ({ u: S.users.get(uid) || { uid }, meta }))
     .filter(({ u }) => match(u))
@@ -1328,7 +1476,7 @@ function paintPeople() {
   $('#req-block').hidden = !reqEntries.length;
   $('#rq-n').textContent = reqEntries.length ? '(' + reqEntries.length + ')' : '';
   const rl = $('#req-list'); rl.textContent = '';
-  reqEntries.forEach(({ u }) => rl.appendChild(personRow(u, '@' + (u.username || 'unknown'))));
+  reqEntries.forEach(({ u }) => rl.appendChild(personRow(u, '@' + (u.username || 'unknown') + (u.bio ? ' · ' + u.bio : ''))));
 
   const fl = $('#fr-list'); fl.textContent = '';
   const allFriends = [...S.contacts.keys()].map(id => S.users.get(id)).filter(u => u && !S.blocked.has(u.uid) && !S.disabled.has(u.uid));
@@ -1342,7 +1490,10 @@ function paintPeople() {
       ? '<strong>No matching friends</strong>No contacts match “' + q.replace(/[<>&]/g, '') + '”.'
       : '<strong>No friends yet</strong>Search for a username on the Chats tab to send a request.';
   }
-  friends.forEach(u => fl.appendChild(personRow(u, '@' + (u.username || '') + (isOnline(u.uid) ? ' · Online' : ''))));
+  friends.forEach(u => {
+    const sub = '@' + (u.username || '') + (isOnline(u.uid) ? ' · Online' : '') + (u.bio ? ' · ' + u.bio : '');
+    fl.appendChild(personRow(u, sub));
+  });
   paintBadges();
 }
 $('#fr-q').addEventListener('input', e => { S.fq = e.target.value; paintPeople(); });
@@ -1457,10 +1608,11 @@ function openChat(uid) {
     uid, base, msgs: [], keys: new Set(), els: new Map(), reacts: {}, queue: [], hidden: new Set(),
     pending: new Set(), failed: new Map(), ready: false, hasMore: false, loadingMore: false,
     partnerRead: 0, lastReadKey: null, typing: false, typingSent: false, tt: 0, raf: 0, offs: [],
+    replyingTo: null, editingKey: null,
     tref: db.ref(base + '/typing/' + S.me.uid),
   };
   $('#chat-empty').hidden = true; $('#conv').hidden = false;
-  clearRows(); moreWrap.hidden = true; $('#jump').hidden = true;
+  clearRows(); moreWrap.hidden = true; $('#jump').hidden = true; clearCtxBar();
   paintHeader();
   $('#in').value = ''; autosize();
 
@@ -1479,8 +1631,12 @@ function openChat(uid) {
     const m = s.val(), old = c.msgs.find(x => x.key === s.key);
     if (!m || !old) return;
     if (m.del && !old.del) {                      // deleted for everyone → turn it into a tombstone
-      ['text', 'th', 'iw', 'ih'].forEach(k => delete old[k]); old.del = true;
+      ['text', 'th', 'iw', 'ih', 'replyTo', 'edited'].forEach(k => delete old[k]); old.del = true;
       imgCache.delete(c.base + '/' + s.key); rerender(); return;
+    }
+    if (m.edited && (m.text !== old.text || !old.edited)) {
+      old.text = m.text; old.edited = true;
+      rerender(); return;
     }
     if (old.timestamp === m.timestamp) return;    // server confirmed its timestamp
     old.timestamp = m.timestamp;
@@ -1546,7 +1702,7 @@ function closeChat() {
   c.offs.forEach(f => { try { f(); } catch {} });
   cancelAnimationFrame(c.raf);
   S.cur = null;
-  clearRows(); $('#conv').hidden = true; $('#chat-empty').hidden = false;
+  clearCtxBar(); clearRows(); $('#conv').hidden = true; $('#chat-empty').hidden = false;
   closePicker(); schedule();
 }
 
@@ -1614,14 +1770,25 @@ function build(m, prev, parent) {
   const b = document.createElement('div'); b.className = 'bub';
   if (m.del) {                                      // deleted for everyone
     row.classList.add('gone'); b.classList.add('gone'); b.textContent = '🚫 This message was deleted';
-  } else if (m.th) {                               // photo message: small preview now, full photo on tap
-    b.classList.add('img');
-    const im = document.createElement('img'); im.className = 'mimg'; im.alt = 'Photo'; im.decoding = 'async'; im.src = m.th;
-    if (m.iw && m.ih) im.style.aspectRatio = m.iw + ' / ' + m.ih;
-    b.appendChild(im);
-    if (m.text) { const cap = document.createElement('div'); cap.className = 'cap'; linkify(cap, m.text); b.appendChild(cap); }
-  } else linkify(b, m.text || '');
+  } else {
+    if (m.replyTo && m.replyTo.key) {
+      const qr = document.createElement('div'); qr.className = 'qreply'; qr.dataset.rkey = m.replyTo.key;
+      const qw = document.createElement('span'); qw.className = 'qr-who';
+      qw.textContent = m.replyTo.uid === S.me.uid ? 'You' : nameOf(m.replyTo.uid);
+      const qt = document.createElement('span'); qt.className = 'qr-txt';
+      qt.textContent = m.replyTo.text || '📷 Photo';
+      qr.append(qw, qt); b.appendChild(qr);
+    }
+    if (m.th) {                                     // photo message: small preview now, full photo on tap
+      b.classList.add('img');
+      const im = document.createElement('img'); im.className = 'mimg'; im.alt = 'Photo'; im.decoding = 'async'; im.src = m.th;
+      if (m.iw && m.ih) im.style.aspectRatio = m.iw + ' / ' + m.ih;
+      b.appendChild(im);
+      if (m.text) { const cap = document.createElement('div'); cap.className = 'cap'; linkify(cap, m.text); b.appendChild(cap); }
+    } else linkify(b, m.text || '');
+  }
   const meta = document.createElement('span'); meta.className = 'meta';
+  if (m.edited && !m.del) { const ed = document.createElement('em'); ed.className = 'ed-tag'; ed.textContent = 'edited'; meta.appendChild(ed); }
   const t = document.createElement('time'); t.textContent = fmtTime(m.timestamp); meta.appendChild(t);
   if (mine) { const k = document.createElement('span'); k.className = 'tick'; meta.appendChild(k); }
   b.appendChild(meta);
@@ -1725,12 +1892,73 @@ if (window.visualViewport) visualViewport.addEventListener('resize', () => { if 
 sendBtn.addEventListener('pointerdown', e => e.preventDefault());       // keep keyboard open
 sendBtn.addEventListener('click', () => send());
 
+/* ── Reply & Edit Context Bar ── */
+function clearCtxBar() {
+  const c = S.cur;
+  if (c) { c.replyingTo = null; c.editingKey = null; }
+  $('#ctx-bar').hidden = true;
+}
+function startReply(m) {
+  const c = S.cur; if (!c || !m || m.del) return;
+  c.editingKey = null;
+  c.replyingTo = {
+    key: m.key,
+    uid: m.uid,
+    text: (m.text || (m.th ? '📷 Photo' : 'Message')).slice(0, 140),
+  };
+  $('#ctx-title').textContent = 'Replying to ' + (m.uid === S.me.uid ? 'yourself' : nameOf(m.uid));
+  $('#ctx-text').textContent = c.replyingTo.text;
+  $('#ctx-bar').hidden = false;
+  inEl.focus();
+}
+function startEdit(m) {
+  const c = S.cur; if (!c || !m || m.del || m.uid !== S.me.uid) return;
+  c.replyingTo = null;
+  c.editingKey = m.key;
+  $('#ctx-title').textContent = 'Editing message';
+  $('#ctx-text').textContent = m.text || '';
+  $('#ctx-bar').hidden = false;
+  inEl.value = m.text || '';
+  autosize();
+  inEl.focus();
+  inEl.setSelectionRange(inEl.value.length, inEl.value.length);
+}
+$('#ctx-x').addEventListener('click', () => {
+  const wasEdit = S.cur && S.cur.editingKey;
+  clearCtxBar();
+  if (wasEdit) { inEl.value = ''; autosize(); }
+});
+
 async function send() {
   const c = S.cur; if (!c) return;
   if (!S.contacts.has(c.uid)) { toast('You can message people once they accept your request.', true); return; }
   const text = inEl.value.trim(); if (!text) return;
+
+  // Handle message edit submission
+  if (c.editingKey) {
+    const key = c.editingKey, m = c.msgs.find(x => x.key === key);
+    clearCtxBar(); inEl.value = ''; autosize(); stopTyping(c);
+    if (!m || m.del || text === (m.text || '')) return;
+    const b = c.base + '/messages/' + key, up = {};
+    up[b + '/text'] = text;
+    up[b + '/edited'] = true;
+    const wasLast = c.msgs[c.msgs.length - 1] === m, me = S.me.uid, other = c.uid;
+    const preview = (m.th ? '📷 ' + text : text).slice(0, 120);
+    try {
+      await db.ref().update(up);
+      m.text = text; m.edited = true; rerender();
+      if (wasLast) {
+        db.ref('userChats/' + me + '/' + other + '/last').set(preview).catch(() => {});
+        if (S.contacts.has(other) && !S.blocked.has(other)) db.ref('userChats/' + other + '/' + me + '/last').set(preview).catch(() => {});
+      }
+    } catch (e) { onDenied(e); toast('Couldn’t edit the message.', true); }
+    return;
+  }
+
+  const replyTo = c.replyingTo;
+  clearCtxBar();
   inEl.value = ''; autosize(); stopTyping(c);
-  post({ text });
+  post({ text, replyTo });
 }
 // One atomic write: the message, the chat-list previews for both people, and (for photos) the full image.
 async function post(p) {
@@ -1744,6 +1972,7 @@ async function post(p) {
   c.pending.add(key);
   const msg = { uid: me, timestamp: TS }, up = {};
   if (text) msg.text = text;
+  if (p.replyTo && p.replyTo.key) msg.replyTo = p.replyTo;
   if (p.img) {
     msg.th = p.img.th; msg.iw = p.img.iw; msg.ih = p.img.ih;
     up[c.base + '/images/' + key] = p.img.full;
@@ -1767,6 +1996,17 @@ async function post(p) {
 let lpAt = 0;
 msgsEl.addEventListener('click', e => {
   if (Date.now() - lpAt < 700) return;                      // a long-press just opened the menu
+  const qr = e.target.closest('.qreply');
+  if (qr && S.cur) {
+    const targetRow = S.cur.els.get(qr.dataset.rkey);
+    if (targetRow) {
+      targetRow.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      targetRow.classList.remove('flash');
+      void targetRow.offsetWidth;
+      targetRow.classList.add('flash');
+    } else toast('Original message is further up or expired.');
+    return;
+  }
   const k = e.target.closest('.tick[data-s="fail"]');
   if (k) {                                                   // retry a failed message
     const c = S.cur, row = k.closest('.msg'), key = row.dataset.key, payload = c.failed.get(key);
@@ -1833,8 +2073,9 @@ $('#snd-x').addEventListener('click', closeSend);
 $('#dlg-send').addEventListener('close', () => $('#snd-img').removeAttribute('src'));
 $('#snd-go').addEventListener('click', () => {
   if (!outgoing) return;
-  const img = outgoing, text = $('#snd-cap').value; outgoing = null; $('#dlg-send').close();
-  post({ text, img });
+  const img = outgoing, text = $('#snd-cap').value, replyTo = S.cur && S.cur.replyingTo;
+  outgoing = null; clearCtxBar(); $('#dlg-send').close();
+  post({ text, img, replyTo });
 });
 $('#snd-cap').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $('#snd-go').click(); } });
 
@@ -1875,6 +2116,16 @@ function openPicker(row) {
   });
   const acts = document.createElement('div'); acts.className = 'acts';
   const msgObj = c.msgs.find(x => x.key === key);
+  if (msgObj && !msgObj.del) {
+    const rp = document.createElement('button'); rp.type = 'button'; rp.textContent = 'Reply';
+    rp.addEventListener('click', () => { closePicker(); startReply(msgObj); });
+    acts.appendChild(rp);
+  }
+  if (msgObj && msgObj.uid === S.me.uid && !msgObj.del && !c.pending.has(key) && !c.failed.has(key)) {
+    const ed = document.createElement('button'); ed.type = 'button'; ed.textContent = 'Edit';
+    ed.addEventListener('click', () => { closePicker(); startEdit(msgObj); });
+    acts.appendChild(ed);
+  }
   if (msgObj && msgObj.text) {
     const cp = document.createElement('button'); cp.type = 'button'; cp.textContent = 'Copy';
     cp.addEventListener('click', () => {
@@ -1893,15 +2144,68 @@ function openPicker(row) {
   p.style.left = x + 'px'; p.style.top = y + 'px';
 }
 function closePicker() { $('#picker').hidden = true; }
-let lp = null;
-const cancelLP = () => { if (lp) { clearTimeout(lp.t); lp = null; } };
+let lp = null, swipe = null;
+const cancelLP = () => {
+  if (lp) {
+    if (lp.b) lp.b.classList.remove('holding');
+    clearTimeout(lp.t); lp = null;
+  }
+};
+const endSwipe = trigger => {
+  if (!swipe) return;
+  const { row, key, ready } = swipe;
+  swipe = null;
+  row.classList.remove('swiping', 'reply-ready');
+  row.style.transform = '';
+  if (trigger && ready && S.cur) {
+    const m = S.cur.msgs.find(x => x.key === key);
+    if (m && !m.del) { lpAt = Date.now(); startReply(m); }
+  }
+};
 msgsEl.addEventListener('pointerdown', e => {
   if (e.pointerType === 'mouse') return;
   const b = e.target.closest('.bub'); if (!b) return;
-  lp = { x: e.clientX, y: e.clientY, t: setTimeout(() => { lp = null; lpAt = Date.now(); openPicker(b.parentElement); if (navigator.vibrate) navigator.vibrate(8); }, 420) };
+  const row = b.parentElement;
+  if (!row || row.classList.contains('gone')) return;
+  b.classList.add('holding');
+  lp = {
+    x: e.clientX, y: e.clientY, b,
+    t: setTimeout(() => {
+      b.classList.remove('holding');
+      lp = null; swipe = null; lpAt = Date.now();
+      openPicker(row);
+      if (navigator.vibrate) navigator.vibrate(8);
+    }, 420),
+  };
+  swipe = { row, key: row.dataset.key, x: e.clientX, y: e.clientY, active: false, ready: false };
 });
-msgsEl.addEventListener('pointermove', e => { if (lp && Math.hypot(e.clientX - lp.x, e.clientY - lp.y) > 10) cancelLP(); });
-['pointerup', 'pointercancel', 'scroll'].forEach(ev => msgsEl.addEventListener(ev, cancelLP, { passive: true }));
+msgsEl.addEventListener('pointermove', e => {
+  if (lp && Math.hypot(e.clientX - lp.x, e.clientY - lp.y) > 10) cancelLP();
+  if (!swipe) return;
+  const dx = e.clientX - swipe.x, dy = e.clientY - swipe.y;
+  if (!swipe.active) {
+    if (dx > 14 && Math.abs(dy) < dx * 0.7) {
+      swipe.active = true;
+      cancelLP();
+      swipe.row.classList.add('swiping');
+    } else if (Math.abs(dy) > 14 || dx < -10) {
+      swipe = null;
+      return;
+    }
+  }
+  if (swipe && swipe.active) {
+    const shift = Math.max(0, Math.min(68, dx * 0.65));
+    swipe.row.style.transform = 'translateX(' + shift + 'px)';
+    const nowReady = dx >= 52;
+    if (nowReady !== swipe.ready) {
+      swipe.ready = nowReady;
+      swipe.row.classList.toggle('reply-ready', nowReady);
+      if (nowReady && navigator.vibrate) navigator.vibrate(10);
+    }
+  }
+});
+msgsEl.addEventListener('pointerup', () => { cancelLP(); endSwipe(true); }, { passive: true });
+['pointercancel', 'scroll'].forEach(ev => msgsEl.addEventListener(ev, () => { cancelLP(); endSwipe(false); }, { passive: true }));
 msgsEl.addEventListener('contextmenu', e => { const b = e.target.closest('.bub'); if (b) { e.preventDefault(); openPicker(b.parentElement); } });
 document.addEventListener('pointerdown', e => { if (!e.target.closest('#picker')) closePicker(); }, true);
 document.addEventListener('keydown', e => { if (e.key === 'Escape') closePicker(); });
@@ -2052,15 +2356,31 @@ document.addEventListener('visibilitychange', () => {
 addEventListener('pagehide', () => { if (S.me) setPresence(false); });
 
 /* ═══ Profile ═════════════════════════════════════════════════ */
-let nameDirty = false;
+let nameDirty = false, bioDirty = false, deferredPrompt = null;
+window.addEventListener('beforeinstallprompt', e => {
+  e.preventDefault();
+  deferredPrompt = e;
+  const sub = $('#pf-install-sub');
+  if (sub) sub.textContent = 'Ready to install';
+});
+window.addEventListener('appinstalled', () => {
+  deferredPrompt = null;
+  const sub = $('#pf-install-sub');
+  if (sub) sub.textContent = 'Installed ✓';
+  toast('Cognito shortcut added to your Home screen!');
+});
 function updateSave() {
+  if (!S.me) return;
   const v = $('#pf-name').value.trim();
   $('#pf-save').hidden = !v || v === S.me.name;
+  const rec = S.users.get(S.me.uid) || {};
+  const bv = $('#pf-bio').value.trim();
+  $('#pf-bio-save').hidden = bv === (rec.bio || '');
 }
 function paintProfile() {
   if (!S.me) return;
   const slot = $('#pf-av'), old = slot.querySelector('.avw');
-  if (!old) slot.prepend(avw(S.me.uid, 96));
+  if (!old) slot.prepend(avw(S.me.uid, 118));
   paintName($('#pf-title'), S.me.uid);
   $('#pf-admin').hidden = !S.isAdmin;
   $('#pf-seen').value = S.seen; $('#pf-photo').value = S.photoMode;
@@ -2068,6 +2388,9 @@ function paintProfile() {
   if (!nameDirty) $('#pf-name').value = S.me.name;
   $('#pf-email').textContent = S.me.email;
   const rec = S.users.get(S.me.uid) || {};
+  if (!bioDirty) $('#pf-bio').value = rec.bio || '';
+  const bioSub = $('#pf-bio-sub');
+  if (bioSub) { bioSub.textContent = rec.bio || ''; bioSub.hidden = !rec.bio; }
   $('#pf-un').textContent = rec.username ? '@' + rec.username : 'Not set';
   $('#pf-remove').hidden = !S.photos.get(S.me.uid);
   updateSave();
@@ -2075,9 +2398,51 @@ function paintProfile() {
   const n = $('#pf-notif'); n.disabled = !supported;
   n.checked = supported && prefs.notif && Notification.permission === 'granted';
   $('#pf-sound').checked = !!prefs.sound;
+  const isStandalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+  const sub = $('#pf-install-sub');
+  if (sub) sub.textContent = isStandalone ? 'Installed ✓' : (deferredPrompt ? 'Ready to install' : 'Install app');
 }
 $('#pf-name').addEventListener('input', () => { nameDirty = true; updateSave(); });
 $('#pf-save').addEventListener('click', saveName);
+$('#pf-bio').addEventListener('input', () => { bioDirty = true; updateSave(); });
+$('#pf-bio-save').addEventListener('click', saveBio);
+$('#pf-bio').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); saveBio(); } });
+async function saveBio() {
+  if (!S.me) return;
+  const bio = $('#pf-bio').value.trim().slice(0, 160);
+  try {
+    await db.ref('users/' + S.me.uid + '/bio').set(bio || null);
+    const rec = S.users.get(S.me.uid) || { uid: S.me.uid };
+    rec.bio = bio || undefined;
+    S.users.set(S.me.uid, rec);
+    bioDirty = false;
+    paintProfile();
+  } catch (e) { onDenied(e); toast('Couldn’t save your bio.', true); }
+}
+$('#pf-install').addEventListener('click', async () => {
+  if ('Notification' in window && Notification.permission === 'default') {
+    try {
+      const perm = await Notification.requestPermission();
+      if (perm === 'granted') { prefs.notif = true; savePrefs(); paintProfile(); }
+    } catch {}
+  }
+  if (deferredPrompt) {
+    try {
+      deferredPrompt.prompt();
+      await deferredPrompt.userChoice;
+      deferredPrompt = null;
+      paintProfile();
+    } catch {}
+    return;
+  }
+  if (matchMedia('(display-mode: standalone)').matches || navigator.standalone === true) {
+    toast('Cognito is already installed on your Home screen!');
+    return;
+  }
+  $('#dlg-install').showModal();
+});
+$('#inst-x').addEventListener('click', () => $('#dlg-install').close());
+$('#inst-ok').addEventListener('click', () => $('#dlg-install').close());
 /* email: Firebase confirms the new address by link before switching */
 const emReady = () => { $('#em-ok').disabled = !(/^\S+@\S+\.\S+$/.test($('#em-new').value.trim()) && $('#em-pass').value); };
 $('#em-new').addEventListener('input', emReady); $('#em-pass').addEventListener('input', emReady);
@@ -2202,7 +2567,7 @@ $('#del-go').addEventListener('click', async () => {
     const uid = S.me.uid, up = {}, un = (S.users.get(uid) || {}).username;
     ['presence', 'presencePub'].forEach(n => db.ref(n + '/' + uid).onDisconnect().cancel());
     up['presencePub/' + uid] = null; up['usernamePass/' + uid] = null;
-    up['users/' + uid] = null; up['photos/' + uid] = null; up['presence/' + uid] = null; up['statuses/' + uid] = null; up['userChats/' + uid] = null;
+    up['users/' + uid] = null; up['photos/' + uid] = null; up['presence/' + uid] = null; up['statuses/' + uid] = null; up['statusMeta/' + uid] = null; up['userChats/' + uid] = null;
     up['requests/' + uid] = null; up['contacts/' + uid] = null; up['blocks/' + uid] = null; up['settings/' + uid] = null;
     if (un) up['usernames/' + un] = null;
     S.contacts.forEach((_, other) => { up['contacts/' + other + '/' + uid] = null; up['userChats/' + other + '/' + uid] = null; });
@@ -2232,7 +2597,6 @@ auth.onAuthStateChanged(user => {
 });
 }
 
-
 export default function App() {
   useEffect(() => {
     ensureFirebaseLoaded()
@@ -2245,7 +2609,7 @@ export default function App() {
   }, []);
 
   return (
-    <div className="cognito-react-shell" style={{ height: '100dvh', width: '100%', overflow: 'hidden' }}>
+    <div className="cognito-react-shell" style={{ height: '100dvh', width: '100%' }}>
       
 <svg width="0" height="0" style={{ position: 'absolute' }} aria-hidden="true"><defs>
   <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
@@ -2259,63 +2623,47 @@ export default function App() {
   <symbol id="i-verified" viewBox="0 0 24 24"><path d="M12.00 1.70 L15.33 3.96 L19.28 4.72 L20.04 8.67 L22.30 12.00 L20.04 15.33 L19.28 19.28 L15.33 20.04 L12.00 22.30 L8.67 20.04 L4.72 19.28 L3.96 15.33 L1.70 12.00 L3.96 8.67 L4.72 4.72 L8.67 3.96Z" fill="currentColor" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round"/><path d="M8.1 12.4l2.7 2.7 5.2-5.6" fill="none" stroke="#fff" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round"/></symbol>
   <symbol id="i-image" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><circle cx="9" cy="10" r="1.6"/><path d="M4 17l5-4.5 3.5 3L16 12l4 4"/></symbol>
   <symbol id="i-more" viewBox="0 0 24 24"><circle cx="12" cy="5" r="1.5" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.5" fill="currentColor" stroke="none"/><circle cx="12" cy="19" r="1.5" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-reply" viewBox="0 0 24 24"><path d="M9 17l-5-5 5-5"/><path d="M4 12h11a5 5 0 0 1 5 5v2"/></symbol>
+  <symbol id="i-edit" viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></symbol>
+  <symbol id="i-heart" viewBox="0 0 24 24"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></symbol>
+  <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></symbol>
 </defs></svg>
 
-<div id="boot"><img className="mark" alt="" src="data:image/jpeg;base64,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" /></div>
+<div id="boot"><img className="mark" alt="" src="/logo.png" /></div>
 
 
 <main id="auth" hidden>
   <div id="auth-box">
 
-    <form id="login" className="panel" noValidate>
-      <img className="mark" alt="" src="data:image/jpeg;base64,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" />
+    <form id="login" className="panel" novalidate>
+      <img className="mark" alt="" src="/logo.png" />
       <h1 data-app="">Cognito</h1>
       <p className="sub">Sign in to your account</p>
-      <label>Email
-        <input id="email" type="email" autoComplete="username" inputMode="email" autoCapitalize="off" spellCheck="false" />
-      </label>
-      <label>Password
-        <input id="pass" type="password" autoComplete="current-password" />
-      </label>
+      <input id="email" type="email" autoComplete="username" inputMode="email" autoCapitalize="off" spellCheck="false" placeholder="Email address" aria-label="Email address" />
+      <input id="pass" type="password" autoComplete="current-password" placeholder="Password" aria-label="Password" />
       <p className="status bad" id="auth-err" role="alert"></p>
       <button className="btn primary" id="auth-btn" type="submit">Sign in</button>
       <button className="link" id="forgot" type="button">Forgot password?</button>
       <p className="alt">New here?<button className="link" id="go-register" type="button">Create account</button></p>
     </form>
 
-    <form id="register" className="panel" noValidate hidden>
+    <form id="register" className="panel" novalidate hidden>
       <h1>Create account</h1>
-      <p className="sub">It only takes a minute.</p>
-      <label>Full name
-        <input id="r-name" autoComplete="name" maxLength="40" />
-      </label>
-      <label>Username
-        <input id="r-user" autoComplete="off" autoCapitalize="off" spellCheck="false" maxLength="20" placeholder="Username " />
-      </label>
-      <p className="hint">3–20 characters: lowercase letters, numbers, dot or underscore. You can change it once every 15 days.</p>
-      <label>Email
-        <input id="r-email" type="email" autoComplete="email" inputMode="email" autoCapitalize="off" spellCheck="false" />
-      </label>
-      <label>Password
-        <input id="r-pass" type="password" autoComplete="new-password" />
-      </label>
-      <label>Confirm password
-        <input id="r-pass2" type="password" autoComplete="new-password" />
-      </label>
+      <input id="r-name" autoComplete="name" maxLength="40" placeholder="Full name" aria-label="Full name" />
+      <input id="r-user" autoComplete="off" autoCapitalize="off" spellCheck="false" maxLength="20" placeholder="Username (3–20 chars)" aria-label="Username" />
+      <input id="r-email" type="email" autoComplete="email" inputMode="email" autoCapitalize="off" spellCheck="false" placeholder="Email address" aria-label="Email address" />
+      <input id="r-pass" type="password" autoComplete="new-password" placeholder="Password (min. 8 characters)" aria-label="Password" />
+      <input id="r-pass2" type="password" autoComplete="new-password" placeholder="Confirm password" aria-label="Confirm password" />
       <p className="status bad" id="r-err" role="alert"></p>
       <button className="btn primary" id="r-btn" type="submit">Create account</button>
       <p className="alt">Already have an account?<button className="link" id="go-login" type="button">Sign in</button></p>
     </form>
 
-    <form id="gate" className="panel" noValidate hidden>
+    <form id="gate" className="panel" novalidate hidden>
       <h1>Set up your profile</h1>
-      <p className="sub">Choose how you appear. Friends find and add you by username, which you can change once every 15 days.</p>
-      <label>Your name
-        <input id="g-name" autoComplete="name" maxLength="40" />
-      </label>
-      <label>Username
-        <input id="g-user" autoComplete="off" autoCapitalize="off" spellCheck="false" maxLength="20" placeholder="e.g. rhetek" />
-      </label>
+      <p className="sub">Choose your display name and unique @username.</p>
+      <input id="g-name" autoComplete="name" maxLength="40" placeholder="Your full name" aria-label="Your name" />
+      <input id="g-user" autoComplete="off" autoCapitalize="off" spellCheck="false" maxLength="20" placeholder="Username (e.g. rhetek)" aria-label="Username" />
       <p className="status" id="g-msg" role="alert"></p>
       <button className="btn primary" id="g-btn" type="submit">Continue</button>
       <button className="link" id="g-out" type="button">Use a different account</button>
@@ -2365,6 +2713,7 @@ export default function App() {
         <div className="pf-head">
           <button className="avbtn" id="pf-av" aria-label="Change photo"><span className="cam"><svg className="ic"><use href="#i-cam"/></svg></span></button>
           <div className="pf-name-big" id="pf-title"></div>
+          <div className="pf-bio-sub" id="pf-bio-sub" hidden></div>
           <div className="pf-actions">
             <button className="link" id="pf-change">Change photo</button>
             <button className="link danger" id="pf-remove" hidden>Remove</button>
@@ -2373,7 +2722,8 @@ export default function App() {
         </div>
 
         <div className="group">
-          <label className="field"><span>Name</span><input id="pf-name" maxLength="40" autoComplete="name" /><button className="btn primary" id="pf-save" type="button" hidden>Save</button></label>
+          <label className="field"><span>Name</span><input id="pf-name" maxLength="40" autoComplete="name" placeholder="Your name" /><button className="btn primary" id="pf-save" type="button" hidden>Save</button></label>
+          <label className="field"><span>Bio</span><input id="pf-bio" maxLength="160" autoComplete="off" placeholder="Write a short bio…" /><button className="btn primary" id="pf-bio-save" type="button" hidden>Save</button></label>
           <div className="field"><span>Username</span><div className="val" id="pf-un"></div><button className="btn" id="pf-un-btn" type="button">Change</button></div>
           <div className="field"><span>Email</span><div className="val" id="pf-email"></div><button className="btn" id="pf-em-btn" type="button">Change</button></div>
         </div>
@@ -2388,6 +2738,7 @@ export default function App() {
         <div className="group">
           <label className="toggle"><span>Notifications<small>Alert me about new messages while the app is in the background</small></span><input type="checkbox" id="pf-notif" /><i></i></label>
           <label className="toggle"><span>Message sound<small>Play a short tone for new messages</small></span><input type="checkbox" id="pf-sound" /><i></i></label>
+          <button className="row-btn install-btn" id="pf-install" type="button"><span>Add shortcut to Home screen</span><small id="pf-install-sub">Install app</small></button>
         </div>
 
         <div className="group" id="pf-admin" hidden>
@@ -2411,7 +2762,7 @@ export default function App() {
 
   <section id="chat">
     <div id="chat-empty">
-      <img className="mark" alt="" src="data:image/jpeg;base64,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" />
+      <img className="mark" alt="" src="/logo.png" />
       <strong data-app="">Cognito</strong>
       <span>Select a chat to start messaging.</span>
     </div>
@@ -2429,6 +2780,14 @@ export default function App() {
       </div>
       <button className="jump" id="jump" hidden aria-label="Jump to latest message"><svg className="ic"><use href="#i-down"/></svg></button>
       <div id="notice" hidden><span id="notice-t"></span><button className="pbtn" id="notice-b" type="button"></button></div>
+      <div id="ctx-bar" hidden>
+        <div className="ctx-accent"></div>
+        <div className="ctx-body">
+          <div id="ctx-title"></div>
+          <div id="ctx-text"></div>
+        </div>
+        <button className="icon" id="ctx-x" type="button" aria-label="Cancel"><svg className="ic"><use href="#i-x"/></svg></button>
+      </div>
       <footer className="composer" id="composer" hidden>
         <button className="icon" id="attach" type="button" aria-label="Send a photo"><svg className="ic"><use href="#i-image"/></svg></button>
         <input type="file" id="img-file" accept="image/*" hidden />
@@ -2552,7 +2911,6 @@ export default function App() {
       <div id="stv-time"></div>
     </div>
     <div id="stv-acts" hidden>
-      <button type="button" className="pbtn" id="stv-new">Update</button>
       <button type="button" className="pbtn warn" id="stv-del">Delete</button>
     </div>
     <button className="icon" id="stv-x" type="button" aria-label="Close"><svg className="ic"><use href="#i-x"/></svg></button>
@@ -2561,7 +2919,25 @@ export default function App() {
     <div id="stv-text" hidden></div>
     <img id="stv-img" alt="Status photo" hidden />
   </div>
-  <div id="stv-foot">Hold to pause · Tap right for next</div>
+  <footer id="stv-foot">
+    <button type="button" id="stv-viewers-btn" hidden><svg className="ic" style={{ width: '18px', height: '18px' }}><use href="#i-eye"/></svg><span id="stv-viewers-cnt">0 views</span></button>
+    <span id="stv-hint">Hold to pause · Tap right for next</span>
+    <button type="button" id="stv-like" hidden aria-label="Like status"><svg className="ic"><use href="#i-heart"/></svg><span id="stv-like-lbl">Like</span></button>
+  </footer>
+</dialog>
+
+<dialog id="dlg-st-views" aria-label="Status views">
+  <div className="dlg-h"><h2 id="stvv-title">Viewed by</h2><button className="icon" id="stvv-x" type="button" aria-label="Close"><svg className="ic"><use href="#i-x"/></svg></button></div>
+  <div id="stv-v-list" className="scroll"></div>
+</dialog>
+
+<dialog id="dlg-install" aria-label="Add to Home screen">
+  <div className="dlg-h"><h2>Add to Home screen</h2><button className="icon" id="inst-x" type="button" aria-label="Close"><svg className="ic"><use href="#i-x"/></svg></button></div>
+  <div className="dlg-b">
+    <p>Install Cognito on your phone’s Home screen for instant full-screen access and background message notifications:</p>
+    <p style={{ color: 'var(--text)', fontWeight: 600 }}>1. Tap the browser menu (⋮) in Chrome.<br />2. Select “Add to Home screen” or “Install app”.<br />3. Keep Notifications enabled in Profile.</p>
+    <div className="dlg-act"><button className="btn primary" id="inst-ok" type="button">Got it</button></div>
+  </div>
 </dialog>
 
 <dialog id="dlg-blocked" aria-label="Blocked users">

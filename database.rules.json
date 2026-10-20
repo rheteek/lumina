@@ -30,6 +30,10 @@
         "usernameChangedAt": {
           ".write": "auth != null && root.child('disabled').child(auth.uid).val() !== true && auth.uid === $uid && newData.exists()",
           ".validate": "newData.val() === now && (!data.exists() || now - data.val() >= 1296000000 || (root.child('usernamePass').child($uid).val() === true && !newData.parent().parent().parent().child('usernamePass').child($uid).exists()))"
+        },
+        "bio": {
+          ".write": "auth != null && root.child('disabled').child(auth.uid).val() !== true && auth.uid === $uid",
+          ".validate": "newData.isString() && newData.val().length <= 160"
         }
       }
     },
@@ -136,6 +140,27 @@
         }
       }
     },
+    "statusMeta": {
+      "$uid": {
+        ".read": "auth != null && root.child('disabled').child(auth.uid).val() !== true && (auth.uid === $uid || (root.child('contacts').child(auth.uid).child($uid).exists() && !root.child('blocks').child($uid).child(auth.uid).exists()))",
+        ".write": "auth != null && root.child('disabled').child(auth.uid).val() !== true && (auth.uid === $uid || (!newData.exists() && (!root.child('statuses').child($uid).exists() || now - root.child('statuses').child($uid).child('ts').val() > 86400000)))",
+        "views": {
+          "$viewer": {
+            ".write": "auth != null && root.child('disabled').child(auth.uid).val() !== true && auth.uid === $viewer && $viewer !== $uid && root.child('contacts').child($uid).child(auth.uid).exists() && !root.child('blocks').child($uid).child(auth.uid).exists() && root.child('statuses').child($uid).exists()",
+            ".validate": "newData.isNumber()"
+          }
+        },
+        "likes": {
+          "$viewer": {
+            ".write": "auth != null && root.child('disabled').child(auth.uid).val() !== true && auth.uid === $viewer && $viewer !== $uid && root.child('contacts').child($uid).child(auth.uid).exists() && !root.child('blocks').child($uid).child(auth.uid).exists() && root.child('statuses').child($uid).exists()",
+            ".validate": "newData.val() === true"
+          }
+        },
+        "$other": {
+          ".validate": false
+        }
+      }
+    },
     "requests": {
       "$to": {
         ".read": "auth != null && root.child('disabled').child(auth.uid).val() !== true && auth.uid === $to",
@@ -193,7 +218,7 @@
             "timestamp"
           ],
           "$mid": {
-            ".write": "auth != null && root.child('disabled').child(auth.uid).val() !== true && ($cid.beginsWith(auth.uid + '_') || $cid.endsWith('_' + auth.uid)) && ((root.child('contacts').child(auth.uid).child($cid.replace(auth.uid + '_', '').replace('_' + auth.uid, '')).exists() && !root.child('blocks').child(auth.uid).child($cid.replace(auth.uid + '_', '').replace('_' + auth.uid, '')).exists() && !root.child('blocks').child($cid.replace(auth.uid + '_', '').replace('_' + auth.uid, '')).child(auth.uid).exists() && !data.exists() && newData.child('uid').val() === auth.uid) || (data.exists() && data.child('uid').val() === auth.uid && newData.child('uid').val() === auth.uid && newData.child('del').val() === true && !newData.child('text').exists() && !newData.child('th').exists() && newData.child('timestamp').val() === data.child('timestamp').val()) || (data.exists() && !newData.exists() && now - data.child('timestamp').val() > 86400000))",
+            ".write": "auth != null && root.child('disabled').child(auth.uid).val() !== true && ($cid.beginsWith(auth.uid + '_') || $cid.endsWith('_' + auth.uid)) && ((root.child('contacts').child(auth.uid).child($cid.replace(auth.uid + '_', '').replace('_' + auth.uid, '')).exists() && !root.child('blocks').child(auth.uid).child($cid.replace(auth.uid + '_', '').replace('_' + auth.uid, '')).exists() && !root.child('blocks').child($cid.replace(auth.uid + '_', '').replace('_' + auth.uid, '')).child(auth.uid).exists() && !data.exists() && newData.child('uid').val() === auth.uid) || (data.exists() && data.child('uid').val() === auth.uid && !data.child('del').exists() && newData.child('uid').val() === auth.uid && newData.child('edited').val() === true && newData.child('text').exists() && newData.child('timestamp').val() === data.child('timestamp').val()) || (data.exists() && data.child('uid').val() === auth.uid && newData.child('uid').val() === auth.uid && newData.child('del').val() === true && !newData.child('text').exists() && !newData.child('th').exists() && newData.child('timestamp').val() === data.child('timestamp').val()) || (data.exists() && !newData.exists() && now - data.child('timestamp').val() > 86400000))",
             ".validate": "newData.hasChildren(['uid', 'timestamp']) && (newData.child('text').exists() || newData.child('th').exists() || newData.child('del').val() === true) && (!newData.child('th').exists() || newData.hasChildren(['iw', 'ih']))",
             "text": {
               ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 4000"
@@ -202,7 +227,7 @@
               ".validate": "newData.val() === auth.uid"
             },
             "timestamp": {
-              ".validate": "newData.val() === now"
+              ".validate": "newData.val() === now || (data.exists() && newData.val() === data.val())"
             },
             "th": {
               ".validate": "newData.isString() && newData.val().beginsWith('data:image/jpeg;base64,') && newData.val().length < 30000"
@@ -215,6 +240,24 @@
             },
             "del": {
               ".validate": "newData.val() === true"
+            },
+            "edited": {
+              ".validate": "newData.val() === true"
+            },
+            "replyTo": {
+              ".validate": "newData.hasChildren(['key', 'uid', 'text'])",
+              "key": {
+                ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 64"
+              },
+              "uid": {
+                ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 64"
+              },
+              "text": {
+                ".validate": "newData.isString() && newData.val().length <= 200"
+              },
+              "$other": {
+                ".validate": false
+              }
             },
             "$other": {
               ".validate": false

@@ -1,8 +1,25 @@
-// Cognito service worker — tiny on purpose.
-// It does NOT cache anything (so you always get the latest app); it only lets Android Chrome show
-// notifications and opens the right chat when you tap one.
+// Cognito Service Worker — supports Android Home Screen PWA installation & background notifications
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
+
+// Keep service worker responsive for PWA installability on Android Chrome
+self.addEventListener('fetch', () => {});
+
+// Allow background push or client-triggered notifications
+self.addEventListener('push', e => {
+  let data = {};
+  try { data = e.data ? e.data.json() : {}; } catch {}
+  const title = data.title || 'Cognito';
+  const opts = {
+    body: data.body || 'You have a new message',
+    icon: '/logo.png',
+    badge: '/logo.png',
+    tag: data.tag || 'cognito-push',
+    renotify: true,
+    data: { uid: data.uid || null },
+  };
+  e.waitUntil(self.registration.showNotification(title, opts));
+});
 
 self.addEventListener('notificationclick', e => {
   e.notification.close();
