@@ -1,4 +1,5 @@
 import React, { useEffect } from 'react';
+import { SpeedInsights } from '@vercel/speed-insights/react';
 import './firebaseConfig.js';
 
 
@@ -2607,6 +2608,7 @@ export default function App() {
 
 <div id="picker" role="menu" hidden></div>
 <div id="toast" role="status" aria-live="polite"></div>
+<SpeedInsights />
     </div>
   );
 }
