@@ -1,23 +1,33 @@
 /* ───────────────────────────────────────────────────────────────
-   Cognito React — Refined Indigo-Violet & Obsidian Theme with Smooth UI
+   Cognito — modern social-app look. Light and dark follow the system.
+   No blur, no glow, no looping animation (battery-friendly).
    ─────────────────────────────────────────────────────────────── */
-:root{
-  color-scheme:light dark;
-  --bg:#f8fafc; --chatbg:#f1f5f9; --panel:#ffffff; --raised:#f1f5f9; --hover:#e2e8f0; --line:#e2e8f0;
-  --text:#0f172a; --muted:#475569; --faint:#94a3b8;
-  --accent:#4f46e5; --accent2:#9333ea; --accent-ink:#fff; --accent-text:#4338ca;
-  --grad:linear-gradient(135deg,#4f46e5 0%,#7c3aed 52%,#c026d3 100%);
+:root,html[data-theme="light"]{
+  color-scheme:light;
+  --bg:#f4f6fb; --chatbg:#eef1f8; --panel:#ffffff; --raised:#f2f4f9; --hover:#e7ebf3; --line:#e4e8f1;
+  --text:#0f172a; --muted:#64748b; --faint:#94a3b8;
+  --accent:#2b66ff; --accent2:#7c3aed; --accent-ink:#fff; --accent-text:#2557e8;
+  --grad:linear-gradient(135deg,#2b66ff 0%,#7c3aed 100%);
   --in:#ffffff; --in-text:#0f172a; --mine-text:#fff;
-  --danger:#ef4444; --online:#10b981; --badge:#6366f1;
-  --nav-h:64px; --rail:80px; --side:clamp(336px,32vw,424px);
-  --font:"Inter",system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  --danger:#ef4444; --online:#10b981; --badge:#1d9bf0;
+  --nav-h:64px; --rail:78px; --side:clamp(330px,32vw,420px);
+  --font:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  --ease-tg:cubic-bezier(.22,1,.36,1);
 }
-@media (prefers-color-scheme:dark){:root{
-  --bg:#050811; --chatbg:#070b14; --panel:#0b101d; --raised:#131b2e; --hover:#1c2742; --line:#1e293b;
-  --text:#f1f5f9; --muted:#94a3b8; --faint:#64748b;
-  --accent:#6366f1; --accent2:#a855f7; --accent-text:#818cf8;
-  --in:#131b2e; --in-text:#f1f5f9; --danger:#f87171; --online:#10b981; --badge:#818cf8;
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  color-scheme:dark;
+  --bg:#000000; --chatbg:#000000; --panel:#09090b; --raised:#141417; --hover:#1f1f24; --line:#222228;
+  --text:#f4f4f6; --muted:#9496a1; --faint:#5e606b;
+  --accent:#3b82f6; --accent2:#8b5cf6; --accent-text:#60a5fa;
+  --in:#18181c; --in-text:#f4f4f6; --danger:#f87171; --online:#22c55e;
 }}
+html[data-theme="dark"]{
+  color-scheme:dark;
+  --bg:#000000; --chatbg:#000000; --panel:#09090b; --raised:#141417; --hover:#1f1f24; --line:#222228;
+  --text:#f4f4f6; --muted:#9496a1; --faint:#5e606b;
+  --accent:#3b82f6; --accent2:#8b5cf6; --accent-text:#60a5fa;
+  --in:#18181c; --in-text:#f4f4f6; --danger:#f87171; --online:#22c55e;
+}
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
 html,body{height:100%;background:var(--bg);color:var(--text);font:15px/1.4 var(--font);-webkit-font-smoothing:antialiased;overscroll-behavior:none;-webkit-user-select:none;user-select:none}
 button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;text-align:inherit}
@@ -33,7 +43,8 @@ img{-webkit-user-drag:none;user-drag:none}
 /* ── Avatar ── */
 .avw{--s:44px;position:relative;display:inline-block;width:var(--s);height:var(--s);flex:none}
 .av{width:100%;height:100%;border-radius:50%;display:grid;place-items:center;overflow:hidden;font-weight:700;font-size:calc(var(--s)*.36);background:hsl(var(--h,220) 70% 92%);color:hsl(var(--h,220) 45% 38%);border:1.5px solid color-mix(in srgb,var(--text) 14%,var(--line))}
-@media (prefers-color-scheme:dark){.av{background:hsl(var(--h,220) 16% 20%);color:hsl(var(--h,220) 32% 76%);border-color:color-mix(in srgb,var(--text) 12%,var(--line))}}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .av{background:hsl(var(--h,220) 20% 15%);color:hsl(var(--h,220) 45% 78%);border-color:color-mix(in srgb,var(--text) 12%,var(--line))}}
+html[data-theme="dark"] .av{background:hsl(var(--h,220) 20% 15%);color:hsl(var(--h,220) 45% 78%);border-color:color-mix(in srgb,var(--text) 12%,var(--line))}
 .av img{width:100%;height:100%;object-fit:cover;display:block}
 .dot{position:absolute;right:-1px;bottom:-1px;width:clamp(10px,calc(var(--s)*.24),16px);height:clamp(10px,calc(var(--s)*.24),16px);border-radius:50%;background:var(--online);border:2.5px solid var(--panel);display:none}
 .avw.on .dot{display:block}
@@ -96,11 +107,12 @@ a.pbtn{display:inline-grid;place-items:center;text-decoration:none}
 
 @media (max-width:859px){
   #app{flex-direction:column}
-  #side{order:1;flex:1;width:100%}
-  #nav{order:2;height:calc(var(--nav-h) + env(safe-area-inset-bottom));padding-bottom:env(safe-area-inset-bottom);justify-content:space-around;align-items:center;border-top:1px solid var(--line)}
+  #side{order:1;flex:1;width:100%;transition:transform .32s cubic-bezier(.22,1,.36,1),opacity .32s cubic-bezier(.22,1,.36,1);will-change:transform}
+  #app[data-view="chat"] #side{transform:translateX(-22%) scale(.98);opacity:.65;pointer-events:none}
+  #nav{order:2;height:calc(var(--nav-h) + env(safe-area-inset-bottom));padding-bottom:env(safe-area-inset-bottom);justify-content:space-around;align-items:center;border-top:1px solid var(--line);transition:transform .3s cubic-bezier(.22,1,.36,1)}
   .tab{flex:1;height:var(--nav-h);border-radius:0}
-  #chat{position:fixed;inset:0;z-index:5;transform:translateX(100%);visibility:hidden;transition:transform .2s ease,visibility 0s .2s}
-  #app[data-view="chat"] #chat{transform:none;visibility:visible;transition:transform .2s ease}
+  #chat{position:fixed;inset:0;z-index:5;transform:translateX(100%);visibility:hidden;box-shadow:-16px 0 40px rgba(0,0,0,.35);transition:transform .32s cubic-bezier(.22,1,.36,1),visibility 0s .32s;will-change:transform}
+  #app[data-view="chat"] #chat{transform:translateX(0);visibility:visible;transition:transform .32s cubic-bezier(.22,1,.36,1)}
   #chat-empty{display:none!important}
 }
 @media (min-width:860px){
@@ -384,62 +396,103 @@ dialog#dlg-st-view{width:min(460px,96vw);height:min(760px,92dvh);max-height:94dv
 #toast.show{opacity:1;transform:translate(-50%,0)}
 @media (min-width:860px){#toast{bottom:28px}}
 
-@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+/* ── Telegram-Grade Animations & Micro-Interactions ── */
+@keyframes tgMsgIn{from{opacity:0;transform:translateY(10px) scale(.96)}to{opacity:1;transform:none}}
+@keyframes tgPopIn{from{opacity:0;transform:scale(.92) translateY(8px)}to{opacity:1;transform:none}}
+@keyframes tgSheetUp{from{opacity:0;transform:translateY(32px)}to{opacity:1;transform:none}}
+@keyframes tgSpinMorph{0%{transform:rotate(-90deg) scale(.5);opacity:0}100%{transform:rotate(0) scale(1);opacity:1}}
+@keyframes msgFlash{0%,100%{filter:none}30%{filter:brightness(1.32);transform:scale(1.02)}}
+@keyframes heartPop{0%{transform:scale(.6)}60%{transform:scale(1.28)}100%{transform:scale(1)}}
+.page:not([hidden]){animation:tgPopIn .22s cubic-bezier(.22,1,.36,1)}
+.msg{animation:tgMsgIn .22s cubic-bezier(.22,1,.36,1);touch-action:pan-y}
+.bub{touch-action:pan-y;transition:transform .14s ease,box-shadow .14s ease}
+.theirs .bub{box-shadow:0 1px 2px rgba(0,0,0,.05)}
+.mine .bub{box-shadow:0 2px 8px color-mix(in srgb,var(--accent) 24%,transparent)}
+.bub.holding,.row.holding{transform:scale(.97);transition:transform .15s ease}
+dialog[open]{animation:tgPopIn .24s cubic-bezier(.22,1,.36,1)}
+@media (max-width:859px){dialog[open]{animation:tgSheetUp .26s cubic-bezier(.22,1,.36,1)}}
+#picker:not([hidden]){animation:tgPopIn .18s cubic-bezier(.22,1,.36,1)}
 
-/* ── Smooth UI Micro-Interactions, Long-Press & Spring Animations ── */
-@keyframes dlgPop{
-  0%{opacity:0;transform:scale(.92) translateY(10px)}
-  100%{opacity:1;transform:scale(1) translateY(0)}
-}
-@keyframes sheetUp{
-  0%{opacity:0;transform:translateY(36px)}
-  100%{opacity:1;transform:translateY(0)}
-}
-@keyframes pickerPop{
-  0%{opacity:0;transform:scale(.86) translateY(6px)}
-  100%{opacity:1;transform:scale(1) translateY(0)}
-}
-@keyframes pageIn{
-  0%{opacity:0;transform:translateY(6px)}
-  100%{opacity:1;transform:translateY(0)}
-}
-@keyframes msgIn{
-  0%{opacity:0;transform:translateY(6px) scale(.98)}
-  100%{opacity:1;transform:translateY(0) scale(1)}
-}
-@keyframes msgFlash{
-  0%,100%{filter:brightness(1)}
-  30%{filter:brightness(1.28);transform:scale(1.02)}
-}
-@keyframes heartPop{
-  0%{transform:scale(1)}
-  40%{transform:scale(1.38)}
-  75%{transform:scale(.9)}
-  100%{transform:scale(1)}
-}
-button,.row,.chip,.pbtn,.btn,.tab,.story .avw,.bub,input,textarea,select{
-  transition:background-color .2s cubic-bezier(.22,1,.36,1),color .18s ease,border-color .18s ease,transform .2s cubic-bezier(.22,1,.36,1),box-shadow .2s cubic-bezier(.22,1,.36,1),opacity .18s ease;
-}
-button:active:not(:disabled){transform:scale(.96)}
-.row{margin:2px 8px;padding:10px 12px;width:calc(100% - 16px);border-radius:16px}
-.row:active{transform:scale(.982)}
-.row.holding{transform:scale(.955)!important;background:color-mix(in srgb,var(--accent) 16%,var(--raised))!important;box-shadow:0 0 0 2px color-mix(in srgb,var(--accent) 38%,transparent)}
-.bub.holding{transform:scale(.955)!important;box-shadow:0 0 0 2.5px color-mix(in srgb,var(--accent) 45%,transparent)}
-.row.sel{background:color-mix(in srgb,var(--accent) 13%,var(--raised));box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--accent) 28%,transparent)}
-.btn.primary,.pbtn:not(.ghost):not(.line):not(.warnline),.send:not(:disabled){box-shadow:0 4px 14px -3px rgba(79,70,229,.42)}
-.bub{box-shadow:0 1px 3px rgba(0,0,0,.06)}
-.mine .bub{box-shadow:0 4px 14px -3px rgba(79,70,229,.35)}
-.theirs .bub{border:1px solid var(--line)}
-.story:hover .avw{transform:translateY(-2px) scale(1.03)}
-.story:active .avw{transform:scale(.93)}
-.page:not([hidden]){animation:pageIn .22s cubic-bezier(.22,1,.36,1)}
-.msg{animation:msgIn .18s cubic-bezier(.22,1,.36,1)}
-#picker:not([hidden]){animation:pickerPop .18s cubic-bezier(.22,1,.36,1);box-shadow:0 16px 36px -8px rgba(0,0,0,.38)}
-dialog{box-shadow:0 24px 48px -12px rgba(0,0,0,.45)}
-dialog[open]{animation:dlgPop .22s cubic-bezier(.22,1,.36,1)}
-@media (max-width:859px){
-  dialog[open]{animation:sheetUp .24s cubic-bezier(.22,1,.36,1)}
-  dialog#dlg-card[open],dialog#dlg-photo[open],dialog#dlg-img[open]{animation:dlgPop .22s cubic-bezier(.22,1,.36,1)}
-}
-#auth{background:radial-gradient(circle at 50% 0%,color-mix(in srgb,var(--accent) 16%,transparent),transparent 65%),var(--bg)}
-#auth-box{background:var(--panel);border:1px solid var(--line);border-radius:26px;padding:24px 20px;box-shadow:0 20px 40px -15px rgba(0,0,0,.25)}
+/* ── Fix 1: Admin Manage User Overflow on Android (#dlg-bg & #bg-card) ── */
+dialog#dlg-bg{max-height:min(680px,calc(100dvh - 24px))}
+#bg-card{flex:1;min-height:0;width:100%;overflow-y:auto;padding:16px 20px calc(24px + env(safe-area-inset-bottom));gap:8px}
+#bg-card .cardact{display:flex;flex-direction:column;gap:10px;width:100%;max-width:340px;margin-top:14px;flex-wrap:nowrap}
+#bg-card .cardact .pbtn.lg{width:100%;min-width:0;min-height:46px;height:auto;padding:11px 16px;white-space:normal;line-height:1.25;text-align:center;display:flex;align-items:center;justify-content:center;border-radius:14px}
+
+/* ── Fix 2: Telegram-Style Moon / Sun Theme Toggle in Profile Header ── */
+.theme-toggle{width:42px;height:42px;border-radius:50%;background:var(--raised);border:1px solid var(--line);display:grid;place-items:center;color:var(--text);transition:transform .18s ease,background .18s ease}
+.theme-toggle:hover{background:var(--hover);transform:scale(1.05)}
+.theme-toggle:active{transform:scale(.92)}
+.theme-toggle .ic{width:21px;height:21px;animation:tgSpinMorph .32s cubic-bezier(.22,1,.36,1)}
+
+/* ── Fix 3: Slide Side to Reply (Both Left & Right Slide Support) ── */
+.msg::after{content:"↩";position:absolute;right:8px;top:50%;transform:translateY(-50%) scale(.5);opacity:0;width:30px;height:30px;border-radius:50%;background:var(--raised);color:var(--accent-text);border:1px solid var(--line);display:grid;place-items:center;font-size:15px;font-weight:800;transition:transform .18s cubic-bezier(.22,1,.36,1),opacity .18s ease,background .18s ease;pointer-events:none;z-index:1}
+.msg.reply-ready-left::after{opacity:1;transform:translateY(-50%) scale(1.06);background:var(--grad);color:#fff;border-color:transparent}
+
+/* ── Fix 4 & 7: Group Chats, Pin DM & Pinned Message Banner ── */
+.rpin{color:var(--accent-text);display:inline-flex;align-items:center;margin-right:2px}
+.rpin .ic{width:14px;height:14px;transform:rotate(35deg)}
+.row.pinned-row{background:color-mix(in srgb,var(--accent) 4%,transparent)}
+.row.pinned-row:hover,.row.pinned-row.sel{background:var(--raised)}
+.grp-tag{font-size:10.5px;font-weight:700;padding:1px 6px;border-radius:6px;background:color-mix(in srgb,var(--accent) 14%,transparent);color:var(--accent-text);text-transform:uppercase;letter-spacing:.03em;flex:none}
+.msg-sender{font-size:12px;font-weight:700;margin-bottom:3px;color:var(--accent-text);display:block}
+.msg-row-wrap{display:flex;align-items:flex-end;gap:8px;max-width:100%}
+.msg-row-wrap .avw{--s:28px;margin-bottom:2px;cursor:pointer}
+#pin-bar{display:flex;align-items:center;gap:10px;padding:7px 14px;background:var(--panel);border-bottom:1px solid var(--line);cursor:pointer;flex:none;animation:tgPopIn .18s var(--ease-tg)}
+#pin-bar:hover{background:var(--raised)}
+.pin-bar-line{width:3px;height:28px;border-radius:99px;background:var(--grad);flex:none}
+.pin-bar-body{flex:1;min-width:0;display:flex;flex-direction:column}
+.pin-bar-lbl{font-size:11.5px;font-weight:700;color:var(--accent-text);display:flex;align-items:center;gap:4px}
+.pin-bar-txt{font-size:13px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.grp-member-pick{max-height:210px;border:1px solid var(--line);border-radius:16px;background:var(--raised);overflow-y:auto;divide-y:1px solid var(--line)}
+.grp-m-row{display:flex;align-items:center;gap:10px;padding:9px 12px;cursor:pointer;border-bottom:1px solid var(--line)}
+.grp-m-row:last-child{border-bottom:0}
+.grp-m-row:hover{background:var(--hover)}
+.grp-m-row input[type="checkbox"]{width:18px;height:18px;accent-color:var(--accent);flex:none}
+.grp-role-pill{font-size:11px;font-weight:700;padding:2px 8px;border-radius:99px;background:color-mix(in srgb,var(--accent) 15%,transparent);color:var(--accent-text)}
+
+/* ── Fix 5: In-App Telegram Push Banner & Notification Permission Bar ── */
+#tg-push-banner{position:fixed;top:max(10px,env(safe-area-inset-top));left:50%;transform:translate(-50%,-140%);z-index:80;width:min(410px,calc(100vw - 24px));background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:20px;padding:10px 14px;display:flex;align-items:center;gap:12px;box-shadow:0 14px 36px rgba(0,0,0,.38);cursor:pointer;transition:transform .3s cubic-bezier(.22,1,.36,1)}
+#tg-push-banner.show{transform:translate(-50%,0)}
+#notif-prompt-bar{margin:0 16px 10px;padding:10px 14px;border-radius:16px;background:color-mix(in srgb,var(--accent) 12%,var(--raised));border:1px solid color-mix(in srgb,var(--accent) 28%,var(--line));display:flex;align-items:center;gap:10px;font-size:13px}
+#notif-prompt-bar span{flex:1;color:var(--text);font-weight:500}
+
+/* ── Fix 8: Flagship Auth Screen & Telegram/iOS Settings Polish ── */
+#auth{background:radial-gradient(circle at 50% -10%,color-mix(in srgb,var(--accent) 22%,transparent),transparent 62%),var(--bg)}
+#auth-box{width:100%;max-width:416px;margin:auto;background:var(--panel);border:1px solid var(--line);border-radius:28px;padding:26px 24px 24px;box-shadow:0 20px 50px -12px rgba(0,0,0,.22)}
+.auth-brand{display:flex;flex-direction:column;align-items:center;text-align:center;margin-bottom:16px}
+.auth-brand .mark{width:64px;height:64px;border-radius:20px;box-shadow:0 8px 24px color-mix(in srgb,var(--accent) 35%,transparent);margin-bottom:10px}
+.auth-brand h1{font-size:26px;font-weight:800;letter-spacing:-.03em;background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent}
+.auth-brand p{font-size:13.5px;color:var(--muted);margin-top:2px}
+.auth-tabs{display:grid;grid-template-columns:1fr 1fr;padding:4px;background:var(--raised);border-radius:14px;margin-bottom:16px;border:1px solid var(--line)}
+.auth-tabs button{height:38px;border-radius:10px;font-size:14px;font-weight:700;color:var(--muted);text-align:center;transition:all .18s ease}
+.auth-tabs button.on{background:var(--panel);color:var(--text);box-shadow:0 2px 8px rgba(0,0,0,.1)}
+.inp-wrap{position:relative;display:flex;align-items:center}
+.inp-wrap>.ic{position:absolute;left:14px;width:19px;height:19px;color:var(--faint);pointer-events:none;transition:color .15s}
+.inp-wrap:focus-within>.ic{color:var(--accent-text)}
+.panel .inp-wrap input{padding-left:42px;padding-right:42px;height:48px;border-radius:14px}
+.pw-eye{position:absolute;right:8px;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;color:var(--faint)}
+.pw-eye:hover{color:var(--text);background:var(--hover)}
+.pw-eye .ic{width:18px;height:18px}
+.un-live-badge{position:absolute;right:12px;font-size:11.5px;font-weight:700;padding:2px 8px;border-radius:99px;pointer-events:none}
+.un-live-badge.ok{background:color-mix(in srgb,var(--online) 16%,transparent);color:var(--online)}
+.un-live-badge.bad{background:color-mix(in srgb,var(--danger) 16%,transparent);color:var(--danger)}
+
+/* Settings / Profile Section Polish */
+.pf-card-hero{margin:8px 16px 6px;padding:20px 16px 16px;border-radius:24px;background:linear-gradient(180deg,color-mix(in srgb,var(--accent) 10%,var(--raised)) 0%,var(--raised) 100%);border:1px solid var(--line);display:flex;flex-direction:column;align-items:center;gap:8px}
+.pf-sec-title{padding:18px 24px 6px;font-size:11.5px;font-weight:800;letter-spacing:.07em;text-transform:uppercase;color:var(--muted)}
+.group{background:var(--panel);border:1px solid var(--line);border-radius:20px;margin:4px 16px 0;overflow:hidden;box-shadow:0 2px 6px rgba(0,0,0,.02)}
+.s-ico{width:32px;height:32px;border-radius:9px;display:grid;place-items:center;color:#fff;flex:none}
+.s-ico .ic{width:17px;height:17px;stroke-width:2.1}
+.s-ico.blue{background:linear-gradient(135deg,#3b82f6,#2563eb)}
+.s-ico.purple{background:linear-gradient(135deg,#8b5cf6,#6d28d9)}
+.s-ico.teal{background:linear-gradient(135deg,#14b8a6,#0d9488)}
+.s-ico.amber{background:linear-gradient(135deg,#f59e0b,#d97706)}
+.s-ico.rose{background:linear-gradient(135deg,#f43f5e,#e11d48)}
+.s-ico.green{background:linear-gradient(135deg,#22c55e,#16a34a)}
+.s-ico.slate{background:linear-gradient(135deg,#64748b,#475569)}
+.row-btn{display:flex;align-items:center;gap:12px;width:100%;padding:13px 16px;font-weight:600;font-size:15px}
+.row-btn>span:not(.s-ico){flex:1;min-width:0;text-align:left}
+.row-btn small{color:var(--muted);font-weight:500;font-size:13px}
+
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}

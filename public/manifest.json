@@ -1,24 +1,23 @@
 {
   "name": "Cognito",
   "short_name": "Cognito",
-  "description": "Cognito \u2014 Private real-time social messaging & 24h status updates",
-  "start_url": "/?source=pwa",
-  "scope": "/",
+  "description": "Fast, private, ephemeral messaging and 24-hour status updates.",
+  "start_url": "/",
   "display": "standalone",
+  "background_color": "#000000",
+  "theme_color": "#000000",
   "orientation": "portrait",
-  "background_color": "#050811",
-  "theme_color": "#4f46e5",
   "icons": [
     {
       "src": "/logo.png",
       "sizes": "192x192",
-      "type": "image/png",
+      "type": "image/jpeg",
       "purpose": "any maskable"
     },
     {
       "src": "/logo.png",
       "sizes": "512x512",
-      "type": "image/png",
+      "type": "image/jpeg",
       "purpose": "any maskable"
     }
   ]

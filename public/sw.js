@@ -1,24 +1,25 @@
-// Cognito Service Worker — supports Android Home Screen PWA installation & background notifications
+// Cognito Service Worker — reliable Android Chrome & Desktop push notifications
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
 
-// Keep service worker responsive for PWA installability on Android Chrome
-self.addEventListener('fetch', () => {});
-
-// Allow background push or client-triggered notifications
 self.addEventListener('push', e => {
-  let data = {};
-  try { data = e.data ? e.data.json() : {}; } catch {}
-  const title = data.title || 'Cognito';
-  const opts = {
-    body: data.body || 'You have a new message',
-    icon: '/logo.png',
-    badge: '/logo.png',
-    tag: data.tag || 'cognito-push',
-    renotify: true,
-    data: { uid: data.uid || null },
-  };
-  e.waitUntil(self.registration.showNotification(title, opts));
+  let payload = { title: 'Cognito', body: 'New message received', uid: null };
+  try {
+    if (e.data) payload = Object.assign(payload, e.data.json());
+  } catch {
+    if (e.data) payload.body = e.data.text();
+  }
+  e.waitUntil(
+    self.registration.showNotification(payload.title || 'Cognito', {
+      body: payload.body || 'New message',
+      icon: '/logo.png',
+      badge: '/logo.png',
+      vibrate: [200, 100, 200],
+      renotify: true,
+      tag: payload.uid ? 'cognito-' + payload.uid : 'cognito-push',
+      data: { uid: payload.uid || null }
+    })
+  );
 });
 
 self.addEventListener('notificationclick', e => {
@@ -29,7 +30,8 @@ self.addEventListener('notificationclick', e => {
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(list => {
       for (const c of list) {
         if ('focus' in c) {
-          return c.focus().then(w => (w && 'navigate' in w ? w.navigate(url) : w)).catch(() => {});
+          c.postMessage({ type: 'OPEN_CHAT', uid });
+          return c.focus();
         }
       }
       return self.clients.openWindow(url);

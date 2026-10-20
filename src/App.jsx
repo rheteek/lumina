@@ -1,5 +1,4 @@
 import React, { useEffect } from 'react';
-import { SpeedInsights } from '@vercel/speed-insights/react';
 import './firebaseConfig.js';
 
 const LOGO_DATA_URI = "/logo.png";
@@ -70,6 +69,12 @@ const PURGE_MARGIN = 5000;                  // database deletes wait this long p
 let swReg = null;                      // service worker (Android Chrome needs it for notifications)
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('./sw.js').then(r => { swReg = r; }).catch(() => {});
+  navigator.serviceWorker.ready.then(r => { swReg = r; }).catch(() => {});
+  navigator.serviceWorker.addEventListener('message', e => {
+    if (e.data && e.data.type === 'OPEN_CHAT' && e.data.uid) {
+      nav('#/u/' + encodeURIComponent(e.data.uid));
+    }
+  });
 }
 
 const store = {
@@ -80,6 +85,32 @@ const prefs = { notif: true, sound: true };
 try { Object.assign(prefs, JSON.parse(store.get('cognito.prefs') || '{}')); } catch {}
 const savePrefs = () => store.set('cognito.prefs', JSON.stringify(prefs));
 
+/* ── Telegram-Style Theme Switcher (AMOLED Dark Black ↔ Bright Light) ── */
+function currentTheme() {
+  const saved = store.get('cognito.theme');
+  if (saved === 'dark' || saved === 'light') return saved;
+  return matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+}
+function applyTheme(t) {
+  document.documentElement.dataset.theme = t;
+  store.set('cognito.theme', t);
+  const ic = $('#theme-ic');
+  if (ic) {
+    ic.innerHTML = '<use href="' + (t === 'dark' ? '#i-sun' : '#i-moon') + '"/>';
+    ic.style.animation = 'none';
+    void ic.offsetWidth;
+    ic.style.animation = '';
+  }
+  const btn = $('#theme-btn');
+  if (btn) btn.title = t === 'dark' ? 'Switch to Bright theme' : 'Switch to Dark Black theme';
+  $$('meta[name="theme-color"]').forEach(m => { m.content = t === 'dark' ? '#000000' : '#ffffff'; });
+}
+applyTheme(currentTheme());
+$('#theme-btn').addEventListener('click', () => {
+  if (navigator.vibrate) navigator.vibrate(8);
+  applyTheme(currentTheme() === 'dark' ? 'light' : 'dark');
+});
+
 /* ═══ State ═══════════════════════════════════════════════════ */
 const S = {
   me: null,
@@ -88,7 +119,8 @@ const S = {
   statuses: new Map(),   // uid → { uid, ts, type: 'text'|'image', text?, bg?, img? }
   statusMeta: new Map(), // uid → { views: { viewerUid: ts }, likes: { viewerUid: true } }
   seenSt: new Set(),     // 'uid|ts' of viewed statuses
-  index: new Map(),      // otherUid → { last, ts, from, unread }   (my chat list)
+  groups: new Map(),     // gid → { gid, name, bio, photo, owner, createdAt, members: { uid: 'admin'|'member' } }
+  index: new Map(),      // otherUidOrGid → { last, ts, from, unread, pinned?, senderName? }
   contacts: new Map(),   // uid → timestamp          (accepted friends)
   incoming: new Map(),   // uid → { ts, status }     (pending requests sent to me)
   sent: new Map(),       // uid → 'pending'|'declined'|null   (requests I sent; loaded on demand)
@@ -113,10 +145,15 @@ const photoFetch = new Map();
 
 /* ═══ Helpers ═════════════════════════════════════════════════ */
 const mobile  = () => matchMedia('(max-width:859px)').matches;
-const chatId  = (a, b) => a < b ? a + '_' + b : b + '_' + a;
-const nameOf  = uid => (S.me && uid === S.me.uid) ? S.me.name : ((S.users.get(uid) || {}).name || 'Member');
+const isGroup = id => typeof id === 'string' && id.startsWith('g_');
+const chatId  = (a, b) => isGroup(b) ? b : (isGroup(a) ? a : (a < b ? a + '_' + b : b + '_' + a));
+const nameOf  = uid => {
+  if (!uid) return 'Member';
+  if (isGroup(uid)) return (S.groups.get(uid) || {}).name || 'Group Chat';
+  return (S.me && uid === S.me.uid) ? S.me.name : ((S.users.get(uid) || {}).name || 'Member');
+};
 const firstName = n => String(n).trim().split(/\s+/)[0];
-const isOnline  = uid => !!(S.presence.get(uid) || {}).online;
+const isOnline  = uid => !isGroup(uid) && !!(S.presence.get(uid) || {}).online;
 const isViewing = uid => !!(S.cur && S.cur.uid === uid && !document.hidden);
 
 function hue(s) { let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) % 360; return h; }
@@ -187,8 +224,9 @@ function avw(uid, size) {
   return w;
 }
 function paint(w) {
-  const uid = w.dataset.uid, av = w.firstElementChild, photo = S.photos.get(uid);
-  if (!photo) wantPhoto(uid);                      // photos are fetched only for avatars that are actually shown
+  const uid = w.dataset.uid, av = w.firstElementChild;
+  const photo = isGroup(uid) ? ((S.groups.get(uid) || {}).photo || null) : S.photos.get(uid);
+  if (!photo && !isGroup(uid)) wantPhoto(uid);     // photos are fetched only for avatars that are actually shown
   if (photo) {
     let img = av.firstElementChild;
     if (!img) { av.textContent = ''; img = new Image(); img.alt = ''; img.decoding = 'async'; av.appendChild(img); }
@@ -250,8 +288,36 @@ const errText = (e, fallback) => AUTH_ERR[e && e.code] || fallback || 'Something
 const PANELS = ['login', 'register', 'gate'];
 function showPanel(name) {
   PANELS.forEach(p => { $('#' + p).hidden = p !== name; });
+  const tabs = $('#auth-tabs');
+  if (tabs) {
+    tabs.hidden = name === 'gate';
+    $('#tab-login').classList.toggle('on', name === 'login');
+    $('#tab-register').classList.toggle('on', name === 'register');
+  }
   $('#auth').hidden = false; $('#app').hidden = true; $('#boot').hidden = true;
 }
+$('#tab-login').addEventListener('click', () => { authMsg(''); showPanel('login'); });
+$('#tab-register').addEventListener('click', () => { setMsg('#r-err', ''); showPanel('register'); });
+$$('.pw-eye').forEach(btn => {
+  btn.addEventListener('click', () => {
+    const inp = $('#' + btn.dataset.for);
+    if (!inp) return;
+    const show = inp.type === 'password';
+    inp.type = show ? 'text' : 'password';
+    btn.innerHTML = '<svg class="ic"><use href="' + (show ? '#i-eye-off' : '#i-eye') + '"/></svg>';
+  });
+});
+$('#r-user').addEventListener('input', () => {
+  const badge = $('#r-un-badge'), val = $('#r-user').value.trim().toLowerCase();
+  if (!val || val.length < 3) { badge.hidden = true; return; }
+  debounceCheck('#r-user', '#r-err', null, st => {
+    setMsg('#r-err', '');
+    if (!st) { badge.hidden = true; return; }
+    badge.hidden = false;
+    badge.className = 'un-live-badge ' + (st === 'ok' ? 'ok' : 'bad');
+    badge.textContent = st === 'ok' ? '✓ Available' : (st === 'taken' ? 'Taken' : 'Invalid');
+  });
+});
 function setMsg(sel, text, kind) { const e = $(sel); e.textContent = text || ''; e.className = 'status' + (kind ? ' ' + kind : ''); }
 const authMsg = (t, ok) => setMsg('#auth-err', t, t ? (ok ? 'ok' : 'bad') : '');
 
@@ -616,8 +682,32 @@ function onUser(s) {
   schedule();
 }
 function dropUser(uid) { S.users.delete(uid); S.photos.delete(uid); schedule(); }
+const groupOffs = new Map();
+function watchGroup(gid) {
+  if (!gid || !isGroup(gid) || !S.me || groupOffs.has(gid)) return;
+  const ref = db.ref('groups/' + gid);
+  const fn = s => {
+    const v = s.val();
+    if (v && v.name) {
+      v.gid = gid;
+      S.groups.set(gid, v);
+      Object.keys(v.members || {}).forEach(muid => watchUser(muid));
+      refreshAvatars(gid);
+      if (S.cur && S.cur.uid === gid) { paintHeader(); paintComposer(); }
+      if ($('#dlg-grp-info').open && curInfoGid === gid) renderGroupInfo(gid);
+    } else {
+      S.groups.delete(gid);
+      if ($('#dlg-grp-info').open && curInfoGid === gid) $('#dlg-grp-info').close();
+    }
+    schedule();
+  };
+  ref.on('value', fn, () => {});
+  groupOffs.set(gid, () => ref.off('value', fn));
+}
 function watchUser(uid) {
-  if (!uid || !S.me || watchedUsers.has(uid)) return;
+  if (!uid || !S.me) return;
+  if (isGroup(uid)) { watchGroup(uid); return; }
+  if (watchedUsers.has(uid)) return;
   const ref = db.ref('users/' + uid);
   const fn = s => { if (s.val()) onUser(s); else dropUser(s.key); };
   ref.on('value', fn, () => {});                  // a profile I may not read is simply not shown
@@ -668,6 +758,7 @@ function start(user) {
   try { JSON.parse(store.get('cognito.seenSt') || '[]').forEach(k => S.seenSt.add(k)); } catch {}
   watchUser(S.me.uid); watchStatus(S.me.uid);
   offs.push(() => { watchedUsers.forEach(f => f()); watchedUsers.clear(); });
+  offs.push(() => { groupOffs.forEach(f => f()); groupOffs.clear(); });
   offs.push(() => { statusOffs.forEach(f => f()); statusOffs.clear(); });
 
   const chats = db.ref('userChats/' + S.me.uid);
@@ -675,7 +766,8 @@ function start(user) {
     watchUser(s.key);
     const v = s.val() || {}, prev = S.index.get(s.key);
     S.index.set(s.key, v);
-    if (S.ready && v.from && v.from !== S.me.uid && (!prev || v.ts !== prev.ts)) incoming(s.key, v);
+    const isNewIncoming = v.from && v.from !== S.me.uid && (!prev || v.ts !== prev.ts || (v.unread || 0) > (prev.unread || 0));
+    if (S.ready && isNewIncoming) incoming(s.key, v);
     paintTitle(); schedule();
     if (S.ready) scheduleHousekeeping();
   };
@@ -747,7 +839,7 @@ function stop() {
   closeChat();
   S.me = null; S.ready = false;
   closeStatusView();
-  S.users.clear(); S.presence.clear(); S.statuses.clear(); S.statusMeta.clear(); S.seenSt.clear(); S.index.clear(); S.photos.clear();
+  S.users.clear(); S.presence.clear(); S.statuses.clear(); S.statusMeta.clear(); S.seenSt.clear(); S.groups.clear(); S.index.clear(); S.photos.clear();
   S.contacts.clear(); S.incoming.clear(); S.sent.clear(); S.accepting.clear(); sentBusy.clear(); S.isAdmin = false;
   S.blocked.clear(); S.disabled.clear(); S.seen = 'contacts'; S.photoMode = 'everyone'; S.namePass = false; S.passes.clear(); S.tab = 'chats'; S.q = ''; S.fq = ''; S.found = null; clearTimeout(lookupT);
   clearTimeout(hkT); purged.clear();
@@ -755,7 +847,7 @@ function stop() {
   showTab('chats');
   $('#app').hidden = true; $('#auth').hidden = false;
   $('#pass').value = ''; authMsg('');
-  ['#dlg-card', '#dlg-un', '#dlg-em', '#dlg-del', '#dlg-photo', '#dlg-bg', '#dlg-send', '#dlg-img', '#dlg-msg', '#dlg-chat', '#dlg-row-chat', '#dlg-st-create', '#dlg-st-view', '#dlg-st-views', '#dlg-install', '#dlg-blocked', '#dlg-confirm'].forEach(d => { if ($(d).open) $(d).close(); });
+  ['#dlg-card', '#dlg-un', '#dlg-em', '#dlg-del', '#dlg-photo', '#dlg-bg', '#dlg-send', '#dlg-img', '#dlg-msg', '#dlg-chat', '#dlg-row-chat', '#dlg-grp-create', '#dlg-grp-info', '#dlg-st-create', '#dlg-st-view', '#dlg-st-views', '#dlg-install', '#dlg-blocked', '#dlg-confirm'].forEach(d => { if ($(d).open) $(d).close(); });
   document.title = APP_NAME;
 }
 
@@ -808,20 +900,33 @@ function mkRow(uid) {
   return el;
 }
 function fillRow(el, r) {
-  const stale = expired(r.ts);
+  const stale = expired(r.ts), grp = isGroup(r.uid), pinned = !!r.pinned;
   const unread = (isViewing(r.uid) || stale) ? 0 : (r.unread || 0);
-  paintName(el.querySelector('.rname'), r.uid);
+  const rn = el.querySelector('.rname');
+  paintName(rn, r.uid);
+  if (grp && !rn.querySelector('.grp-tag')) {
+    const gt = document.createElement('span'); gt.className = 'grp-tag'; gt.textContent = 'Group';
+    rn.appendChild(gt);
+  }
   const t = el.querySelector('.rtime');
-  t.textContent = r.ts && !stale ? listTime(r.ts) : ''; t.classList.toggle('new', unread > 0);
+  const timeTxt = r.ts && !stale ? listTime(r.ts) : '';
+  t.innerHTML = (pinned ? '<span class="rpin" title="Pinned"><svg class="ic"><use href="#i-pin"/></svg></span>' : '') + timeTxt;
+  t.classList.toggle('new', unread > 0);
   const pv = el.querySelector('.rprev'), none = stale || !r.last;
-  pv.textContent = none ? 'No recent messages' : (r.from === S.me.uid ? 'You: ' : '') + r.last;
+  const prefix = r.from === S.me.uid ? 'You: ' : (grp && r.senderName ? r.senderName + ': ' : '');
+  pv.textContent = none ? (grp ? 'Group created' : 'No recent messages') : prefix + r.last;
   pv.classList.toggle('faint', none);
   const b = el.querySelector('.badge');
   b.hidden = !unread; b.textContent = unread > 99 ? '99+' : unread;
   el.classList.toggle('sel', !!(S.cur && S.cur.uid === r.uid));
+  el.classList.toggle('pinned-row', pinned);
 }
 function renderList() {
   if (!S.me) return;
+  const promptBar = $('#notif-prompt-bar');
+  if (promptBar) {
+    promptBar.hidden = !('Notification' in window) || Notification.permission !== 'default';
+  }
   const searching = S.q.trim().length > 0;
   $('#list').hidden = searching; $('#results').hidden = !searching; $('.chips').hidden = searching;
   if (searching) { $('#list-empty').hidden = true; renderResults(); return; }
@@ -829,7 +934,13 @@ function renderList() {
   const rows = [...S.index.entries()]
     .map(([uid, v]) => ({ uid, ...v }))
     .filter(r => (S.filter === 'unread' ? (r.unread || 0) > 0 && !isViewing(r.uid) && !expired(r.ts) : S.filter === 'online' ? isOnline(r.uid) : true))
-    .sort((a, b) => (b.ts || 0) - (a.ts || 0));
+    .sort((a, b) => {
+      const pa = a.pinned ? (typeof a.pinned === 'number' ? a.pinned : 1) : 0;
+      const pb = b.pinned ? (typeof b.pinned === 'number' ? b.pinned : 1) : 0;
+      if ((pa > 0) !== (pb > 0)) return pb > 0 ? 1 : -1;
+      if (pa && pb && pa !== pb) return pb - pa;
+      return (b.ts || 0) - (a.ts || 0);
+    });
 
   const keep = new Set();
   rows.forEach((r, i) => {
@@ -1251,12 +1362,31 @@ const cancelRowLP = () => {
     clearTimeout(rowLp.t); rowLp = null;
   }
 };
+async function togglePinChat(uid) {
+  if (!S.me || !uid) return;
+  const ix = S.index.get(uid) || {};
+  const next = ix.pinned ? null : Date.now();
+  try {
+    await db.ref('userChats/' + S.me.uid + '/' + uid + '/pinned').set(next);
+    toast(next ? 'Chat pinned to top 📌' : 'Chat unpinned');
+  } catch (e) { onDenied(e); toast('Couldn’t update pin.', true); }
+}
 function openRowChatMenu(uid) {
   if (!uid || !S.me) return;
   rowMenuUid = uid;
-  const nm = nameOf(uid);
+  const nm = nameOf(uid), grp = isGroup(uid), ix = S.index.get(uid) || {};
   $('#rc-title').textContent = nm;
-  $('#rc-sub').textContent = 'Delete this chat thread from both your inbox and ' + firstName(nm) + '’s inbox?';
+  $('#rc-pin').textContent = ix.pinned ? 'Unpin from top' : 'Pin to top 📌';
+  $('#rc-profile').textContent = grp ? 'Group info & members' : 'View profile';
+  if (grp) {
+    const g = S.groups.get(uid) || {};
+    const isAdm = g.owner === S.me.uid || (g.members && g.members[S.me.uid] === 'admin') || S.isAdmin;
+    $('#rc-del').textContent = isAdm ? 'Delete group' : 'Leave group';
+    $('#rc-sub').textContent = isAdm ? 'Manage or delete this group chat.' : 'Pin or leave this group chat.';
+  } else {
+    $('#rc-del').textContent = 'Delete chat';
+    $('#rc-sub').textContent = 'Pin this conversation or delete it from both your inbox and ' + firstName(nm) + '’s inbox.';
+  }
   $('#dlg-row-chat').showModal();
 }
 function bindChatRowHold(container, isResults) {
@@ -1312,8 +1442,17 @@ async function deleteChatForBoth(uid) {
 }
 $('#rc-x').addEventListener('click', () => $('#dlg-row-chat').close());
 $('#rc-no').addEventListener('click', () => $('#dlg-row-chat').close());
-$('#rc-profile').addEventListener('click', () => { const u = rowMenuUid; $('#dlg-row-chat').close(); if (u) openCard(u); });
-$('#rc-del').addEventListener('click', () => { const u = rowMenuUid; $('#dlg-row-chat').close(); if (u) deleteChatForBoth(u); });
+$('#rc-pin').addEventListener('click', () => { const u = rowMenuUid; $('#dlg-row-chat').close(); if (u) togglePinChat(u); });
+$('#rc-profile').addEventListener('click', () => {
+  const u = rowMenuUid; $('#dlg-row-chat').close();
+  if (!u) return;
+  if (isGroup(u)) openGroupInfo(u); else openCard(u);
+});
+$('#rc-del').addEventListener('click', () => {
+  const u = rowMenuUid; $('#dlg-row-chat').close();
+  if (!u) return;
+  if (isGroup(u)) handleGroupLeaveOrDelete(u); else deleteChatForBoth(u);
+});
 
 $('#list').addEventListener('click', e => {
   if (Date.now() - rowLpAt < 700) return;
@@ -1418,6 +1557,222 @@ function personRow(u, sub) {
   r.append(avw(u.uid, 52), body, act);
   return r;
 }
+/* ═══ Group Chats: Create Group, Add/Remove Members, Delete Group (Admin) ═══ */
+let gcPhoto = null, curInfoGid = null;
+function openGroupCreate() {
+  if (!S.me) return;
+  gcPhoto = null;
+  $('#gc-av-prev').textContent = 'GP';
+  $('#gc-name').value = '';
+  $('#gc-bio').value = '';
+  setMsg('#gc-err', '');
+  const box = $('#gc-members'); box.textContent = '';
+  const friends = [...S.contacts.keys()].map(id => S.users.get(id)).filter(u => u && !S.blocked.has(u.uid) && !S.disabled.has(u.uid))
+    .sort((a, b) => (a.name || '').localeCompare(b.name || ''));
+  if (!friends.length) {
+    const d = document.createElement('div'); d.className = 'empty'; d.style.padding = '20px';
+    d.textContent = 'You can create the group now and add people by @username anytime.';
+    box.appendChild(d);
+  } else {
+    friends.forEach(u => {
+      const lbl = document.createElement('label'); lbl.className = 'grp-m-row';
+      const cb = document.createElement('input'); cb.type = 'checkbox'; cb.value = u.uid;
+      const body = document.createElement('span'); body.className = 'rbody';
+      const n = document.createElement('span'); n.className = 'rname'; n.style.fontSize = '14.5px'; paintName(n, u.uid);
+      const s = document.createElement('span'); s.className = 'rprev'; s.style.fontSize = '12.5px'; s.textContent = '@' + (u.username || '');
+      body.append(n, s);
+      lbl.append(cb, avw(u.uid, 38), body);
+      box.appendChild(lbl);
+    });
+  }
+  $('#dlg-grp-create').showModal();
+  $('#gc-name').focus();
+}
+$('#new-grp-btn').addEventListener('click', openGroupCreate);
+$('#people-grp-btn').addEventListener('click', openGroupCreate);
+$('#gc-x').addEventListener('click', () => $('#dlg-grp-create').close());
+$('#gc-no').addEventListener('click', () => $('#dlg-grp-create').close());
+$('#gc-av-btn').addEventListener('click', () => $('#gc-file').click());
+$('#gc-file').addEventListener('change', async e => {
+  const f = e.target.files[0]; e.target.value = '';
+  if (!f) return;
+  try {
+    gcPhoto = await toAvatar(f, 256);
+    const av = $('#gc-av-prev'); av.textContent = '';
+    const im = new Image(); im.src = gcPhoto; av.appendChild(im);
+  } catch { toast('Couldn’t read that image.', true); }
+});
+$('#gc-go').addEventListener('click', async () => {
+  if (!S.me) return;
+  const name = $('#gc-name').value.trim(), bio = $('#gc-bio').value.trim();
+  if (name.length < 2) { setMsg('#gc-err', 'Enter a group name (at least 2 characters).', 'bad'); return; }
+  const btn = $('#gc-go'); btn.disabled = true; setMsg('#gc-err', '');
+  const gid = 'g_' + db.ref('groups').push().key;
+  const me = S.me.uid;
+  const members = { [me]: 'admin' };
+  $$('#gc-members input:checked').forEach(cb => { members[cb.value] = 'member'; });
+  const gData = { name, owner: me, createdAt: TS, members };
+  if (bio) gData.bio = bio;
+  if (gcPhoto) gData.photo = gcPhoto;
+  const sysKey = db.ref('chats/' + gid + '/messages').push().key;
+  const preview = S.me.name + ' created group “' + name + '”';
+  try {
+    // 1. Write group metadata first so Firebase rules know the group members exist
+    await db.ref('groups/' + gid).set(gData);
+    // 2. Write initial system message & userChats entries for all members
+    const up = {};
+    up['chats/' + gid + '/messages/' + sysKey] = { uid: me, timestamp: TS, text: preview, sys: true };
+    Object.keys(members).forEach(muid => {
+      up['userChats/' + muid + '/' + gid] = { last: preview, ts: TS, from: me, senderName: firstName(S.me.name), unread: muid === me ? 0 : 1 };
+    });
+    await db.ref().update(up);
+    watchGroup(gid);
+    $('#dlg-grp-create').close();
+    nav('#/u/' + encodeURIComponent(gid));
+  } catch (e) {
+    onDenied(e);
+    setMsg('#gc-err', 'Couldn’t create group. Make sure the latest database.rules.json is published.', 'bad');
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+function isGroupAdmin(gid) {
+  if (!S.me) return false;
+  const g = S.groups.get(gid);
+  if (!g) return S.isAdmin;
+  return g.owner === S.me.uid || (g.members && g.members[S.me.uid] === 'admin') || S.isAdmin;
+}
+function renderGroupInfo(gid) {
+  const g = S.groups.get(gid); if (!g || !S.me) return;
+  curInfoGid = gid;
+  const admin = isGroupAdmin(gid), members = g.members || {}, mUids = Object.keys(members);
+  $('#gi-av').replaceChildren(avw(gid, 88));
+  $('#gi-name').textContent = g.name || 'Group Chat';
+  const bioEl = $('#gi-bio');
+  bioEl.textContent = g.bio || 'Group conversation';
+  $('#gi-count').textContent = mUids.length + (mUids.length === 1 ? ' member' : ' members');
+  $('#gi-add-box').hidden = !admin;
+
+  // Quick-add chips for friends not yet in the group
+  const chips = $('#gi-friend-chips'); chips.textContent = '';
+  if (admin) {
+    const candidates = [...S.contacts.keys()].filter(u => !members[u] && !S.blocked.has(u) && !S.disabled.has(u));
+    candidates.slice(0, 8).forEach(u => {
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'pbtn line';
+      b.style.height = '28px'; b.style.padding = '0 10px'; b.style.fontSize = '12px';
+      b.textContent = '+ ' + firstName(nameOf(u));
+      b.addEventListener('click', () => addPersonToGroup(gid, u));
+      chips.appendChild(b);
+    });
+  }
+
+  const mBox = $('#gi-members'); mBox.textContent = '';
+  mUids.sort((a, b) => (members[a] === 'admin' ? -1 : 1) - (members[b] === 'admin' ? -1 : 1) || nameOf(a).localeCompare(nameOf(b))).forEach(muid => {
+    watchUser(muid);
+    const row = document.createElement('div'); row.className = 'grp-m-row';
+    const body = document.createElement('span'); body.className = 'rbody';
+    const n = document.createElement('span'); n.className = 'rname'; n.style.fontSize = '14.5px'; paintName(n, muid);
+    const uObj = S.users.get(muid) || {};
+    const s = document.createElement('span'); s.className = 'rprev'; s.style.fontSize = '12.5px';
+    s.textContent = (uObj.username ? '@' + uObj.username : '') + (isOnline(muid) ? ' · Online' : '');
+    body.append(n, s);
+    row.append(avw(muid, 38), body);
+    if (members[muid] === 'admin' || g.owner === muid) {
+      const pill = document.createElement('span'); pill.className = 'grp-role-pill';
+      pill.textContent = g.owner === muid ? 'Owner' : 'Admin';
+      row.appendChild(pill);
+    }
+    if (admin && muid !== S.me.uid && muid !== g.owner) {
+      const rm = document.createElement('button'); rm.type = 'button'; rm.className = 'pbtn warnline';
+      rm.style.height = '28px'; rm.style.padding = '0 10px'; rm.style.fontSize = '12px';
+      rm.textContent = 'Remove';
+      rm.addEventListener('click', e => { e.stopPropagation(); removePersonFromGroup(gid, muid); });
+      row.appendChild(rm);
+    }
+    row.addEventListener('click', () => { if (muid !== S.me.uid) { $('#dlg-grp-info').close(); openCard(muid); } });
+    mBox.appendChild(row);
+  });
+
+  $('#gi-leave').hidden = g.owner === S.me.uid || !members[S.me.uid];
+  $('#gi-del').hidden = !admin;
+}
+function openGroupInfo(gid) {
+  if (!isGroup(gid)) return;
+  watchGroup(gid);
+  renderGroupInfo(gid);
+  if (!$('#dlg-grp-info').open) $('#dlg-grp-info').showModal();
+}
+$('#gi-x').addEventListener('click', () => $('#dlg-grp-info').close());
+async function addPersonToGroup(gid, targetUid) {
+  const g = S.groups.get(gid); if (!g || !S.me || !targetUid) return;
+  if (g.members && g.members[targetUid]) { toast('Already in this group.'); return; }
+  try {
+    await db.ref('groups/' + gid + '/members/' + targetUid).set('member');
+    const sysKey = db.ref('chats/' + gid + '/messages').push().key;
+    const txt = firstName(S.me.name) + ' added ' + nameOf(targetUid);
+    const up = {};
+    up['chats/' + gid + '/messages/' + sysKey] = { uid: S.me.uid, timestamp: TS, text: txt, sys: true };
+    up['userChats/' + targetUid + '/' + gid] = { last: txt, ts: TS, from: S.me.uid, senderName: firstName(S.me.name), unread: 1 };
+    await db.ref().update(up);
+    toast(nameOf(targetUid) + ' added to group');
+  } catch (e) { onDenied(e); toast('Couldn’t add member.', true); }
+}
+$('#gi-add-btn').addEventListener('click', async () => {
+  const raw = $('#gi-add-un').value.trim().replace(/^@/, '').toLowerCase();
+  if (!raw || !curInfoGid) return;
+  if (!UN_RE.test(raw)) { toast('Enter a valid @username.', true); return; }
+  try {
+    const uid = (await db.ref('usernames/' + raw).once('value')).val();
+    if (!uid) { toast('No user found with @' + raw, true); return; }
+    $('#gi-add-un').value = '';
+    watchUser(uid);
+    await addPersonToGroup(curInfoGid, uid);
+  } catch (e) { onDenied(e); toast('Couldn’t look up username.', true); }
+});
+async function removePersonFromGroup(gid, targetUid) {
+  const g = S.groups.get(gid); if (!g || !S.me) return;
+  try {
+    const up = {};
+    up['groups/' + gid + '/members/' + targetUid] = null;
+    up['userChats/' + targetUid + '/' + gid] = null;
+    await db.ref().update(up);
+    toast('Removed ' + nameOf(targetUid));
+  } catch (e) { onDenied(e); toast('Couldn’t remove member.', true); }
+}
+async function handleGroupLeaveOrDelete(gid) {
+  const g = S.groups.get(gid); if (!g || !S.me) return;
+  const admin = isGroupAdmin(gid);
+  if (admin) {
+    if (!(await ask('Delete group “' + g.name + '”?', 'This permanently deletes the group and its messages for all members.', 'Delete Group'))) return;
+    const up = {};
+    Object.keys(g.members || {}).forEach(muid => { up['userChats/' + muid + '/' + gid] = null; });
+    up['chats/' + gid] = null;
+    up['groups/' + gid] = null;
+    try {
+      await db.ref().update(up);
+      S.groups.delete(gid); S.index.delete(gid);
+      if ($('#dlg-grp-info').open) $('#dlg-grp-info').close();
+      if (S.cur && S.cur.uid === gid) { if (mobile()) back(); else closeChat(); }
+      schedule();
+    } catch (e) { onDenied(e); toast('Couldn’t delete group.', true); }
+  } else {
+    if (!(await ask('Leave “' + g.name + '”?', 'You won’t receive new messages from this group unless an admin adds you back.', 'Leave Group'))) return;
+    try {
+      const up = {};
+      up['groups/' + gid + '/members/' + S.me.uid] = null;
+      up['userChats/' + S.me.uid + '/' + gid] = null;
+      await db.ref().update(up);
+      S.index.delete(gid);
+      if ($('#dlg-grp-info').open) $('#dlg-grp-info').close();
+      if (S.cur && S.cur.uid === gid) { if (mobile()) back(); else closeChat(); }
+      schedule();
+    } catch (e) { onDenied(e); toast('Couldn’t leave group.', true); }
+  }
+}
+$('#gi-leave').addEventListener('click', () => { if (curInfoGid) handleGroupLeaveOrDelete(curInfoGid); });
+$('#gi-del').addEventListener('click', () => { if (curInfoGid) handleGroupLeaveOrDelete(curInfoGid); });
+
 /* profile card: upgraded modern social profile card with banner, status pill & bio */
 function seenLine(p) { return p ? (p.online ? 'Online' : (p.lastSeen ? 'Last seen ' + seenText(p.lastSeen) : '')) : ''; }
 function openCard(uid) {
@@ -1673,9 +2028,40 @@ function openChat(uid) {
   // "delete for me": messages I've hidden in this chat
   on(db.ref(base + '/hidden/' + S.me.uid), 'child_added', s => { if (c.hidden.has(s.key)) return; c.hidden.add(s.key); if (c.ready) rerender(); });
 
+  // Pinned message inside chat
+  on(db.ref(base + '/pinned'), 'value', s => {
+    c.pinnedMsg = s.val() || null;
+    const pb = $('#pin-bar');
+    if (c.pinnedMsg && c.pinnedMsg.text) {
+      $('#pin-bar-txt').textContent = c.pinnedMsg.text;
+      pb.hidden = false;
+    } else {
+      pb.hidden = true;
+    }
+  });
+
+  if (isGroup(uid)) watchGroup(uid);
   schedule(); paintComposer();
   if (!mobile()) $('#in').focus();
 }
+$('#pin-bar').addEventListener('click', e => {
+  if (e.target.closest('#pin-bar-x')) return;
+  const c = S.cur; if (!c || !c.pinnedMsg) return;
+  const row = c.els.get(c.pinnedMsg.key);
+  if (row) {
+    row.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    row.classList.remove('flash'); void row.offsetWidth; row.classList.add('flash');
+  } else toast('Pinned message is further up in history.');
+});
+$('#pin-bar-x').addEventListener('click', e => {
+  e.stopPropagation();
+  const c = S.cur; if (!c) return;
+  db.ref(c.base + '/pinned').remove().catch(onDenied);
+});
+$('#c-who').addEventListener('click', () => {
+  const c = S.cur; if (!c) return;
+  if (isGroup(c.uid)) openGroupInfo(c.uid); else openCard(c.uid);
+});
 
 // Messaging needs an accepted connection. Otherwise show the right call-to-action instead of the composer.
 function paintComposer() {
@@ -1687,6 +2073,12 @@ function paintComposer() {
     b.hidden = !label; b.disabled = false; b.onclick = null;
     if (label) { b.textContent = label; b.onclick = () => { b.disabled = true; fn(); }; }
   };
+  if (isGroup(c.uid)) {
+    const g = S.groups.get(c.uid);
+    if (!g) return show('Loading group…', '', null);
+    if (g.members && g.members[S.me.uid]) { $('#composer').hidden = false; $('#notice').hidden = true; return; }
+    return show('You are no longer a member of this group.', '', null);
+  }
   if (S.blocked.has(c.uid))  return show('You blocked ' + firstName(name) + '.', 'Unblock', () => unblockUser(c.uid));
   if (S.disabled.has(c.uid)) return show('This account is no longer available.', '', null);
   if (S.contacts.has(c.uid)) { $('#composer').hidden = false; $('#notice').hidden = true; return; }
@@ -1716,7 +2108,15 @@ function paintHeader() {
 }
 function paintStatus() {
   const c = S.cur; if (!c) return;
-  const el = $('#c-status'), p = S.presence.get(c.uid) || {};
+  const el = $('#c-status');
+  if (isGroup(c.uid)) {
+    const g = S.groups.get(c.uid) || {};
+    const cnt = Object.keys(g.members || {}).length;
+    el.textContent = c.typing ? 'someone is typing…' : (cnt ? cnt + ' members · tap for info' : 'Group chat');
+    el.classList.toggle('acc', !!c.typing);
+    return;
+  }
+  const p = S.presence.get(c.uid) || {};
   let t = '', acc = false;
   if (c.typing)            { t = 'typing…'; acc = true; }
   else if (p.online)       { t = 'Online';  acc = true; }
@@ -1763,8 +2163,16 @@ function build(m, prev, parent) {
   const c = S.cur;
   const sameDay = prev && dayKey(prev.timestamp) === dayKey(m.timestamp);
   if (!sameDay) { const d = document.createElement('div'); d.className = 'day'; d.textContent = dayLabel(m.timestamp); parent.appendChild(d); }
-  const mine = m.uid === S.me.uid;
-  const seq = !!prev && sameDay && prev.uid === m.uid && m.timestamp - prev.timestamp < 180000;
+  if (m.sys) {
+    const sEl = document.createElement('div'); sEl.className = 'day'; sEl.style.fontWeight = '500';
+    sEl.textContent = m.text || '';
+    parent.appendChild(sEl);
+    c.els.set(m.key, sEl);
+    return;
+  }
+  const mine = m.uid === S.me.uid, grp = isGroup(c.uid);
+  if (grp && !mine) watchUser(m.uid);
+  const seq = !!prev && !prev.sys && sameDay && prev.uid === m.uid && m.timestamp - prev.timestamp < 180000;
   const row = document.createElement('div');
   row.className = 'msg ' + (mine ? 'mine' : 'theirs') + (seq ? ' seq' : '');
   row.dataset.key = m.key; row.dataset.ts = m.timestamp;
@@ -1772,6 +2180,12 @@ function build(m, prev, parent) {
   if (m.del) {                                      // deleted for everyone
     row.classList.add('gone'); b.classList.add('gone'); b.textContent = '🚫 This message was deleted';
   } else {
+    if (grp && !mine && !seq) {
+      const sn = document.createElement('span'); sn.className = 'msg-sender';
+      sn.style.color = 'hsl(' + hue(m.uid) + ' 70% 52%)';
+      sn.textContent = nameOf(m.uid);
+      b.appendChild(sn);
+    }
     if (m.replyTo && m.replyTo.key) {
       const qr = document.createElement('div'); qr.className = 'qreply'; qr.dataset.rkey = m.replyTo.key;
       const qw = document.createElement('span'); qw.className = 'qr-who';
@@ -1794,7 +2208,16 @@ function build(m, prev, parent) {
   if (mine) { const k = document.createElement('span'); k.className = 'tick'; meta.appendChild(k); }
   b.appendChild(meta);
   const rc = document.createElement('div'); rc.className = 'reacts'; rc.hidden = true;
-  row.append(b, rc); parent.appendChild(row);
+  if (grp && !mine) {
+    const wrap = document.createElement('div'); wrap.className = 'msg-row-wrap';
+    const av = avw(m.uid, 28);
+    av.addEventListener('click', () => openCard(m.uid));
+    wrap.append(av, b);
+    row.append(wrap, rc);
+  } else {
+    row.append(b, rc);
+  }
+  parent.appendChild(row);
   c.els.set(m.key, row);
   tickState(row); paintReacts(m.key);
 }
@@ -1932,7 +2355,12 @@ $('#ctx-x').addEventListener('click', () => {
 
 async function send() {
   const c = S.cur; if (!c) return;
-  if (!S.contacts.has(c.uid)) { toast('You can message people once they accept your request.', true); return; }
+  if (isGroup(c.uid)) {
+    const g = S.groups.get(c.uid);
+    if (!g || !g.members || !g.members[S.me.uid]) { toast('You are not a member of this group.', true); return; }
+  } else if (!S.contacts.has(c.uid)) {
+    toast('You can message people once they accept your request.', true); return;
+  }
   const text = inEl.value.trim(); if (!text) return;
 
   // Handle message edit submission
@@ -1980,11 +2408,26 @@ async function post(p) {
     cacheImage(c.base + '/' + key, p.img.full);
   }
   up[c.base + '/messages/' + key] = msg;
-  up['userChats/' + me + '/' + other] = { last: preview, ts: TS, from: me, unread: 0 };
-  up['userChats/' + other + '/' + me + '/last'] = preview;
-  up['userChats/' + other + '/' + me + '/ts'] = TS;
-  up['userChats/' + other + '/' + me + '/from'] = me;
-  up['userChats/' + other + '/' + me + '/unread'] = firebase.database.ServerValue.increment(1);
+  if (isGroup(other)) {
+    const g = S.groups.get(other) || {};
+    const sName = firstName(S.me.name);
+    Object.keys(g.members || { [me]: 'admin' }).forEach(muid => {
+      up['userChats/' + muid + '/' + other + '/last'] = preview;
+      up['userChats/' + muid + '/' + other + '/ts'] = TS;
+      up['userChats/' + muid + '/' + other + '/from'] = me;
+      up['userChats/' + muid + '/' + other + '/senderName'] = sName;
+      up['userChats/' + muid + '/' + other + '/unread'] = muid === me ? 0 : firebase.database.ServerValue.increment(1);
+    });
+  } else {
+    up['userChats/' + me + '/' + other + '/last'] = preview;
+    up['userChats/' + me + '/' + other + '/ts'] = TS;
+    up['userChats/' + me + '/' + other + '/from'] = me;
+    up['userChats/' + me + '/' + other + '/unread'] = 0;
+    up['userChats/' + other + '/' + me + '/last'] = preview;
+    up['userChats/' + other + '/' + me + '/ts'] = TS;
+    up['userChats/' + other + '/' + me + '/from'] = me;
+    up['userChats/' + other + '/' + me + '/unread'] = firebase.database.ServerValue.increment(1);
+  }
   try {
     await db.ref().update(up);
     c.pending.delete(key);
@@ -2118,9 +2561,14 @@ function openPicker(row) {
   const acts = document.createElement('div'); acts.className = 'acts';
   const msgObj = c.msgs.find(x => x.key === key);
   if (msgObj && !msgObj.del) {
-    const rp = document.createElement('button'); rp.type = 'button'; rp.textContent = 'Reply';
-    rp.addEventListener('click', () => { closePicker(); startReply(msgObj); });
-    acts.appendChild(rp);
+    const isPinned = c.pinnedMsg && c.pinnedMsg.key === key;
+    const pn = document.createElement('button'); pn.type = 'button'; pn.textContent = isPinned ? 'Unpin' : 'Pin';
+    pn.addEventListener('click', () => {
+      closePicker();
+      if (isPinned) db.ref(c.base + '/pinned').remove().catch(onDenied);
+      else db.ref(c.base + '/pinned').set({ key, uid: msgObj.uid, by: S.me.uid, ts: TS, text: (msgObj.text || (msgObj.th ? '📷 Photo' : 'Message')).slice(0, 200) }).catch(onDenied);
+    });
+    acts.appendChild(pn);
   }
   if (msgObj && msgObj.uid === S.me.uid && !msgObj.del && !c.pending.has(key) && !c.failed.has(key)) {
     const ed = document.createElement('button'); ed.type = 'button'; ed.textContent = 'Edit';
@@ -2156,57 +2604,78 @@ const endSwipe = trigger => {
   if (!swipe) return;
   const { row, key, ready } = swipe;
   swipe = null;
-  row.classList.remove('swiping', 'reply-ready');
+  row.classList.remove('swiping', 'reply-ready', 'reply-ready-left');
   row.style.transform = '';
   if (trigger && ready && S.cur) {
     const m = S.cur.msgs.find(x => x.key === key);
     if (m && !m.del) { lpAt = Date.now(); startReply(m); }
   }
 };
-msgsEl.addEventListener('pointerdown', e => {
-  if (e.pointerType === 'mouse') return;
-  const b = e.target.closest('.bub'); if (!b) return;
-  const row = b.parentElement;
+function beginSlideGesture(target, cx, cy) {
+  const b = target.closest('.bub'); if (!b) return;
+  const row = b.closest('.msg');
   if (!row || row.classList.contains('gone')) return;
   b.classList.add('holding');
+  cancelLP();
   lp = {
-    x: e.clientX, y: e.clientY, b,
+    x: cx, y: cy, b,
     t: setTimeout(() => {
       b.classList.remove('holding');
       lp = null; swipe = null; lpAt = Date.now();
       openPicker(row);
       if (navigator.vibrate) navigator.vibrate(8);
-    }, 420),
+    }, 440),
   };
-  swipe = { row, key: row.dataset.key, x: e.clientX, y: e.clientY, active: false, ready: false };
-});
-msgsEl.addEventListener('pointermove', e => {
-  if (lp && Math.hypot(e.clientX - lp.x, e.clientY - lp.y) > 10) cancelLP();
+  swipe = { row, key: row.dataset.key, x: cx, y: cy, active: false, ready: false };
+}
+function moveSlideGesture(cx, cy, ev) {
+  if (lp && Math.hypot(cx - lp.x, cy - lp.y) > 10) cancelLP();
   if (!swipe) return;
-  const dx = e.clientX - swipe.x, dy = e.clientY - swipe.y;
+  const dx = cx - swipe.x, dy = cy - swipe.y, adx = Math.abs(dx), ady = Math.abs(dy);
   if (!swipe.active) {
-    if (dx > 14 && Math.abs(dy) < dx * 0.7) {
+    if (adx > 12 && ady < adx * 0.75) {
       swipe.active = true;
       cancelLP();
       swipe.row.classList.add('swiping');
-    } else if (Math.abs(dy) > 14 || dx < -10) {
+    } else if (ady > 16) {
       swipe = null;
       return;
     }
   }
   if (swipe && swipe.active) {
-    const shift = Math.max(0, Math.min(68, dx * 0.65));
+    if (ev && ev.cancelable) ev.preventDefault();
+    const dir = dx >= 0 ? 1 : -1;
+    const shift = dir * Math.min(68, adx * 0.68);
     swipe.row.style.transform = 'translateX(' + shift + 'px)';
-    const nowReady = dx >= 52;
+    const nowReady = adx >= 44;
     if (nowReady !== swipe.ready) {
       swipe.ready = nowReady;
-      swipe.row.classList.toggle('reply-ready', nowReady);
+      swipe.row.classList.toggle('reply-ready', nowReady && dir > 0);
+      swipe.row.classList.toggle('reply-ready-left', nowReady && dir < 0);
       if (nowReady && navigator.vibrate) navigator.vibrate(10);
     }
   }
+}
+msgsEl.addEventListener('touchstart', e => {
+  if (e.touches.length !== 1) return;
+  beginSlideGesture(e.target, e.touches[0].clientX, e.touches[0].clientY);
+}, { passive: true });
+msgsEl.addEventListener('touchmove', e => {
+  if (!e.touches.length) return;
+  moveSlideGesture(e.touches[0].clientX, e.touches[0].clientY, e);
+}, { passive: false });
+msgsEl.addEventListener('touchend', () => { cancelLP(); endSwipe(true); }, { passive: true });
+msgsEl.addEventListener('touchcancel', () => { cancelLP(); endSwipe(false); }, { passive: true });
+msgsEl.addEventListener('pointerdown', e => {
+  if (e.pointerType === 'touch') return;
+  beginSlideGesture(e.target, e.clientX, e.clientY);
 });
-msgsEl.addEventListener('pointerup', () => { cancelLP(); endSwipe(true); }, { passive: true });
-['pointercancel', 'scroll'].forEach(ev => msgsEl.addEventListener(ev, () => { cancelLP(); endSwipe(false); }, { passive: true }));
+msgsEl.addEventListener('pointermove', e => {
+  if (e.pointerType === 'touch') return;
+  moveSlideGesture(e.clientX, e.clientY, e);
+});
+msgsEl.addEventListener('pointerup', e => { if (e.pointerType !== 'touch') { cancelLP(); endSwipe(true); } }, { passive: true });
+msgsEl.addEventListener('scroll', () => { cancelLP(); endSwipe(false); }, { passive: true });
 msgsEl.addEventListener('contextmenu', e => { const b = e.target.closest('.bub'); if (b) { e.preventDefault(); openPicker(b.parentElement); } });
 document.addEventListener('pointerdown', e => { if (!e.target.closest('#picker')) closePicker(); }, true);
 document.addEventListener('keydown', e => { if (e.key === 'Escape') closePicker(); });
@@ -2272,15 +2741,34 @@ async function unblockUser(uid) {
 }
 $('#c-more').addEventListener('click', () => {
   const c = S.cur; if (!c) return;
-  const blocked = S.blocked.has(c.uid), b = $('#cm-block');
+  const grp = isGroup(c.uid), ix = S.index.get(c.uid) || {};
   $('#cm-title').textContent = nameOf(c.uid);
-  b.textContent = (blocked ? 'Unblock ' : 'Block ') + firstName(nameOf(c.uid)); b.className = 'btn ' + (blocked ? 'primary' : 'warn');
+  $('#cm-pin').textContent = ix.pinned ? 'Unpin chat' : 'Pin chat 📌';
+  $('#cm-profile').textContent = grp ? 'Group info & members' : 'View profile';
+  const b = $('#cm-block');
+  b.hidden = grp;
+  if (!grp) {
+    const blocked = S.blocked.has(c.uid);
+    b.textContent = (blocked ? 'Unblock ' : 'Block ') + firstName(nameOf(c.uid));
+    b.className = 'btn ' + (blocked ? 'primary' : 'warn');
+  }
+  const delBtn = $('#cm-del');
+  if (grp) {
+    delBtn.textContent = isGroupAdmin(c.uid) ? 'Delete group' : 'Leave group';
+  } else {
+    delBtn.textContent = 'Delete chat';
+  }
   $('#dlg-chat').showModal();
 });
 $('#cm-x').addEventListener('click', () => $('#dlg-chat').close());
-$('#cm-profile').addEventListener('click', () => { const c = S.cur; $('#dlg-chat').close(); if (c) openCard(c.uid); });
+$('#cm-pin').addEventListener('click', () => { const c = S.cur; $('#dlg-chat').close(); if (c) togglePinChat(c.uid); });
+$('#cm-profile').addEventListener('click', () => {
+  const c = S.cur; $('#dlg-chat').close(); if (!c) return;
+  if (isGroup(c.uid)) openGroupInfo(c.uid); else openCard(c.uid);
+});
 $('#cm-del').addEventListener('click', async () => {
   const c = S.cur; $('#dlg-chat').close(); if (!c) return;
+  if (isGroup(c.uid)) { handleGroupLeaveOrDelete(c.uid); return; }
   if (await ask('Delete chat with ' + nameOf(c.uid) + '?', 'This will permanently clear all messages in this chat for both you and ' + firstName(nameOf(c.uid)) + '.', 'Delete chat')) {
     deleteChatForBoth(c.uid);
   }
@@ -2326,20 +2814,91 @@ function chime() {
     o.onended = () => { try { ac.suspend(); } catch {} };       // let the audio hardware sleep again
   } catch {}
 }
+let bannerT = 0, bannerUid = null;
+function showInAppBanner(uid, title, body) {
+  const b = $('#tg-push-banner'); if (!b) return;
+  bannerUid = uid;
+  $('#tgp-av').replaceChildren(avw(uid || (S.me && S.me.uid), 40));
+  $('#tgp-title').textContent = title;
+  $('#tgp-body').textContent = body;
+  b.classList.add('show');
+  clearTimeout(bannerT);
+  bannerT = setTimeout(() => b.classList.remove('show'), 4200);
+}
+$('#tg-push-banner').addEventListener('click', () => {
+  $('#tg-push-banner').classList.remove('show');
+  if (bannerUid) nav('#/u/' + encodeURIComponent(bannerUid));
+});
 function incoming(uid, v) {
   if (S.blocked.has(uid)) return;
-  if (isViewing(uid)) return;
-  if (document.hidden) notify(uid, v); else chime();
+  if (isViewing(uid) && document.hasFocus()) return;
+  const title = nameOf(uid);
+  const body = (isGroup(uid) && v.senderName ? v.senderName + ': ' : '') + (v.last || 'New message');
+  chime();
+  if (document.hidden || !document.hasFocus()) {
+    notifyRaw(title, body, 'cognito-' + uid, uid);
+  } else {
+    showInAppBanner(uid, title, body);
+  }
 }
-function notifyRaw(title, body, tag, uid) {
-  if (!prefs.notif || !('Notification' in window) || Notification.permission !== 'granted') return;
-  const opts = { body, tag, renotify: true, icon: LOGO, badge: LOGO, data: { uid } };
+async function notifyRaw(title, body, tag, uid) {
+  if (!prefs.notif || !('Notification' in window)) return;
+  if (Notification.permission !== 'granted') return;
+  const iconUrl = './logo.png';
+  const opts = {
+    body,
+    tag: tag || 'cognito-msg',
+    renotify: true,
+    icon: iconUrl,
+    badge: iconUrl,
+    vibrate: [200, 100, 200],
+    data: { uid },
+  };
+  const fallbackNotify = () => {
+    try {
+      const n = new Notification(title, opts);
+      n.onclick = () => { window.focus(); if (uid) nav('#/u/' + encodeURIComponent(uid)); n.close(); };
+    } catch {}
+  };
   try {
-    if (swReg && swReg.showNotification) swReg.showNotification(title, opts).catch(() => {});
-    else { const n = new Notification(title, opts); n.onclick = () => { window.focus(); if (uid) nav('#/u/' + encodeURIComponent(uid)); n.close(); }; }
-  } catch {}
+    const reg = swReg || (navigator.serviceWorker && await navigator.serviceWorker.ready.catch(() => null));
+    if (reg && reg.showNotification) {
+      await reg.showNotification(title, opts);
+    } else {
+      fallbackNotify();
+    }
+  } catch {
+    fallbackNotify();
+  }
 }
 function notify(uid, v) { notifyRaw(nameOf(uid), v.last || 'New message', 'cognito-' + uid, uid); }
+$('#notif-prompt-btn').addEventListener('click', async () => {
+  if (!('Notification' in window)) return;
+  try {
+    const perm = await Notification.requestPermission();
+    prefs.notif = perm === 'granted';
+    savePrefs(); paintProfile(); renderList();
+    if (perm === 'granted') {
+      notifyRaw('Cognito Notifications Active', 'You will now receive instant alerts for new messages.', 'cognito-test', null);
+      toast('Push notifications enabled!');
+    } else {
+      toast('Permission denied in browser settings.', true);
+    }
+  } catch {}
+});
+$('#pf-test-notif').addEventListener('click', async () => {
+  if (!('Notification' in window)) { toast('Notifications are not supported in this browser.', true); return; }
+  let perm = Notification.permission;
+  if (perm === 'default') perm = await Notification.requestPermission();
+  if (perm !== 'granted') {
+    toast('Allow notifications in your browser settings first.', true);
+    return;
+  }
+  prefs.notif = true; savePrefs(); paintProfile();
+  unlockAudio(); chime();
+  await notifyRaw('Cognito Push Test', 'Push notifications are working smoothly on your device! 🚀', 'cognito-test-' + Date.now(), S.me && S.me.uid);
+  showInAppBanner(S.me && S.me.uid, 'Cognito Push Test', 'Push notifications and in-app banners are active! 🚀');
+});
 function paintTitle() {
   let n = S.incoming.size; S.index.forEach((v, u) => { if (!isViewing(u) && !expired(v.ts)) n += v.unread || 0; });
   document.title = (n ? '(' + n + ') ' : '') + APP_NAME;
@@ -2383,7 +2942,7 @@ function paintProfile() {
   const slot = $('#pf-av'), old = slot.querySelector('.avw');
   if (!old) slot.prepend(avw(S.me.uid, 118));
   paintName($('#pf-title'), S.me.uid);
-  $('#pf-admin').hidden = !S.isAdmin;
+  $('#pf-admin').hidden = !S.isAdmin; const admHdr = $('#pf-admin-hdr'); if (admHdr) admHdr.hidden = !S.isAdmin;
   $('#pf-seen').value = S.seen; $('#pf-photo').value = S.photoMode;
   $('#pf-blocked-n').textContent = S.blocked.size ? String(S.blocked.size) : '';
   if (!nameDirty) $('#pf-name').value = S.me.name;
@@ -2628,6 +3187,21 @@ export default function App() {
   <symbol id="i-edit" viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></symbol>
   <symbol id="i-heart" viewBox="0 0 24 24"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></symbol>
   <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></symbol>
+  <symbol id="i-eye-off" viewBox="0 0 24 24"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-6.5 0-10-8-10-8a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c6.5 0 10 8 10 8a18.5 18.5 0 0 1-2.16 3.19"/><path d="m1 1 22 22"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.5"/><path d="M12 2v2.5M12 19.5V22M4.93 4.93l1.77 1.77M17.3 17.3l1.77 1.77M2 12h2.5M19.5 12H22M4.93 19.07l1.77-1.77M17.3 6.7l1.77-1.77"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></symbol>
+  <symbol id="i-pin" viewBox="0 0 24 24"><path d="M15 4.5l-4 4L7 10l-1.5 1.5 7 7L14 17l1.5-4 4-4M9 15l-4.5 4.5M14.5 4L20 9.5"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-group-add" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-3.4 3.2-5.5 6.5-5.5s5.9 2.1 6.5 5.5"/><path d="M19 8v6M16 11h6"/></symbol>
+  <symbol id="i-mail" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="m3 7 9 6 9-6"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="4" y="11" width="16" height="10" rx="2.5"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></symbol>
+  <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 20c.8-4 3.8-6 8-6s7.2 2 8 6"/></symbol>
+  <symbol id="i-at" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-3.92 7.94"/></symbol>
+  <symbol id="i-bell" viewBox="0 0 24 24"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></symbol>
+  <symbol id="i-key" viewBox="0 0 24 24"><circle cx="7.5" cy="15.5" r="4.5"/><path d="m10.7 12.3 9.3-9.3M16 6l3 3M19 3l2 2"/></symbol>
+  <symbol id="i-logout" viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></symbol>
 </defs></svg>
 
 <div id="boot"><img className="mark" alt="" src="/logo.png" /></div>
@@ -2635,39 +3209,46 @@ export default function App() {
 
 <main id="auth" hidden>
   <div id="auth-box">
-
-    <form id="login" className="panel" novalidate>
+    <div className="auth-brand">
       <img className="mark" alt="" src="/logo.png" />
       <h1 data-app="">Cognito</h1>
-      <p className="sub">Sign in to your account</p>
-      <input id="email" type="email" autoComplete="username" inputMode="email" autoCapitalize="off" spellCheck="false" placeholder="Email address" aria-label="Email address" />
-      <input id="pass" type="password" autoComplete="current-password" placeholder="Password" aria-label="Password" />
+      <p>Fast, private, ephemeral messaging</p>
+    </div>
+    <div className="auth-tabs" id="auth-tabs">
+      <button type="button" id="tab-login" className="on">Sign In</button>
+      <button type="button" id="tab-register">Create Account</button>
+    </div>
+
+    <form id="login" className="panel" noValidate>
+      <div className="inp-wrap"><svg className="ic"><use href="#i-mail"/></svg><input id="email" type="email" autoComplete="username" inputMode="email" autoCapitalize="off" spellCheck="false" placeholder="Email address" aria-label="Email address" /></div>
+      <div className="inp-wrap"><svg className="ic"><use href="#i-lock"/></svg><input id="pass" type="password" autoComplete="current-password" placeholder="Password" aria-label="Password" /><button type="button" className="pw-eye" data-for="pass" aria-label="Show password"><svg className="ic"><use href="#i-eye"/></svg></button></div>
       <p className="status bad" id="auth-err" role="alert"></p>
-      <button className="btn primary" id="auth-btn" type="submit">Sign in</button>
-      <button className="link" id="forgot" type="button">Forgot password?</button>
-      <p className="alt">New here?<button className="link" id="go-register" type="button">Create account</button></p>
+      <button className="btn primary" id="auth-btn" type="submit">Sign In</button>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '2px' }}>
+        <button className="link" id="forgot" type="button">Forgot password?</button>
+        <button className="link" id="go-register" type="button">New here? Join →</button>
+      </div>
     </form>
 
-    <form id="register" className="panel" novalidate hidden>
-      <h1>Create account</h1>
-      <input id="r-name" autoComplete="name" maxLength="40" placeholder="Full name" aria-label="Full name" />
-      <input id="r-user" autoComplete="off" autoCapitalize="off" spellCheck="false" maxLength="20" placeholder="Username (3–20 chars)" aria-label="Username" />
-      <input id="r-email" type="email" autoComplete="email" inputMode="email" autoCapitalize="off" spellCheck="false" placeholder="Email address" aria-label="Email address" />
-      <input id="r-pass" type="password" autoComplete="new-password" placeholder="Password (min. 8 characters)" aria-label="Password" />
-      <input id="r-pass2" type="password" autoComplete="new-password" placeholder="Confirm password" aria-label="Confirm password" />
+    <form id="register" className="panel" noValidate hidden>
+      <div className="inp-wrap"><svg className="ic"><use href="#i-user"/></svg><input id="r-name" autoComplete="name" maxLength="40" placeholder="Full name" aria-label="Full name" /></div>
+      <div className="inp-wrap"><svg className="ic"><use href="#i-at"/></svg><input id="r-user" autoComplete="off" autoCapitalize="off" spellCheck="false" maxLength="20" placeholder="username (3–20 chars)" aria-label="Username" /><span id="r-un-badge" className="un-live-badge" hidden></span></div>
+      <div className="inp-wrap"><svg className="ic"><use href="#i-mail"/></svg><input id="r-email" type="email" autoComplete="email" inputMode="email" autoCapitalize="off" spellCheck="false" placeholder="Email address" aria-label="Email address" /></div>
+      <div className="inp-wrap"><svg className="ic"><use href="#i-lock"/></svg><input id="r-pass" type="password" autoComplete="new-password" placeholder="Password (min. 8 characters)" aria-label="Password" /><button type="button" className="pw-eye" data-for="r-pass" aria-label="Show password"><svg className="ic"><use href="#i-eye"/></svg></button></div>
+      <div className="inp-wrap"><svg className="ic"><use href="#i-shield"/></svg><input id="r-pass2" type="password" autoComplete="new-password" placeholder="Confirm password" aria-label="Confirm password" /></div>
       <p className="status bad" id="r-err" role="alert"></p>
-      <button className="btn primary" id="r-btn" type="submit">Create account</button>
+      <button className="btn primary" id="r-btn" type="submit">Create Account</button>
       <p className="alt">Already have an account?<button className="link" id="go-login" type="button">Sign in</button></p>
     </form>
 
-    <form id="gate" className="panel" novalidate hidden>
-      <h1>Set up your profile</h1>
-      <p className="sub">Choose your display name and unique @username.</p>
-      <input id="g-name" autoComplete="name" maxLength="40" placeholder="Your full name" aria-label="Your name" />
-      <input id="g-user" autoComplete="off" autoCapitalize="off" spellCheck="false" maxLength="20" placeholder="Username (e.g. rhetek)" aria-label="Username" />
+    <form id="gate" className="panel" noValidate hidden>
+      <h1 style={{ fontSize: '21px', textAlign: 'center' }}>Complete your profile</h1>
+      <p className="sub" style={{ textAlign: 'center' }}>Choose your display name and unique @username.</p>
+      <div className="inp-wrap"><svg className="ic"><use href="#i-user"/></svg><input id="g-name" autoComplete="name" maxLength="40" placeholder="Your full name" aria-label="Your name" /></div>
+      <div className="inp-wrap"><svg className="ic"><use href="#i-at"/></svg><input id="g-user" autoComplete="off" autoCapitalize="off" spellCheck="false" maxLength="20" placeholder="Username (e.g. rhetek)" aria-label="Username" /></div>
       <p className="status" id="g-msg" role="alert"></p>
       <button className="btn primary" id="g-btn" type="submit">Continue</button>
-      <button className="link" id="g-out" type="button">Use a different account</button>
+      <button className="link" id="g-out" type="button" style={{ alignSelf: 'center' }}>Use a different account</button>
     </form>
 
   </div>
@@ -2684,7 +3265,16 @@ export default function App() {
   <aside id="side">
 
     <section id="v-list" className="page">
-      <header className="bar"><h1 data-app="">Cognito</h1></header>
+      <header className="bar">
+        <h1 data-app="">Cognito</h1>
+        <div style={{ flex: '1' }}></div>
+        <button className="icon" id="new-grp-btn" type="button" title="New group" aria-label="Create group"><svg className="ic"><use href="#i-group-add"/></svg></button>
+      </header>
+      <div id="notif-prompt-bar" hidden>
+        <svg className="ic" style={{ color: 'var(--accent-text)' }}><use href="#i-bell"/></svg>
+        <span>Enable push notifications for instant message alerts</span>
+        <button className="pbtn" id="notif-prompt-btn" type="button">Enable</button>
+      </div>
       <div id="searchrow"><svg className="ic"><use href="#i-search"/></svg><input id="q" type="search" placeholder="Search chats and People" autoComplete="off" autoCapitalize="off" spellCheck="false" aria-label="Search chats, or enter an exact username" /></div>
       <div id="strip" aria-label="Status updates"></div>
       <div className="chips">
@@ -2698,7 +3288,10 @@ export default function App() {
     </section>
 
     <section id="v-people" className="page" hidden>
-      <header className="bar"><h1>People</h1></header>
+      <header className="bar">
+        <h1>People</h1>
+        <button className="pbtn line" id="people-grp-btn" type="button" style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}><svg className="ic" style={{ width: '17px', height: '17px' }}><use href="#i-plus"/></svg>New Group</button>
+      </header>
       <div id="fr-searchrow"><svg className="ic"><use href="#i-search"/></svg><input id="fr-q" type="search" placeholder="Search friends" autoComplete="off" autoCapitalize="off" spellCheck="false" aria-label="Search friends" /></div>
       <div className="pad scroll">
         <div id="req-block" hidden><div className="sec">Friend requests <span id="rq-n"></span></div><div id="req-list"></div></div>
@@ -2709,46 +3302,57 @@ export default function App() {
     </section>
 
     <section id="v-profile" className="page" hidden>
-      <header className="bar"><h1>Profile</h1></header>
+      <header className="bar">
+        <h1>Settings</h1>
+        <button className="theme-toggle" id="theme-btn" type="button" title="Switch theme" aria-label="Toggle dark or light theme">
+          <svg className="ic" id="theme-ic"><use href="#i-moon"/></svg>
+        </button>
+      </header>
       <div className="pad scroll">
-        <div className="pf-head">
+        <div className="pf-card-hero">
           <button className="avbtn" id="pf-av" aria-label="Change photo"><span className="cam"><svg className="ic"><use href="#i-cam"/></svg></span></button>
           <div className="pf-name-big" id="pf-title"></div>
           <div className="pf-bio-sub" id="pf-bio-sub" hidden></div>
           <div className="pf-actions">
-            <button className="link" id="pf-change">Change photo</button>
-            <button className="link danger" id="pf-remove" hidden>Remove</button>
+            <button className="link" id="pf-change">Set new photo</button>
+            <button className="link danger" id="pf-remove" hidden>Remove photo</button>
           </div>
           <input type="file" id="pf-file" accept="image/*" hidden />
         </div>
 
+        <div className="pf-sec-title">Account</div>
         <div className="group">
-          <label className="field"><span>Name</span><input id="pf-name" maxLength="40" autoComplete="name" placeholder="Your name" /><button className="btn primary" id="pf-save" type="button" hidden>Save</button></label>
-          <label className="field"><span>Bio</span><input id="pf-bio" maxLength="160" autoComplete="off" placeholder="Write a short bio…" /><button className="btn primary" id="pf-bio-save" type="button" hidden>Save</button></label>
-          <div className="field"><span>Username</span><div className="val" id="pf-un"></div><button className="btn" id="pf-un-btn" type="button">Change</button></div>
-          <div className="field"><span>Email</span><div className="val" id="pf-email"></div><button className="btn" id="pf-em-btn" type="button">Change</button></div>
+          <label className="field"><span className="s-ico blue"><svg className="ic"><use href="#i-user"/></svg></span><span>Name</span><input id="pf-name" maxLength="40" autoComplete="name" placeholder="Your name" /><button className="btn primary" id="pf-save" type="button" hidden>Save</button></label>
+          <label className="field"><span className="s-ico purple"><svg className="ic"><use href="#i-edit"/></svg></span><span>Bio</span><input id="pf-bio" maxLength="160" autoComplete="off" placeholder="Write a short bio…" /><button className="btn primary" id="pf-bio-save" type="button" hidden>Save</button></label>
+          <div className="field"><span className="s-ico teal"><svg className="ic"><use href="#i-at"/></svg></span><span>Username</span><div className="val" id="pf-un"></div><button className="btn" id="pf-un-btn" type="button">Change</button></div>
+          <div className="field"><span className="s-ico amber"><svg className="ic"><use href="#i-mail"/></svg></span><span>Email</span><div className="val" id="pf-email"></div><button className="btn" id="pf-em-btn" type="button">Change</button></div>
         </div>
 
+        <div className="pf-sec-title">Privacy &amp; Security</div>
         <div className="group">
-          <label className="field sel2"><span>Last seen &amp; online</span><select id="pf-seen"><option value="everyone">Everyone</option><option value="contacts">Contacts</option><option value="nobody">Only me</option></select></label>
-          <label className="field sel2"><span>Profile photo</span><select id="pf-photo"><option value="everyone">Everyone</option><option value="contacts">Contacts</option><option value="nobody">Only me</option></select></label>
-          <button className="row-btn" id="pf-blocked" type="button">Blocked users <small id="pf-blocked-n"></small></button>
-          <div className="field"><div className="val" id="pf-ttl"></div></div>
+          <label className="field sel2"><span className="s-ico green"><svg className="ic"><use href="#i-eye"/></svg></span><span>Last seen &amp; online</span><select id="pf-seen"><option value="everyone">Everyone</option><option value="contacts">Contacts</option><option value="nobody">Only me</option></select></label>
+          <label className="field sel2"><span className="s-ico blue"><svg className="ic"><use href="#i-image"/></svg></span><span>Profile photo</span><select id="pf-photo"><option value="everyone">Everyone</option><option value="contacts">Contacts</option><option value="nobody">Only me</option></select></label>
+          <button className="row-btn" id="pf-blocked" type="button"><span className="s-ico rose"><svg className="ic"><use href="#i-shield"/></svg></span><span>Blocked users</span><small id="pf-blocked-n"></small></button>
+          <div className="field"><span className="s-ico slate"><svg className="ic"><use href="#i-lock"/></svg></span><div className="val" id="pf-ttl"></div></div>
         </div>
 
+        <div className="pf-sec-title">Notifications &amp; App</div>
         <div className="group">
-          <label className="toggle"><span>Notifications<small>Alert me about new messages while the app is in the background</small></span><input type="checkbox" id="pf-notif" /><i></i></label>
-          <label className="toggle"><span>Message sound<small>Play a short tone for new messages</small></span><input type="checkbox" id="pf-sound" /><i></i></label>
-          <button className="row-btn install-btn" id="pf-install" type="button"><span>Add shortcut to Home screen</span><small id="pf-install-sub">Install app</small></button>
+          <label className="toggle"><span className="s-ico rose"><svg className="ic"><use href="#i-bell"/></svg></span><span>Push Notifications<small id="pf-notif-sub">Alert me when new messages arrive</small></span><input type="checkbox" id="pf-notif" /><i></i></label>
+          <label className="toggle"><span className="s-ico purple"><svg className="ic"><use href="#i-chat"/></svg></span><span>In-App Message Sound<small>Play a crisp tone for incoming messages</small></span><input type="checkbox" id="pf-sound" /><i></i></label>
+          <button className="row-btn" id="pf-test-notif" type="button"><span className="s-ico teal"><svg className="ic"><use href="#i-bell"/></svg></span><span>Send test notification</span><small>Verify push</small></button>
+          <button className="row-btn install-btn" id="pf-install" type="button"><span className="s-ico blue"><svg className="ic"><use href="#i-up"/></svg></span><span>Add shortcut to Home screen</span><small id="pf-install-sub">Install app</small></button>
         </div>
 
+        <div className="pf-sec-title" id="pf-admin-hdr" hidden>Administration</div>
         <div className="group" id="pf-admin" hidden>
-          <button className="row-btn" id="pf-bg" type="button">Manage users</button>
+          <button className="row-btn" id="pf-bg" type="button"><span className="s-ico amber"><svg className="ic"><use href="#i-verified"/></svg></span><span>Manage users &amp; badges</span><small>Admin</small></button>
         </div>
 
+        <div className="pf-sec-title">Session</div>
         <div className="group">
-          <button className="row-btn" id="pf-reset">Send password reset email</button>
-          <button className="row-btn" id="pf-out">Sign out</button>
+          <button className="row-btn" id="pf-reset" type="button"><span className="s-ico slate"><svg className="ic"><use href="#i-key"/></svg></span><span>Send password reset email</span></button>
+          <button className="row-btn danger" id="pf-out" type="button"><span className="s-ico rose"><svg className="ic"><use href="#i-logout"/></svg></span><span>Sign out</span></button>
         </div>
 
         <details className="danger-zone" id="pf-dz">
@@ -2772,9 +3376,17 @@ export default function App() {
       <header className="bar chat-bar">
         <button className="icon back" id="c-back" aria-label="Back to chats"><svg className="ic"><use href="#i-back"/></svg></button>
         <span id="c-av"></span>
-        <div className="who"><div id="c-name"></div><div id="c-status"></div></div>
+        <div className="who" id="c-who" style={{ cursor: 'pointer' }}><div id="c-name"></div><div id="c-status"></div></div>
         <button className="icon" id="c-more" type="button" aria-label="More options"><svg className="ic"><use href="#i-more"/></svg></button>
       </header>
+      <div id="pin-bar" hidden>
+        <div className="pin-bar-line"></div>
+        <div className="pin-bar-body">
+          <div className="pin-bar-lbl"><svg className="ic" style={{ width: '13px', height: '13px' }}><use href="#i-pin"/></svg>Pinned message</div>
+          <div className="pin-bar-txt" id="pin-bar-txt"></div>
+        </div>
+        <button className="icon" id="pin-bar-x" type="button" aria-label="Unpin message"><svg className="ic" style={{ width: '18px', height: '18px' }}><use href="#i-x"/></svg></button>
+      </div>
       <div id="msgs" className="scroll" role="log" aria-live="polite">
         <div id="ttl-note"></div>
         <div id="more-wrap" hidden><button id="more" type="button">Load earlier messages</button></div>
@@ -2858,6 +3470,7 @@ export default function App() {
 <dialog id="dlg-chat" aria-label="Chat options">
   <div className="dlg-h"><h2 id="cm-title"></h2><button className="icon" id="cm-x" aria-label="Close"><svg className="ic"><use href="#i-x"/></svg></button></div>
   <div className="dlg-b">
+    <button className="btn" id="cm-pin" type="button">Pin chat</button>
     <button className="btn" id="cm-profile" type="button">View profile</button>
     <button className="btn warn" id="cm-del" type="button">Delete chat</button>
     <button className="btn warn" id="cm-block" type="button">Block</button>
@@ -2868,9 +3481,60 @@ export default function App() {
   <div className="dlg-h"><h2 id="rc-title"></h2><button className="icon" id="rc-x" type="button" aria-label="Close"><svg className="ic"><use href="#i-x"/></svg></button></div>
   <div className="dlg-b">
     <p id="rc-sub"></p>
+    <button className="btn primary" id="rc-pin" type="button">Pin to top</button>
+    <button className="btn" id="rc-profile" type="button">View info</button>
     <button className="btn warn" id="rc-del" type="button">Delete chat</button>
-    <button className="btn" id="rc-profile" type="button">View profile</button>
     <button className="btn" id="rc-no" type="button">Cancel</button>
+  </div>
+</dialog>
+
+<dialog id="dlg-grp-create" aria-label="Create group">
+  <div className="dlg-h"><h2>New Group</h2><button className="icon" id="gc-x" type="button" aria-label="Close"><svg className="ic"><use href="#i-x"/></svg></button></div>
+  <div className="dlg-b" style={{ overflowY: 'auto' }}>
+    <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
+      <button type="button" className="avbtn" id="gc-av-btn" style={{ flex: 'none' }} aria-label="Group photo">
+        <span className="avw" style={{ '--s': '64px', '--h': '250' }}><span className="av" id="gc-av-prev">GP</span></span>
+        <span className="cam" style={{ width: '26px', height: '26px' }}><svg className="ic" style={{ width: '14px', height: '14px' }}><use href="#i-cam"/></svg></span>
+      </button>
+      <input type="file" id="gc-file" accept="image/*" hidden />
+      <div style={{ flex: '1', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+        <input id="gc-name" maxLength="50" placeholder="Group name" autoComplete="off" />
+        <input id="gc-bio" maxLength="140" placeholder="Group description (optional)" autoComplete="off" style={{ height: '40px', fontSize: '14px' }} />
+      </div>
+    </div>
+    <div className="sec" style={{ padding: '4px 2px 0' }}>Add members from friends</div>
+    <div id="gc-members" className="grp-member-pick scroll"></div>
+    <p className="status bad" id="gc-err" role="alert"></p>
+    <div className="dlg-act">
+      <button className="btn" id="gc-no" type="button">Cancel</button>
+      <button className="btn primary" id="gc-go" type="button">Create Group</button>
+    </div>
+  </div>
+</dialog>
+
+<dialog id="dlg-grp-info" aria-label="Group info">
+  <div className="dlg-h"><h2 id="gi-title">Group Info</h2><button className="icon" id="gi-x" type="button" aria-label="Close"><svg className="ic"><use href="#i-x"/></svg></button></div>
+  <div className="dlg-b scroll" style={{ overflowY: 'auto', maxHeight: '76dvh' }}>
+    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center', gap: '6px', padding: '4px 0 8px' }}>
+      <div id="gi-av"></div>
+      <div id="gi-name" style={{ fontSize: '20px', fontWeight: '800', marginTop: '4px' }}></div>
+      <div id="gi-bio" style={{ fontSize: '13.5px', color: 'var(--muted)', maxWidth: '300px' }}></div>
+      <div id="gi-count" className="pcard-un" style={{ marginTop: '2px' }}></div>
+    </div>
+    <div id="gi-add-box" hidden style={{ display: 'flex', flexDirection: 'column', gap: '8px', padding: '10px 12px', borderRadius: '16px', background: 'var(--raised)', border: '1px solid var(--line)' }}>
+      <div style={{ fontSize: '12.5px', fontWeight: '700', color: 'var(--muted)', textTransform: 'uppercase' }}>Add People to Group</div>
+      <div style={{ display: 'flex', gap: '8px' }}>
+        <input id="gi-add-un" placeholder="Add by @username or pick friend below" style={{ flex: '1', height: '40px', background: 'var(--panel)', borderRadius: '12px', padding: '0 12px', fontSize: '14px' }} />
+        <button className="pbtn" id="gi-add-btn" type="button" style={{ height: '40px' }}>Add</button>
+      </div>
+      <div id="gi-friend-chips" style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}></div>
+    </div>
+    <div className="sec" style={{ padding: '4px 2px 0' }}>Members</div>
+    <div id="gi-members" className="grp-member-pick scroll" style={{ maxHeight: '220px' }}></div>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginTop: '6px' }}>
+      <button className="btn warn" id="gi-leave" type="button" hidden>Leave Group</button>
+      <button className="btn warn" id="gi-del" type="button" hidden>Delete Group (Admin)</button>
+    </div>
   </div>
 </dialog>
 
@@ -2936,7 +3600,7 @@ export default function App() {
   <div className="dlg-h"><h2>Add to Home screen</h2><button className="icon" id="inst-x" type="button" aria-label="Close"><svg className="ic"><use href="#i-x"/></svg></button></div>
   <div className="dlg-b">
     <p>Install Cognito on your phone’s Home screen for instant full-screen access and background message notifications:</p>
-    <p style={{ color: 'var(--text)', fontWeight: 600 }}>1. Tap the browser menu (⋮) in Chrome.<br />2. Select “Add to Home screen” or “Install app”.<br />3. Keep Notifications enabled in Profile.</p>
+    <p style={{ color: 'var(--text)', fontWeight: '600' }}>1. Tap the browser menu (⋮) in Chrome.<br />2. Select “Add to Home screen” or “Install app”.<br />3. Keep Notifications enabled in Profile.</p>
     <div className="dlg-act"><button className="btn primary" id="inst-ok" type="button">Got it</button></div>
   </div>
 </dialog>
@@ -2982,9 +3646,16 @@ export default function App() {
   </div>
 </dialog>
 
+<div id="tg-push-banner" role="alert" aria-live="assertive">
+  <span id="tgp-av"></span>
+  <div style={{ flex: '1', minWidth: '0' }}>
+    <div id="tgp-title" style={{ fontWeight: '700', fontSize: '14.5px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}></div>
+    <div id="tgp-body" style={{ color: 'var(--muted)', fontSize: '13.5px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}></div>
+  </div>
+  <span className="pbtn" style={{ height: '28px', padding: '0 12px', fontSize: '12px' }}>Reply</span>
+</div>
 <div id="picker" role="menu" hidden></div>
 <div id="toast" role="status" aria-live="polite"></div>
-<SpeedInsights />
     </div>
   );
 }
