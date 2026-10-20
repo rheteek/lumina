@@ -1,4 +1,5 @@
 import React, { useEffect } from 'react';
+import { SpeedInsights } from '@vercel/speed-insights/react';
 import './firebaseConfig.js';
 
 const LOGO_DATA_URI = "/logo.png";
@@ -2983,6 +2984,7 @@ export default function App() {
 
 <div id="picker" role="menu" hidden></div>
 <div id="toast" role="status" aria-live="polite"></div>
+<SpeedInsights />
     </div>
   );
 }
