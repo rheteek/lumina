@@ -444,7 +444,7 @@ dialog#dlg-bg{max-height:min(680px,calc(100dvh - 24px))}
 .pin-bar-body{flex:1;min-width:0;display:flex;flex-direction:column}
 .pin-bar-lbl{font-size:11.5px;font-weight:700;color:var(--accent-text);display:flex;align-items:center;gap:4px}
 .pin-bar-txt{font-size:13px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.grp-member-pick{max-height:210px;border:1px solid var(--line);border-radius:16px;background:var(--raised);overflow-y:auto;divide-y:1px solid var(--line)}
+.grp-member-pick{max-height:210px;border:1px solid var(--line);border-radius:16px;background:var(--raised);overflow-y:auto}
 .grp-m-row{display:flex;align-items:center;gap:10px;padding:9px 12px;cursor:pointer;border-bottom:1px solid var(--line)}
 .grp-m-row:last-child{border-bottom:0}
 .grp-m-row:hover{background:var(--hover)}
@@ -457,7 +457,7 @@ dialog#dlg-bg{max-height:min(680px,calc(100dvh - 24px))}
 #notif-prompt-bar{margin:0 16px 10px;padding:10px 14px;border-radius:16px;background:color-mix(in srgb,var(--accent) 12%,var(--raised));border:1px solid color-mix(in srgb,var(--accent) 28%,var(--line));display:flex;align-items:center;gap:10px;font-size:13px}
 #notif-prompt-bar span{flex:1;color:var(--text);font-weight:500}
 
-/* ── Fix 8: Flagship Auth Screen & Telegram/iOS Settings Polish ── */
+/* ── Fix 8: Flagship Auth Screen & Executive Professional Settings UI ── */
 #auth{background:radial-gradient(circle at 50% -10%,color-mix(in srgb,var(--accent) 22%,transparent),transparent 62%),var(--bg)}
 #auth-box{width:100%;max-width:416px;margin:auto;background:var(--panel);border:1px solid var(--line);border-radius:28px;padding:26px 24px 24px;box-shadow:0 20px 50px -12px rgba(0,0,0,.22)}
 .auth-brand{display:flex;flex-direction:column;align-items:center;text-align:center;margin-bottom:16px}
@@ -478,21 +478,29 @@ dialog#dlg-bg{max-height:min(680px,calc(100dvh - 24px))}
 .un-live-badge.ok{background:color-mix(in srgb,var(--online) 16%,transparent);color:var(--online)}
 .un-live-badge.bad{background:color-mix(in srgb,var(--danger) 16%,transparent);color:var(--danger)}
 
-/* Settings / Profile Section Polish */
+/* Settings / Profile Section — Professional Monochrome & Slate Finish */
 .pf-card-hero{margin:8px 16px 6px;padding:20px 16px 16px;border-radius:24px;background:linear-gradient(180deg,color-mix(in srgb,var(--accent) 10%,var(--raised)) 0%,var(--raised) 100%);border:1px solid var(--line);display:flex;flex-direction:column;align-items:center;gap:8px}
-.pf-sec-title{padding:18px 24px 6px;font-size:11.5px;font-weight:800;letter-spacing:.07em;text-transform:uppercase;color:var(--muted)}
-.group{background:var(--panel);border:1px solid var(--line);border-radius:20px;margin:4px 16px 0;overflow:hidden;box-shadow:0 2px 6px rgba(0,0,0,.02)}
-.s-ico{width:32px;height:32px;border-radius:9px;display:grid;place-items:center;color:#fff;flex:none}
-.s-ico .ic{width:17px;height:17px;stroke-width:2.1}
-.s-ico.blue{background:linear-gradient(135deg,#3b82f6,#2563eb)}
-.s-ico.purple{background:linear-gradient(135deg,#8b5cf6,#6d28d9)}
-.s-ico.teal{background:linear-gradient(135deg,#14b8a6,#0d9488)}
-.s-ico.amber{background:linear-gradient(135deg,#f59e0b,#d97706)}
-.s-ico.rose{background:linear-gradient(135deg,#f43f5e,#e11d48)}
-.s-ico.green{background:linear-gradient(135deg,#22c55e,#16a34a)}
-.s-ico.slate{background:linear-gradient(135deg,#64748b,#475569)}
-.row-btn{display:flex;align-items:center;gap:12px;width:100%;padding:13px 16px;font-weight:600;font-size:15px}
+.pf-sec-title{padding:18px 22px 6px;font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--faint)}
+.group{background:var(--raised);border:1px solid var(--line);border-radius:16px;margin:2px 16px 0;overflow:hidden}
+.s-ico{width:32px;height:32px;border-radius:9px;display:grid;place-items:center;background:var(--panel);border:1px solid var(--line);color:var(--muted);flex:none}
+.s-ico .ic{width:16.5px;height:16.5px;stroke-width:1.85}
+.s-ico.danger-ico{color:var(--danger);background:color-mix(in srgb,var(--danger) 8%,var(--panel));border-color:color-mix(in srgb,var(--danger) 22%,var(--line))}
+.field{display:flex;align-items:center;gap:12px;padding:11px 15px;min-height:52px}
+.field>span:not(.s-ico){width:78px;color:var(--muted);font-size:14px;font-weight:500;flex:none}
+.field.sel2>span:not(.s-ico){width:auto;flex:1;color:var(--text);font-size:14.5px;font-weight:500}
+.field input{flex:1;min-width:0;font-size:15px;font-weight:500;color:var(--text)}
+.field .val{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14.5px;color:var(--text)}
+.field .btn{height:32px;padding:0 14px;font-size:13px;font-weight:600;background:var(--panel);border:1px solid var(--line);border-radius:10px}
+.field .btn:hover{background:var(--hover)}
+.field .btn.primary{background:var(--text);color:var(--bg);border-color:transparent}
+.field select{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:6px 10px;font-size:13.5px;font-weight:600;color:var(--text);max-width:52%}
+.toggle{display:flex;align-items:center;gap:12px;padding:12px 15px;cursor:pointer}
+.toggle>span:not(.s-ico){flex:1;min-width:0;font-size:14.5px;font-weight:500;color:var(--text)}
+.toggle small{display:block;color:var(--muted);font-size:12px;font-weight:400;margin-top:2px}
+.row-btn{display:flex;align-items:center;gap:12px;width:100%;padding:12.5px 15px;font-weight:500;font-size:14.5px;color:var(--text)}
 .row-btn>span:not(.s-ico){flex:1;min-width:0;text-align:left}
-.row-btn small{color:var(--muted);font-weight:500;font-size:13px}
+.row-btn small{color:var(--muted);font-weight:500;font-size:12.5px}
+.row-btn.danger{color:var(--danger)}
+.install-btn{color:var(--text);font-weight:500}
 
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}

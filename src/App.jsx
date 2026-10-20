@@ -1588,7 +1588,6 @@ function openGroupCreate() {
   $('#dlg-grp-create').showModal();
   $('#gc-name').focus();
 }
-$('#new-grp-btn').addEventListener('click', openGroupCreate);
 $('#people-grp-btn').addEventListener('click', openGroupCreate);
 $('#gc-x').addEventListener('click', () => $('#dlg-grp-create').close());
 $('#gc-no').addEventListener('click', () => $('#dlg-grp-create').close());
@@ -3265,11 +3264,7 @@ export default function App() {
   <aside id="side">
 
     <section id="v-list" className="page">
-      <header className="bar">
-        <h1 data-app="">Cognito</h1>
-        <div style={{ flex: '1' }}></div>
-        <button className="icon" id="new-grp-btn" type="button" title="New group" aria-label="Create group"><svg className="ic"><use href="#i-group-add"/></svg></button>
-      </header>
+      <header className="bar"><h1 data-app="">Cognito</h1></header>
       <div id="notif-prompt-bar" hidden>
         <svg className="ic" style={{ color: 'var(--accent-text)' }}><use href="#i-bell"/></svg>
         <span>Enable push notifications for instant message alerts</span>
@@ -3290,7 +3285,7 @@ export default function App() {
     <section id="v-people" className="page" hidden>
       <header className="bar">
         <h1>People</h1>
-        <button className="pbtn line" id="people-grp-btn" type="button" style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}><svg className="ic" style={{ width: '17px', height: '17px' }}><use href="#i-plus"/></svg>New Group</button>
+        <button className="pbtn line" id="people-grp-btn" type="button" style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}><svg className="ic" style={{ width: '17px', height: '17px' }}><use href="#i-group-add"/></svg>New Group</button>
       </header>
       <div id="fr-searchrow"><svg className="ic"><use href="#i-search"/></svg><input id="fr-q" type="search" placeholder="Search friends" autoComplete="off" autoCapitalize="off" spellCheck="false" aria-label="Search friends" /></div>
       <div className="pad scroll">
@@ -3322,37 +3317,37 @@ export default function App() {
 
         <div className="pf-sec-title">Account</div>
         <div className="group">
-          <label className="field"><span className="s-ico blue"><svg className="ic"><use href="#i-user"/></svg></span><span>Name</span><input id="pf-name" maxLength="40" autoComplete="name" placeholder="Your name" /><button className="btn primary" id="pf-save" type="button" hidden>Save</button></label>
-          <label className="field"><span className="s-ico purple"><svg className="ic"><use href="#i-edit"/></svg></span><span>Bio</span><input id="pf-bio" maxLength="160" autoComplete="off" placeholder="Write a short bio…" /><button className="btn primary" id="pf-bio-save" type="button" hidden>Save</button></label>
-          <div className="field"><span className="s-ico teal"><svg className="ic"><use href="#i-at"/></svg></span><span>Username</span><div className="val" id="pf-un"></div><button className="btn" id="pf-un-btn" type="button">Change</button></div>
-          <div className="field"><span className="s-ico amber"><svg className="ic"><use href="#i-mail"/></svg></span><span>Email</span><div className="val" id="pf-email"></div><button className="btn" id="pf-em-btn" type="button">Change</button></div>
+          <label className="field"><span className="s-ico"><svg className="ic"><use href="#i-user"/></svg></span><span>Name</span><input id="pf-name" maxLength="40" autoComplete="name" placeholder="Your name" /><button className="btn primary" id="pf-save" type="button" hidden>Save</button></label>
+          <label className="field"><span className="s-ico"><svg className="ic"><use href="#i-edit"/></svg></span><span>Bio</span><input id="pf-bio" maxLength="160" autoComplete="off" placeholder="Write a short bio…" /><button className="btn primary" id="pf-bio-save" type="button" hidden>Save</button></label>
+          <div className="field"><span className="s-ico"><svg className="ic"><use href="#i-at"/></svg></span><span>Username</span><div className="val" id="pf-un"></div><button className="btn" id="pf-un-btn" type="button">Change</button></div>
+          <div className="field"><span className="s-ico"><svg className="ic"><use href="#i-mail"/></svg></span><span>Email</span><div className="val" id="pf-email"></div><button className="btn" id="pf-em-btn" type="button">Change</button></div>
         </div>
 
         <div className="pf-sec-title">Privacy &amp; Security</div>
         <div className="group">
-          <label className="field sel2"><span className="s-ico green"><svg className="ic"><use href="#i-eye"/></svg></span><span>Last seen &amp; online</span><select id="pf-seen"><option value="everyone">Everyone</option><option value="contacts">Contacts</option><option value="nobody">Only me</option></select></label>
-          <label className="field sel2"><span className="s-ico blue"><svg className="ic"><use href="#i-image"/></svg></span><span>Profile photo</span><select id="pf-photo"><option value="everyone">Everyone</option><option value="contacts">Contacts</option><option value="nobody">Only me</option></select></label>
-          <button className="row-btn" id="pf-blocked" type="button"><span className="s-ico rose"><svg className="ic"><use href="#i-shield"/></svg></span><span>Blocked users</span><small id="pf-blocked-n"></small></button>
-          <div className="field"><span className="s-ico slate"><svg className="ic"><use href="#i-lock"/></svg></span><div className="val" id="pf-ttl"></div></div>
+          <label className="field sel2"><span className="s-ico"><svg className="ic"><use href="#i-eye"/></svg></span><span>Last seen &amp; online</span><select id="pf-seen"><option value="everyone">Everyone</option><option value="contacts">Contacts</option><option value="nobody">Only me</option></select></label>
+          <label className="field sel2"><span className="s-ico"><svg className="ic"><use href="#i-image"/></svg></span><span>Profile photo</span><select id="pf-photo"><option value="everyone">Everyone</option><option value="contacts">Contacts</option><option value="nobody">Only me</option></select></label>
+          <button className="row-btn" id="pf-blocked" type="button"><span className="s-ico"><svg className="ic"><use href="#i-shield"/></svg></span><span>Blocked users</span><small id="pf-blocked-n"></small></button>
+          <div className="field"><span className="s-ico"><svg className="ic"><use href="#i-lock"/></svg></span><div className="val" id="pf-ttl"></div></div>
         </div>
 
         <div className="pf-sec-title">Notifications &amp; App</div>
         <div className="group">
-          <label className="toggle"><span className="s-ico rose"><svg className="ic"><use href="#i-bell"/></svg></span><span>Push Notifications<small id="pf-notif-sub">Alert me when new messages arrive</small></span><input type="checkbox" id="pf-notif" /><i></i></label>
-          <label className="toggle"><span className="s-ico purple"><svg className="ic"><use href="#i-chat"/></svg></span><span>In-App Message Sound<small>Play a crisp tone for incoming messages</small></span><input type="checkbox" id="pf-sound" /><i></i></label>
-          <button className="row-btn" id="pf-test-notif" type="button"><span className="s-ico teal"><svg className="ic"><use href="#i-bell"/></svg></span><span>Send test notification</span><small>Verify push</small></button>
-          <button className="row-btn install-btn" id="pf-install" type="button"><span className="s-ico blue"><svg className="ic"><use href="#i-up"/></svg></span><span>Add shortcut to Home screen</span><small id="pf-install-sub">Install app</small></button>
+          <label className="toggle"><span className="s-ico"><svg className="ic"><use href="#i-bell"/></svg></span><span>Push notifications<small id="pf-notif-sub">Alert me when new messages arrive</small></span><input type="checkbox" id="pf-notif" /><i></i></label>
+          <label className="toggle"><span className="s-ico"><svg className="ic"><use href="#i-chat"/></svg></span><span>In-app message sound<small>Play a subtle tone for incoming messages</small></span><input type="checkbox" id="pf-sound" /><i></i></label>
+          <button className="row-btn" id="pf-test-notif" type="button"><span className="s-ico"><svg className="ic"><use href="#i-bell"/></svg></span><span>Send test notification</span><small>Verify push</small></button>
+          <button className="row-btn install-btn" id="pf-install" type="button"><span className="s-ico"><svg className="ic"><use href="#i-up"/></svg></span><span>Add shortcut to Home screen</span><small id="pf-install-sub">Install app</small></button>
         </div>
 
         <div className="pf-sec-title" id="pf-admin-hdr" hidden>Administration</div>
         <div className="group" id="pf-admin" hidden>
-          <button className="row-btn" id="pf-bg" type="button"><span className="s-ico amber"><svg className="ic"><use href="#i-verified"/></svg></span><span>Manage users &amp; badges</span><small>Admin</small></button>
+          <button className="row-btn" id="pf-bg" type="button"><span className="s-ico"><svg className="ic"><use href="#i-verified"/></svg></span><span>Manage users &amp; badges</span><small>Admin</small></button>
         </div>
 
         <div className="pf-sec-title">Session</div>
         <div className="group">
-          <button className="row-btn" id="pf-reset" type="button"><span className="s-ico slate"><svg className="ic"><use href="#i-key"/></svg></span><span>Send password reset email</span></button>
-          <button className="row-btn danger" id="pf-out" type="button"><span className="s-ico rose"><svg className="ic"><use href="#i-logout"/></svg></span><span>Sign out</span></button>
+          <button className="row-btn" id="pf-reset" type="button"><span className="s-ico"><svg className="ic"><use href="#i-key"/></svg></span><span>Send password reset email</span></button>
+          <button className="row-btn danger" id="pf-out" type="button"><span className="s-ico danger-ico"><svg className="ic"><use href="#i-logout"/></svg></span><span>Sign out</span></button>
         </div>
 
         <details className="danger-zone" id="pf-dz">
