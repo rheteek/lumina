@@ -167,12 +167,15 @@
         ".write": "auth != null && root.child('disabled').child(auth.uid).val() !== true && $gid.beginsWith('g_') && ((!data.exists() && newData.child('owner').val() === auth.uid && newData.child('members').child(auth.uid).val() === 'admin') || (data.exists() && (data.child('owner').val() === auth.uid || data.child('members').child(auth.uid).val() === 'admin' || root.child('admins').child(auth.uid).val() === true)))",
         ".validate": "newData.hasChildren(['name', 'owner', 'createdAt', 'members'])",
         "name": {
+          ".write": "auth != null && root.child('disabled').child(auth.uid).val() !== true && (data.parent().child('members').child(auth.uid).exists() || root.child('admins').child(auth.uid).val() === true)",
           ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 50"
         },
         "bio": {
+          ".write": "auth != null && root.child('disabled').child(auth.uid).val() !== true && (data.parent().child('members').child(auth.uid).exists() || root.child('admins').child(auth.uid).val() === true)",
           ".validate": "newData.isString() && newData.val().length <= 160"
         },
         "photo": {
+          ".write": "auth != null && root.child('disabled').child(auth.uid).val() !== true && (data.parent().child('members').child(auth.uid).exists() || root.child('admins').child(auth.uid).val() === true)",
           ".validate": "newData.isString() && newData.val().beginsWith('data:image/') && newData.val().length < 60000"
         },
         "owner": {

@@ -1642,15 +1642,27 @@ function isGroupAdmin(gid) {
   if (!g) return S.isAdmin;
   return g.owner === S.me.uid || (g.members && g.members[S.me.uid] === 'admin') || S.isAdmin;
 }
+let giNameDirty = false, giBioDirty = false;
 function renderGroupInfo(gid) {
   const g = S.groups.get(gid); if (!g || !S.me) return;
   curInfoGid = gid;
   const admin = isGroupAdmin(gid), members = g.members || {}, mUids = Object.keys(members);
   $('#gi-av').replaceChildren(avw(gid, 88));
+  $('#gi-photo-rm').hidden = !g.photo;
   $('#gi-name').textContent = g.name || 'Group Chat';
   const bioEl = $('#gi-bio');
-  bioEl.textContent = g.bio || 'Group conversation';
+  bioEl.textContent = g.bio || 'No group bio yet';
   $('#gi-count').textContent = mUids.length + (mUids.length === 1 ? ' member' : ' members');
+  const hdrCnt = $('#gi-mem-hdr-cnt');
+  if (hdrCnt) hdrCnt.textContent = '(' + mUids.length + ')';
+  if (!giNameDirty && document.activeElement !== $('#gi-name-in')) {
+    $('#gi-name-in').value = g.name || '';
+    $('#gi-name-save').hidden = true;
+  }
+  if (!giBioDirty && document.activeElement !== $('#gi-bio-in')) {
+    $('#gi-bio-in').value = g.bio || '';
+    $('#gi-bio-save').hidden = true;
+  }
   $('#gi-add-box').hidden = !admin;
 
   // Quick-add chips for friends not yet in the group
@@ -1698,11 +1710,85 @@ function renderGroupInfo(gid) {
 }
 function openGroupInfo(gid) {
   if (!isGroup(gid)) return;
+  giNameDirty = false; giBioDirty = false;
   watchGroup(gid);
   renderGroupInfo(gid);
   if (!$('#dlg-grp-info').open) $('#dlg-grp-info').showModal();
 }
 $('#gi-x').addEventListener('click', () => $('#dlg-grp-info').close());
+$('#gi-av-btn').addEventListener('click', () => $('#gi-file').click());
+$('#gi-photo-change').addEventListener('click', () => $('#gi-file').click());
+$('#gi-file').addEventListener('change', async e => {
+  const f = e.target.files[0]; e.target.value = '';
+  if (!f || !curInfoGid || !S.me) return;
+  if (!/^image\//.test(f.type)) { toast('Choose an image file.', true); return; }
+  try {
+    const data = await toAvatar(f, 256);
+    await db.ref('groups/' + curInfoGid + '/photo').set(data);
+    const g = S.groups.get(curInfoGid);
+    if (g) g.photo = data;
+    refreshAvatars(curInfoGid);
+    renderGroupInfo(curInfoGid);
+    toast('Group photo updated');
+  } catch (err) { onDenied(err); toast('Couldn’t update group photo.', true); }
+});
+$('#gi-photo-rm').addEventListener('click', async () => {
+  if (!curInfoGid || !S.me) return;
+  try {
+    await db.ref('groups/' + curInfoGid + '/photo').remove();
+    const g = S.groups.get(curInfoGid);
+    if (g) delete g.photo;
+    refreshAvatars(curInfoGid);
+    renderGroupInfo(curInfoGid);
+    toast('Group photo removed');
+  } catch (err) { onDenied(err); toast('Couldn’t remove group photo.', true); }
+});
+$('#gi-name-in').addEventListener('input', () => {
+  giNameDirty = true;
+  const g = S.groups.get(curInfoGid) || {};
+  const v = $('#gi-name-in').value.trim();
+  $('#gi-name-save').hidden = v.length < 2 || v === (g.name || '');
+});
+async function saveGroupName() {
+  if (!curInfoGid || !S.me) return;
+  const name = $('#gi-name-in').value.trim().slice(0, 50);
+  if (name.length < 2) { toast('Group name must be at least 2 characters.', true); return; }
+  try {
+    await db.ref('groups/' + curInfoGid + '/name').set(name);
+    const g = S.groups.get(curInfoGid);
+    if (g) g.name = name;
+    giNameDirty = false;
+    $('#gi-name-save').hidden = true;
+    renderGroupInfo(curInfoGid);
+    if (S.cur && S.cur.uid === curInfoGid) paintHeader();
+    schedule();
+    toast('Group name saved');
+  } catch (err) { onDenied(err); toast('Couldn’t update group name.', true); }
+}
+$('#gi-name-save').addEventListener('click', saveGroupName);
+$('#gi-name-in').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); saveGroupName(); } });
+$('#gi-bio-in').addEventListener('input', () => {
+  giBioDirty = true;
+  const g = S.groups.get(curInfoGid) || {};
+  const v = $('#gi-bio-in').value.trim();
+  $('#gi-bio-save').hidden = v === (g.bio || '');
+});
+async function saveGroupBio() {
+  if (!curInfoGid || !S.me) return;
+  const bio = $('#gi-bio-in').value.trim().slice(0, 160);
+  try {
+    await db.ref('groups/' + curInfoGid + '/bio').set(bio ? bio : null);
+    const g = S.groups.get(curInfoGid);
+    if (g) { if (bio) g.bio = bio; else delete g.bio; }
+    giBioDirty = false;
+    $('#gi-bio-save').hidden = true;
+    renderGroupInfo(curInfoGid);
+    if (S.cur && S.cur.uid === curInfoGid) paintStatus();
+    toast('Group bio saved');
+  } catch (err) { onDenied(err); toast('Couldn’t save group bio.', true); }
+}
+$('#gi-bio-save').addEventListener('click', saveGroupBio);
+$('#gi-bio-in').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); saveGroupBio(); } });
 async function addPersonToGroup(gid, targetUid) {
   const g = S.groups.get(gid); if (!g || !S.me || !targetUid) return;
   if (g.members && g.members[targetUid]) { toast('Already in this group.'); return; }
@@ -3317,37 +3403,37 @@ export default function App() {
 
         <div className="pf-sec-title">Account</div>
         <div className="group">
-          <label className="field"><span className="s-ico"><svg className="ic"><use href="#i-user"/></svg></span><span>Name</span><input id="pf-name" maxLength="40" autoComplete="name" placeholder="Your name" /><button className="btn primary" id="pf-save" type="button" hidden>Save</button></label>
-          <label className="field"><span className="s-ico"><svg className="ic"><use href="#i-edit"/></svg></span><span>Bio</span><input id="pf-bio" maxLength="160" autoComplete="off" placeholder="Write a short bio…" /><button className="btn primary" id="pf-bio-save" type="button" hidden>Save</button></label>
-          <div className="field"><span className="s-ico"><svg className="ic"><use href="#i-at"/></svg></span><span>Username</span><div className="val" id="pf-un"></div><button className="btn" id="pf-un-btn" type="button">Change</button></div>
-          <div className="field"><span className="s-ico"><svg className="ic"><use href="#i-mail"/></svg></span><span>Email</span><div className="val" id="pf-email"></div><button className="btn" id="pf-em-btn" type="button">Change</button></div>
+          <label className="field"><span>Name</span><input id="pf-name" maxLength="40" autoComplete="name" placeholder="Your name" /><button className="btn primary" id="pf-save" type="button" hidden>Save</button></label>
+          <label className="field"><span>Bio</span><input id="pf-bio" maxLength="160" autoComplete="off" placeholder="Write a short bio…" /><button className="btn primary" id="pf-bio-save" type="button" hidden>Save</button></label>
+          <div className="field"><span>Username</span><div className="val" id="pf-un"></div><button className="btn" id="pf-un-btn" type="button">Change</button></div>
+          <div className="field"><span>Email</span><div className="val" id="pf-email"></div><button className="btn" id="pf-em-btn" type="button">Change</button></div>
         </div>
 
         <div className="pf-sec-title">Privacy &amp; Security</div>
         <div className="group">
-          <label className="field sel2"><span className="s-ico"><svg className="ic"><use href="#i-eye"/></svg></span><span>Last seen &amp; online</span><select id="pf-seen"><option value="everyone">Everyone</option><option value="contacts">Contacts</option><option value="nobody">Only me</option></select></label>
-          <label className="field sel2"><span className="s-ico"><svg className="ic"><use href="#i-image"/></svg></span><span>Profile photo</span><select id="pf-photo"><option value="everyone">Everyone</option><option value="contacts">Contacts</option><option value="nobody">Only me</option></select></label>
-          <button className="row-btn" id="pf-blocked" type="button"><span className="s-ico"><svg className="ic"><use href="#i-shield"/></svg></span><span>Blocked users</span><small id="pf-blocked-n"></small></button>
-          <div className="field"><span className="s-ico"><svg className="ic"><use href="#i-lock"/></svg></span><div className="val" id="pf-ttl"></div></div>
+          <label className="field sel2"><span>Last seen &amp; online</span><select id="pf-seen"><option value="everyone">Everyone</option><option value="contacts">Contacts</option><option value="nobody">Only me</option></select></label>
+          <label className="field sel2"><span>Profile photo</span><select id="pf-photo"><option value="everyone">Everyone</option><option value="contacts">Contacts</option><option value="nobody">Only me</option></select></label>
+          <button className="row-btn" id="pf-blocked" type="button"><span>Blocked users</span><small id="pf-blocked-n"></small></button>
+          <div className="field"><div className="val" id="pf-ttl"></div></div>
         </div>
 
         <div className="pf-sec-title">Notifications &amp; App</div>
         <div className="group">
-          <label className="toggle"><span className="s-ico"><svg className="ic"><use href="#i-bell"/></svg></span><span>Push notifications<small id="pf-notif-sub">Alert me when new messages arrive</small></span><input type="checkbox" id="pf-notif" /><i></i></label>
-          <label className="toggle"><span className="s-ico"><svg className="ic"><use href="#i-chat"/></svg></span><span>In-app message sound<small>Play a subtle tone for incoming messages</small></span><input type="checkbox" id="pf-sound" /><i></i></label>
-          <button className="row-btn" id="pf-test-notif" type="button"><span className="s-ico"><svg className="ic"><use href="#i-bell"/></svg></span><span>Send test notification</span><small>Verify push</small></button>
-          <button className="row-btn install-btn" id="pf-install" type="button"><span className="s-ico"><svg className="ic"><use href="#i-up"/></svg></span><span>Add shortcut to Home screen</span><small id="pf-install-sub">Install app</small></button>
+          <label className="toggle"><span>Push notifications<small id="pf-notif-sub">Alert me when new messages arrive</small></span><input type="checkbox" id="pf-notif" /><i></i></label>
+          <label className="toggle"><span>Message sound<small>Play a short tone for incoming messages</small></span><input type="checkbox" id="pf-sound" /><i></i></label>
+          <button className="row-btn" id="pf-test-notif" type="button"><span>Send test notification</span><small>Verify push</small></button>
+          <button className="row-btn install-btn" id="pf-install" type="button"><span>Add shortcut to Home screen</span><small id="pf-install-sub">Install app</small></button>
         </div>
 
         <div className="pf-sec-title" id="pf-admin-hdr" hidden>Administration</div>
         <div className="group" id="pf-admin" hidden>
-          <button className="row-btn" id="pf-bg" type="button"><span className="s-ico"><svg className="ic"><use href="#i-verified"/></svg></span><span>Manage users &amp; badges</span><small>Admin</small></button>
+          <button className="row-btn" id="pf-bg" type="button"><span>Manage users &amp; badges</span><small>Admin</small></button>
         </div>
 
         <div className="pf-sec-title">Session</div>
         <div className="group">
-          <button className="row-btn" id="pf-reset" type="button"><span className="s-ico"><svg className="ic"><use href="#i-key"/></svg></span><span>Send password reset email</span></button>
-          <button className="row-btn danger" id="pf-out" type="button"><span className="s-ico danger-ico"><svg className="ic"><use href="#i-logout"/></svg></span><span>Sign out</span></button>
+          <button className="row-btn" id="pf-reset" type="button"><span>Send password reset email</span></button>
+          <button className="row-btn danger" id="pf-out" type="button"><span>Sign out</span></button>
         </div>
 
         <details className="danger-zone" id="pf-dz">
@@ -3485,7 +3571,7 @@ export default function App() {
 
 <dialog id="dlg-grp-create" aria-label="Create group">
   <div className="dlg-h"><h2>New Group</h2><button className="icon" id="gc-x" type="button" aria-label="Close"><svg className="ic"><use href="#i-x"/></svg></button></div>
-  <div className="dlg-b" style={{ overflowY: 'auto' }}>
+  <div className="dlg-b scroll">
     <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
       <button type="button" className="avbtn" id="gc-av-btn" style={{ flex: 'none' }} aria-label="Group photo">
         <span className="avw" style={{ '--s': '64px', '--h': '250' }}><span className="av" id="gc-av-prev">GP</span></span>
@@ -3494,10 +3580,10 @@ export default function App() {
       <input type="file" id="gc-file" accept="image/*" hidden />
       <div style={{ flex: '1', display: 'flex', flexDirection: 'column', gap: '8px' }}>
         <input id="gc-name" maxLength="50" placeholder="Group name" autoComplete="off" />
-        <input id="gc-bio" maxLength="140" placeholder="Group description (optional)" autoComplete="off" style={{ height: '40px', fontSize: '14px' }} />
+        <input id="gc-bio" maxLength="160" placeholder="Group bio / description (optional)" autoComplete="off" style={{ height: '42px', fontSize: '14px' }} />
       </div>
     </div>
-    <div className="sec" style={{ padding: '4px 2px 0' }}>Add members from friends</div>
+    <div className="sec" style={{ padding: '4px 2px 0' }}>Select friends to add</div>
     <div id="gc-members" className="grp-member-pick scroll"></div>
     <p className="status bad" id="gc-err" role="alert"></p>
     <div className="dlg-act">
@@ -3509,23 +3595,39 @@ export default function App() {
 
 <dialog id="dlg-grp-info" aria-label="Group info">
   <div className="dlg-h"><h2 id="gi-title">Group Info</h2><button className="icon" id="gi-x" type="button" aria-label="Close"><svg className="ic"><use href="#i-x"/></svg></button></div>
-  <div className="dlg-b scroll" style={{ overflowY: 'auto', maxHeight: '76dvh' }}>
-    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center', gap: '6px', padding: '4px 0 8px' }}>
-      <div id="gi-av"></div>
-      <div id="gi-name" style={{ fontSize: '20px', fontWeight: '800', marginTop: '4px' }}></div>
-      <div id="gi-bio" style={{ fontSize: '13.5px', color: 'var(--muted)', maxWidth: '300px' }}></div>
+  <div className="dlg-b scroll">
+    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center', gap: '6px', padding: '4px 0 6px' }}>
+      <button type="button" className="avbtn" id="gi-av-btn" aria-label="Change group photo">
+        <span id="gi-av"></span>
+        <span className="cam"><svg className="ic"><use href="#i-cam"/></svg></span>
+      </button>
+      <div style={{ display: 'flex', gap: '14px', fontSize: '13.5px', marginTop: '2px' }}>
+        <button type="button" className="link" id="gi-photo-change">Change group photo</button>
+        <button type="button" className="link danger" id="gi-photo-rm" hidden>Remove</button>
+      </div>
+      <input type="file" id="gi-file" accept="image/*" hidden />
+      <div id="gi-name" style={{ fontSize: '21px', fontWeight: '800', marginTop: '2px' }}></div>
+      <div id="gi-bio" style={{ fontSize: '13.5px', color: 'var(--muted)', maxWidth: '320px', lineHeight: '1.35' }}></div>
       <div id="gi-count" className="pcard-un" style={{ marginTop: '2px' }}></div>
     </div>
-    <div id="gi-add-box" hidden style={{ display: 'flex', flexDirection: 'column', gap: '8px', padding: '10px 12px', borderRadius: '16px', background: 'var(--raised)', border: '1px solid var(--line)' }}>
-      <div style={{ fontSize: '12.5px', fontWeight: '700', color: 'var(--muted)', textTransform: 'uppercase' }}>Add People to Group</div>
+
+    <div className="group" style={{ margin: '0', width: '100%' }}>
+      <label className="field"><span>Name</span><input id="gi-name-in" maxLength="50" autoComplete="off" placeholder="Group name" /><button className="btn primary" id="gi-name-save" type="button" hidden>Save</button></label>
+      <label className="field"><span>Bio</span><input id="gi-bio-in" maxLength="160" autoComplete="off" placeholder="Write a group bio…" /><button className="btn primary" id="gi-bio-save" type="button" hidden>Save</button></label>
+    </div>
+
+    <div id="gi-add-box" hidden style={{ display: 'flex', flexDirection: 'column', gap: '8px', padding: '12px', borderRadius: '16px', background: 'var(--raised)', border: '1px solid var(--line)' }}>
+      <div style={{ fontSize: '12px', fontWeight: '700', color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: '.05em' }}>Add People to Group</div>
       <div style={{ display: 'flex', gap: '8px' }}>
-        <input id="gi-add-un" placeholder="Add by @username or pick friend below" style={{ flex: '1', height: '40px', background: 'var(--panel)', borderRadius: '12px', padding: '0 12px', fontSize: '14px' }} />
+        <input id="gi-add-un" placeholder="Type @username or tap friend below" style={{ flex: '1', height: '40px', background: 'var(--panel)', border: '1px solid var(--line)', borderRadius: '12px', padding: '0 12px', fontSize: '14px' }} />
         <button className="pbtn" id="gi-add-btn" type="button" style={{ height: '40px' }}>Add</button>
       </div>
       <div id="gi-friend-chips" style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}></div>
     </div>
-    <div className="sec" style={{ padding: '4px 2px 0' }}>Members</div>
-    <div id="gi-members" className="grp-member-pick scroll" style={{ maxHeight: '220px' }}></div>
+
+    <div className="sec" style={{ padding: '6px 2px 0' }}>Members <span id="gi-mem-hdr-cnt" style={{ color: 'var(--faint)' }}></span></div>
+    <div id="gi-members" className="grp-member-pick"></div>
+
     <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginTop: '6px' }}>
       <button className="btn warn" id="gi-leave" type="button" hidden>Leave Group</button>
       <button className="btn warn" id="gi-del" type="button" hidden>Delete Group (Admin)</button>
