@@ -3,33 +3,48 @@ import './firebaseConfig.js';
 
 const LOGO_DATA_URI = "/logo.png";
 
-function ensureFirebaseLoaded() {
-  if (window.firebase && window.firebase.auth && window.firebase.database && window.firebase.messaging) {
-    return Promise.resolve();
-  }
-  const loadScript = (src) => new Promise((resolve, reject) => {
+function loadSingleScript(src, isReadyFn) {
+  if (isReadyFn && isReadyFn()) return Promise.resolve();
+  return new Promise((resolve) => {
     const existing = document.querySelector(`script[src="${src}"]`);
     if (existing) {
-      if (existing.dataset.loaded === '1') return resolve();
-      existing.addEventListener('load', () => resolve(), { once: true });
-      existing.addEventListener('error', reject, { once: true });
+      if (existing.dataset.loaded === '1' || (isReadyFn && isReadyFn())) return resolve();
+      const timer = setTimeout(resolve, 1500);
+      existing.addEventListener('load', () => { clearTimeout(timer); existing.dataset.loaded = '1'; resolve(); }, { once: true });
+      existing.addEventListener('error', () => { clearTimeout(timer); resolve(); }, { once: true });
       return;
     }
     const s = document.createElement('script');
     s.src = src;
     s.async = false;
-    s.onload = () => { s.dataset.loaded = '1'; resolve(); };
-    s.onerror = reject;
+    const timer = setTimeout(resolve, 3500);
+    s.onload = () => { clearTimeout(timer); s.dataset.loaded = '1'; resolve(); };
+    s.onerror = () => { clearTimeout(timer); resolve(); };
     document.head.appendChild(s);
   });
-  return loadScript('https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js')
-    .then(() => loadScript('https://www.gstatic.com/firebasejs/10.7.1/firebase-auth-compat.js'))
-    .then(() => loadScript('https://www.gstatic.com/firebasejs/10.7.1/firebase-database-compat.js'))
-    .then(() => loadScript('https://www.gstatic.com/firebasejs/10.7.1/firebase-messaging-compat.js').catch(() => {}));
+}
+
+function ensureFirebaseLoaded() {
+  if (window.firebase && window.firebase.auth && window.firebase.database) {
+    if (!window.firebase.messaging) {
+      loadSingleScript('https://www.gstatic.com/firebasejs/10.7.1/firebase-messaging-compat.js', () => !!(window.firebase && window.firebase.messaging));
+    }
+    return Promise.resolve();
+  }
+  return loadSingleScript('https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js', () => !!window.firebase)
+    .then(() => loadSingleScript('https://www.gstatic.com/firebasejs/10.7.1/firebase-auth-compat.js', () => !!(window.firebase && window.firebase.auth)))
+    .then(() => loadSingleScript('https://www.gstatic.com/firebasejs/10.7.1/firebase-database-compat.js', () => !!(window.firebase && window.firebase.database)))
+    .then(() => {
+      loadSingleScript('https://www.gstatic.com/firebasejs/10.7.1/firebase-messaging-compat.js', () => !!(window.firebase && window.firebase.messaging));
+    });
 }
 
 function bootCognitoController() {
-  if (window.__COGNITO_BOOTED__) return;
+  const bootEl = document.getElementById('boot');
+  if (window.__COGNITO_BOOTED__) {
+    if (bootEl) bootEl.hidden = true;
+    return;
+  }
   window.__COGNITO_BOOTED__ = true;
 /* ═══ Setup ═══════════════════════════════════════════════════ */
 const $  = (s, r = document) => r.querySelector(s);
@@ -3566,7 +3581,17 @@ document.addEventListener('visibilitychange', () => {
 window.addEventListener('hashchange', syncAndroidActiveState);
 
 /* ═══ Boot ════════════════════════════════════════════════════ */
+let bootResolved = false;
+const bootFallbackTimer = setTimeout(() => {
+  if (!bootResolved) {
+    bootResolved = true;
+    $('#boot').hidden = true;
+    if (!registering) routeAuth(auth.currentUser);
+  }
+}, 2200);
 auth.onAuthStateChanged(user => {
+  bootResolved = true;
+  clearTimeout(bootFallbackTimer);
   $('#boot').hidden = true;
   if (registering) return;               // the register handler continues the flow itself
   routeAuth(user);
@@ -3581,6 +3606,10 @@ export default function App() {
       })
       .catch((err) => {
         console.error('Failed to initialize Cognito:', err);
+        const bootEl = document.getElementById('boot');
+        if (bootEl) bootEl.hidden = true;
+        const authEl = document.getElementById('auth');
+        if (authEl) authEl.hidden = false;
       });
   }, []);
 

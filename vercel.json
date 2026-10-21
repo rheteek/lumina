@@ -3,13 +3,13 @@
   "trailingSlash": false,
   "rewrites": [
     {
-      "source": "/((?!assets/|sw\\.js|manifest\\.json|logo\\.png).*)",
+      "source": "/((?!assets/|sw\\.js|firebase-messaging-sw\\.js|manifest\\.json|logo\\.png).*)",
       "destination": "/index.html"
     }
   ],
   "headers": [
     {
-      "source": "/sw.js",
+      "source": "/(sw|firebase-messaging-sw)\\.js",
       "headers": [
         {
           "key": "Cache-Control",
