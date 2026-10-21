@@ -404,21 +404,22 @@ $('#go-login').addEventListener('click', () => { authMsg(''); showPanel('login')
 $('#register').addEventListener('submit', async e => {
   e.preventDefault();
   const name = $('#r-name').value.trim(), username = $('#r-user').value.trim().toLowerCase(), email = $('#r-email').value.trim().toLowerCase(),
-        btn = $('#r-btn');
+        p1 = $('#r-pass').value, p2 = $('#r-pass2').value, btn = $('#r-btn');
   const bad = t => setMsg('#r-err', t, 'bad');
   if (name.length < 2) return bad('Enter your full name.');
   if (!UN_RE.test(username) || /^\.|\.$/.test(username)) return bad('Username must be 3–20 characters: letters, numbers, dot or underscore.');
   const fakeReason = isFakeOrDisposableEmail(email);
   if (fakeReason) return bad(fakeReason);
-  setMsg('#r-err', ''); btn.disabled = true; btn.textContent = 'Sending verification email…';
+  if (p1.length < 8) return bad('Password must be at least 8 characters.');
+  if (p1 !== p2) return bad('Passwords do not match.');
+  setMsg('#r-err', ''); btn.disabled = true; btn.textContent = 'Creating account…';
   registering = true;
   try {
-    const tempPass = randomTempPassword();
-    const cred = await auth.createUserWithEmailAndPassword(email, tempPass);
+    const cred = await auth.createUserWithEmailAndPassword(email, p1);
     const st = await checkName(username, null);
     if (st !== 'ok') {
       await cred.user.delete().catch(() => {});
-      registering = false; btn.disabled = false; btn.textContent = 'Send Verification & Password Link';
+      registering = false; btn.disabled = false; btn.textContent = 'Create Account & Send Verify Link';
       nameStatus('#r-err', st, username);
       return;
     }
@@ -426,19 +427,21 @@ $('#register').addEventListener('submit', async e => {
     await setUsername(cred.user.uid, username, null, name);
     pending = { name, username, email }; savePending();
     store.set('cognito.pending.' + email, JSON.stringify({ name, username }));
-    await auth.sendPasswordResetEmail(email);
-    await cred.user.sendEmailVerification().catch(() => {});
+    store.set('cognito.reqVerify.' + cred.user.uid, '1');
+    await cred.user.sendEmailVerification();
     await auth.signOut().catch(() => {});
-    registering = false; btn.disabled = false; btn.textContent = 'Send Verification & Password Link';
+    registering = false; btn.disabled = false; btn.textContent = 'Create Account & Send Verify Link';
     $('#r-name').value = ''; $('#r-user').value = ''; $('#r-email').value = '';
+    $('#r-pass').value = ''; $('#r-pass2').value = '';
     $('#r-un-badge').hidden = true;
     showPanel('login');
     $('#email').value = email;
-    authMsg('✓ Verification & password-setup link sent to ' + email + '! Open your email inbox (check Spam too) to set your password, then sign in below.', true);
+    $('#pass').value = p1;
+    authMsg('✓ Verification link sent to ' + email + '! Open your email inbox (check Spam too) and click the verification link, then tap Sign In.', true);
   } catch (err) {
-    registering = false; btn.disabled = false; btn.textContent = 'Send Verification & Password Link';
+    registering = false; btn.disabled = false; btn.textContent = 'Create Account & Send Verify Link';
     if (err && err.code === 'auth/email-already-in-use') {
-      return bad('An account with this email already exists. Go to Sign In and tap “Forgot password?” if you need a new password link.');
+      return bad('An account with this email already exists. Switch to Sign In above.');
     }
     return bad(errText(err, 'Couldn’t create the account.'));
   }
@@ -447,6 +450,19 @@ $('#register').addEventListener('submit', async e => {
 async function routeAuth(user) {
   const seq = ++authSeq;
   if (!user) { stop(); showPanel('login'); return; }
+  if (!user.emailVerified) {
+    await user.reload().catch(() => {});
+    if (seq !== authSeq) return;
+  }
+  const reqVerify = store.get('cognito.reqVerify.' + user.uid) === '1' ||
+    (user.metadata && user.metadata.creationTime && Date.parse(user.metadata.creationTime) >= Date.parse('2026-10-21T11:30:00Z'));
+  if (!user.emailVerified && reqVerify) {
+    const em = user.email || 'your email';
+    await auth.signOut().catch(() => {});
+    setTimeout(() => authMsg('Please verify your email first! Click the verification link sent to ' + em + ' (check Spam too), then tap Sign In.'), 150);
+    return;
+  }
+  if (user.emailVerified) store.set('cognito.reqVerify.' + user.uid, '');
   const off = await db.ref('disabled/' + user.uid).once('value').then(x => x.val() === true).catch(() => false);
   if (seq !== authSeq) return;
   if (off) { await auth.signOut().catch(() => {}); setTimeout(() => authMsg('Your account has been disabled by the app owner.'), 150); return; }
@@ -1429,7 +1445,7 @@ $('#stv-stage').addEventListener('click', e => {
 });
 
 /* ═══ Home Page Chat Row Actions (Right-Click on PC / Long-Press on Android) ═══ */
-let rowMenuUid = null, rowLp = null, rowLpAt = 0;
+let rowMenuUid = null, rowLp = null, rowSwipe = null, rowLpAt = 0;
 const cancelRowLP = () => {
   if (rowLp) {
     if (rowLp.r) rowLp.r.classList.remove('holding');
@@ -1452,43 +1468,115 @@ function openRowChatMenu(uid) {
   $('#rc-title').textContent = nm;
   $('#rc-pin').textContent = ix.pinned ? 'Unpin from top' : 'Pin to top 📌';
   $('#rc-profile').textContent = grp ? 'Group info & members' : 'View profile';
-  if (grp) {
-    const g = S.groups.get(uid) || {};
-    const isAdm = g.owner === S.me.uid || (g.members && g.members[S.me.uid] === 'admin') || S.isAdmin;
-    $('#rc-del').textContent = isAdm ? 'Delete group' : 'Leave group';
-    $('#rc-sub').textContent = isAdm ? 'Manage or delete this group chat.' : 'Pin or leave this group chat.';
-  } else {
-    $('#rc-del').textContent = 'Delete chat';
-    $('#rc-sub').textContent = 'Pin this conversation or delete it from both your inbox and ' + firstName(nm) + '’s inbox.';
-  }
+  $('#rc-sub').textContent = grp ? 'Pin this group chat to the top or view group info & members.' : 'Pin this conversation to the top or view profile info.';
   $('#dlg-row-chat').showModal();
 }
+async function confirmAndDeleteChat(uid) {
+  if (!S.me || !uid) return;
+  if (isGroup(uid)) {
+    await handleGroupLeaveOrDelete(uid);
+    return;
+  }
+  const nm = nameOf(uid);
+  if (await ask('Delete chat with ' + nm + '?', 'This will permanently delete this conversation for both you and ' + firstName(nm) + '.', 'Delete chat')) {
+    await deleteChatForBoth(uid);
+  }
+}
+function beginRowGesture(r, cx, cy) {
+  r.classList.add('holding');
+  cancelRowLP();
+  rowLp = {
+    x: cx, y: cy, r,
+    t: setTimeout(() => {
+      r.classList.remove('holding');
+      rowLp = null; rowSwipe = null; rowLpAt = Date.now();
+      if (navigator.vibrate) navigator.vibrate(8);
+      openRowChatMenu(r.dataset.uid);
+    }, 420),
+  };
+  rowSwipe = { r, uid: r.dataset.uid, x: cx, y: cy, active: false, mode: '' };
+}
+function moveRowGesture(cx, cy, ev) {
+  if (rowLp && Math.hypot(cx - rowLp.x, cy - rowLp.y) > 10) cancelRowLP();
+  if (!rowSwipe) return;
+  const dx = cx - rowSwipe.x, dy = cy - rowSwipe.y, adx = Math.abs(dx), ady = Math.abs(dy);
+  if (!rowSwipe.active) {
+    if (adx > 12 && ady < adx * 0.75) {
+      rowSwipe.active = true;
+      cancelRowLP();
+      rowSwipe.r.classList.add('swiping');
+    } else if (ady > 16) {
+      rowSwipe = null;
+      return;
+    }
+  }
+  if (rowSwipe && rowSwipe.active) {
+    if (ev && ev.cancelable) ev.preventDefault();
+    const shift = (dx >= 0 ? 1 : -1) * Math.min(86, adx * 0.72);
+    rowSwipe.r.style.transform = 'translateX(' + shift + 'px)';
+    const nextMode = dx >= 48 ? 'del' : (dx <= -48 ? 'open' : '');
+    if (nextMode !== rowSwipe.mode) {
+      rowSwipe.mode = nextMode;
+      rowSwipe.r.classList.toggle('dm-swipe-del', nextMode === 'del');
+      rowSwipe.r.classList.toggle('dm-swipe-open', nextMode === 'open');
+      if (nextMode && navigator.vibrate) navigator.vibrate(10);
+    }
+  }
+}
+function endRowGesture(trigger) {
+  cancelRowLP();
+  if (!rowSwipe) return;
+  const { r, uid, active, mode } = rowSwipe;
+  rowSwipe = null;
+  r.classList.remove('swiping', 'dm-swipe-del', 'dm-swipe-open');
+  r.style.transform = '';
+  if (active) {
+    rowLpAt = Date.now();
+    if (trigger && mode === 'open') {
+      nav('#/u/' + encodeURIComponent(uid));
+    } else if (trigger && mode === 'del') {
+      confirmAndDeleteChat(uid);
+    }
+  }
+}
 function bindChatRowHold(container, isResults) {
+  const getChatRow = target => {
+    if (target.closest('.pact')) return null;
+    const r = target.closest('.row');
+    if (!r || (isResults && r.dataset.kind !== 'chat')) return null;
+    return r;
+  };
   container.addEventListener('contextmenu', e => {
-    const r = e.target.closest('.row');
-    if (!r || (isResults && r.dataset.kind !== 'chat')) return;
+    const r = getChatRow(e.target);
+    if (!r) return;
     e.preventDefault(); e.stopPropagation();
     openRowChatMenu(r.dataset.uid);
   });
+  container.addEventListener('touchstart', e => {
+    if (e.touches.length !== 1) return;
+    const r = getChatRow(e.target);
+    if (r) beginRowGesture(r, e.touches[0].clientX, e.touches[0].clientY);
+  }, { passive: true });
+  container.addEventListener('touchmove', e => {
+    if (!e.touches.length) return;
+    moveRowGesture(e.touches[0].clientX, e.touches[0].clientY, e);
+  }, { passive: false });
+  container.addEventListener('touchend', () => endRowGesture(true), { passive: true });
+  container.addEventListener('touchcancel', () => endRowGesture(false), { passive: true });
   container.addEventListener('pointerdown', e => {
-    if (e.pointerType === 'mouse' || e.target.closest('.pact')) return;
-    const r = e.target.closest('.row');
-    if (!r || (isResults && r.dataset.kind !== 'chat')) return;
-    r.classList.add('holding');
-    rowLp = {
-      x: e.clientX, y: e.clientY, r,
-      t: setTimeout(() => {
-        r.classList.remove('holding');
-        rowLp = null; rowLpAt = Date.now();
-        if (navigator.vibrate) navigator.vibrate(8);
-        openRowChatMenu(r.dataset.uid);
-      }, 420),
-    };
+    if (e.pointerType === 'touch' || e.button !== 0) return;
+    const r = getChatRow(e.target);
+    if (r) beginRowGesture(r, e.clientX, e.clientY);
   });
   container.addEventListener('pointermove', e => {
-    if (rowLp && Math.hypot(e.clientX - rowLp.x, e.clientY - rowLp.y) > 10) cancelRowLP();
+    if (e.pointerType === 'touch') return;
+    moveRowGesture(e.clientX, e.clientY, e);
   });
-  ['pointerup', 'pointercancel', 'scroll'].forEach(ev => container.addEventListener(ev, cancelRowLP, { passive: true }));
+  container.addEventListener('pointerup', e => {
+    if (e.pointerType !== 'touch') endRowGesture(true);
+  }, { passive: true });
+  container.addEventListener('pointercancel', () => endRowGesture(false), { passive: true });
+  container.addEventListener('scroll', () => endRowGesture(false), { passive: true });
 }
 bindChatRowHold($('#list'), false);
 bindChatRowHold($('#results'), true);
@@ -1521,11 +1609,6 @@ $('#rc-profile').addEventListener('click', () => {
   const u = rowMenuUid; $('#dlg-row-chat').close();
   if (!u) return;
   if (isGroup(u)) openGroupInfo(u); else openCard(u);
-});
-$('#rc-del').addEventListener('click', () => {
-  const u = rowMenuUid; $('#dlg-row-chat').close();
-  if (!u) return;
-  if (isGroup(u)) handleGroupLeaveOrDelete(u); else deleteChatForBoth(u);
 });
 
 $('#list').addEventListener('click', e => {
@@ -3679,10 +3762,12 @@ export default function App() {
       <div className="inp-wrap"><svg className="ic"><use href="#i-user"/></svg><input id="r-name" autoComplete="name" maxLength="40" placeholder="Full name" aria-label="Full name" /></div>
       <div className="inp-wrap"><svg className="ic"><use href="#i-at"/></svg><input id="r-user" autoComplete="off" autoCapitalize="off" spellCheck="false" maxLength="20" placeholder="username (3–20 chars)" aria-label="Username" /><span id="r-un-badge" className="un-live-badge" hidden></span></div>
       <div className="inp-wrap"><svg className="ic"><use href="#i-mail"/></svg><input id="r-email" type="email" autoComplete="email" inputMode="email" autoCapitalize="off" spellCheck="false" placeholder="Real email address" aria-label="Email address" /></div>
-      <div className="auth-info-box">🔒 <strong>Real email required:</strong> We’ll send a verification &amp; password-setup link to your email inbox so you can set your password and activate your account.</div>
+      <div className="inp-wrap"><svg className="ic"><use href="#i-lock"/></svg><input id="r-pass" type="password" autoComplete="new-password" placeholder="Password (at least 8 chars)" aria-label="Password" /><button type="button" className="pw-eye" data-for="r-pass" aria-label="Show password"><svg className="ic"><use href="#i-eye"/></svg></button></div>
+      <div className="inp-wrap"><svg className="ic"><use href="#i-lock"/></svg><input id="r-pass2" type="password" autoComplete="new-password" placeholder="Confirm password" aria-label="Confirm password" /><button type="button" className="pw-eye" data-for="r-pass2" aria-label="Show password"><svg className="ic"><use href="#i-eye"/></svg></button></div>
+      <div className="auth-info-box">🔒 <strong>Email verification required:</strong> We’ll send a verification link to your email inbox. Click the link to verify your email, then sign in with your password.</div>
       <p className="status bad" id="r-err" role="alert"></p>
-      <button className="btn primary" id="r-btn" type="submit">Send Verification &amp; Password Link</button>
-      <p className="alt">Already verified &amp; set password?<button className="link" id="go-login" type="button">Sign in</button></p>
+      <button className="btn primary" id="r-btn" type="submit">Create Account &amp; Send Verify Link</button>
+      <p className="alt">Already have an account?<button className="link" id="go-login" type="button">Sign in</button></p>
     </form>
 
     <form id="gate" className="panel" noValidate hidden>
@@ -3924,7 +4009,6 @@ export default function App() {
     <p id="rc-sub"></p>
     <button className="btn primary" id="rc-pin" type="button">Pin to top</button>
     <button className="btn" id="rc-profile" type="button">View info</button>
-    <button className="btn warn" id="rc-del" type="button">Delete chat</button>
     <button className="btn" id="rc-no" type="button">Cancel</button>
   </div>
 </dialog>

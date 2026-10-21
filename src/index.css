@@ -514,4 +514,13 @@ dialog#dlg-grp-info,dialog#dlg-grp-create{width:min(460px,calc(100vw - 16px));ma
 .row-btn.danger{color:var(--danger)}
 .install-btn{color:var(--accent-text);font-weight:600}
 
+/* ── Fix 9: DM Row Swipe Gestures (Right-to-Left = Open DM, Left-to-Right = Confirm & Delete DM) ── */
+#list,#results{overflow-x:hidden}
+#list .row,#results .row[data-kind="chat"]{position:relative;touch-action:pan-y;transition:transform .22s cubic-bezier(.22,1,.36,1),background .15s ease}
+#list .row.swiping,#results .row[data-kind="chat"].swiping{transition:none!important}
+#list .row::before,#results .row[data-kind="chat"]::before{content:"🗑 Delete";position:absolute;left:12px;top:50%;transform:translateY(-50%) scale(.75);opacity:0;padding:5px 12px;border-radius:999px;background:var(--danger);color:#fff;font-size:12px;font-weight:700;pointer-events:none;z-index:2;box-shadow:0 4px 12px rgba(239,68,68,.35);transition:transform .18s cubic-bezier(.22,1,.36,1),opacity .18s ease}
+#list .row.dm-swipe-del::before,#results .row[data-kind="chat"].dm-swipe-del::before{opacity:1;transform:translateY(-50%) scale(1)}
+#list .row::after,#results .row[data-kind="chat"]::after{content:"Open DM →";position:absolute;right:12px;top:50%;transform:translateY(-50%) scale(.75);opacity:0;padding:5px 12px;border-radius:999px;background:var(--grad);color:#fff;font-size:12px;font-weight:700;pointer-events:none;z-index:2;box-shadow:0 4px 12px color-mix(in srgb,var(--accent) 35%,transparent);transition:transform .18s cubic-bezier(.22,1,.36,1),opacity .18s ease}
+#list .row.dm-swipe-open::after,#results .row[data-kind="chat"].dm-swipe-open::after{opacity:1;transform:translateY(-50%) scale(1)}
+
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
