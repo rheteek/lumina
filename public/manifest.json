@@ -7,17 +7,18 @@
   "background_color": "#000000",
   "theme_color": "#000000",
   "orientation": "portrait",
+  "gcm_sender_id": "1008255883121",
   "icons": [
     {
       "src": "/logo.png",
       "sizes": "192x192",
-      "type": "image/jpeg",
+      "type": "image/png",
       "purpose": "any maskable"
     },
     {
       "src": "/logo.png",
       "sizes": "512x512",
-      "type": "image/jpeg",
+      "type": "image/png",
       "purpose": "any maskable"
     }
   ]

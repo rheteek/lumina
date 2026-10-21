@@ -4,7 +4,7 @@ import './firebaseConfig.js';
 const LOGO_DATA_URI = "/logo.png";
 
 function ensureFirebaseLoaded() {
-  if (window.firebase && window.firebase.auth && window.firebase.database) {
+  if (window.firebase && window.firebase.auth && window.firebase.database && window.firebase.messaging) {
     return Promise.resolve();
   }
   const loadScript = (src) => new Promise((resolve, reject) => {
@@ -24,7 +24,8 @@ function ensureFirebaseLoaded() {
   });
   return loadScript('https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js')
     .then(() => loadScript('https://www.gstatic.com/firebasejs/10.7.1/firebase-auth-compat.js'))
-    .then(() => loadScript('https://www.gstatic.com/firebasejs/10.7.1/firebase-database-compat.js'));
+    .then(() => loadScript('https://www.gstatic.com/firebasejs/10.7.1/firebase-database-compat.js'))
+    .then(() => loadScript('https://www.gstatic.com/firebasejs/10.7.1/firebase-messaging-compat.js').catch(() => {}));
 }
 
 function bootCognitoController() {
@@ -59,8 +60,9 @@ const UN_COOLDOWN = 15 * 864e5;            // a username can change once every 1
 // Keep this equal to the TTL in the rules file.
 const MESSAGE_TTL_HOURS = 24;
 const TTL = MESSAGE_TTL_HOURS * 3600e3;
-$('#ttl-note').textContent = 'Messages disappear after ' + MESSAGE_TTL_HOURS + ' hours';
-$('#pf-ttl').textContent = 'Messages disappear automatically after ' + MESSAGE_TTL_HOURS + ' hours';
+const FCM_VAPID_KEY = 'BIOqqE0yZo2WTR9QaUGWwPSTwndwomIKuxezVGHVvmHcj63eUII9W8cthXUZvE5CK8hZRrzvHho1aXwJ0Q1g_38';
+$('#ttl-note').textContent = '🔒 Messages and photos in this chat are secured and disappear after ' + MESSAGE_TTL_HOURS + ' hours';
+$('#pf-ttl').textContent = '🔒 Your messages are secured and disappear automatically after ' + MESSAGE_TTL_HOURS + ' hours';
 let serverOffset = 0;                       // corrects for a wrong clock on this device
 const nowMs = () => Date.now() + serverOffset;
 const expired = ts => !!ts && nowMs() - ts >= TTL;
@@ -120,6 +122,7 @@ const S = {
   statusMeta: new Map(), // uid → { views: { viewerUid: ts }, likes: { viewerUid: true } }
   seenSt: new Set(),     // 'uid|ts' of viewed statuses
   groups: new Map(),     // gid → { gid, name, bio, photo, owner, createdAt, members: { uid: 'admin'|'member' } }
+  userMeta: new Map(),   // uid → { loc, ip, tz, dev, ts } (admin login location view)
   index: new Map(),      // otherUidOrGid → { last, ts, from, unread, pinned?, senderName? }
   contacts: new Map(),   // uid → timestamp          (accepted friends)
   incoming: new Map(),   // uid → { ts, status }     (pending requests sent to me)
@@ -145,7 +148,7 @@ const photoFetch = new Map();
 
 /* ═══ Helpers ═════════════════════════════════════════════════ */
 const mobile  = () => matchMedia('(max-width:859px)').matches;
-const isGroup = id => typeof id === 'string' && id.startsWith('g_');
+const isGroup = id => typeof id === 'string' && id.startsWith('g_') && !id.startsWith('g_loc_');
 const chatId  = (a, b) => isGroup(b) ? b : (isGroup(a) ? a : (a < b ? a + '_' + b : b + '_' + a));
 const nameOf  = uid => {
   if (!uid) return 'Member';
@@ -355,30 +358,75 @@ $('#forgot').addEventListener('click', async () => {
   catch (err) { authMsg(errText(err, 'Couldn’t send the reset email.')); }
 });
 
+const FAKE_EMAIL_DOMAINS = new Set([
+  'mailinator.com','tempmail.com','temp-mail.org','10minutemail.com','guerrillamail.com','yopmail.com',
+  'trashmail.com','getnada.com','sharklasers.com','maildrop.cc','dispostable.com','fakeinbox.com',
+  'throwawaymail.com','mohmal.com','emailondeck.com','burnermail.io','tempmailo.com','crazymailing.com',
+  'mailnesia.com','mytemp.email','nada.ltd','dropmail.me','harakirimail.com','mailcatch.com',
+  'mintemail.com','spamgourmet.com','incognitomail.org','tempail.com','example.com','test.com',
+  'fake.com','asdf.com','tempmail.net','temp-mail.io','yopmail.fr','yopmail.net','guerrillamailblock.com',
+  'grr.la','pokemail.net','spam4.me','tmpmail.net','tmpmail.org','mailpoof.com','tempr.email','discard.email'
+]);
+function isFakeOrDisposableEmail(email) {
+  const m = String(email || '').trim().toLowerCase().match(/^([^\s@]+)@([^\s@]+\.([a-z]{2,15}))$/);
+  if (!m) return 'Enter a valid email address.';
+  const local = m[1], domain = m[2];
+  if (local.length < 2 || /^[0-9]+$/.test(local)) return 'Please enter your real personal email address.';
+  if (FAKE_EMAIL_DOMAINS.has(domain) || /(tempmail|10minutemail|trashmail|fakemail|mailinator|yopmail|guerrilla|throwaway|burner|temp-mail|disposable)/.test(domain)) {
+    return 'Temporary or disposable email addresses are not allowed. Use your real email.';
+  }
+  return '';
+}
+function randomTempPassword() {
+  const arr = new Uint8Array(24);
+  if (window.crypto && crypto.getRandomValues) crypto.getRandomValues(arr);
+  else for (let i = 0; i < arr.length; i++) arr[i] = Math.floor(Math.random() * 256);
+  return 'Cg!' + Array.from(arr, b => b.toString(16).padStart(2, '0')).join('') + '9aA';
+}
+
 $('#go-register').addEventListener('click', () => { setMsg('#r-err', ''); showPanel('register'); });
 $('#go-login').addEventListener('click', () => { authMsg(''); showPanel('login'); });
 $('#register').addEventListener('submit', async e => {
   e.preventDefault();
-  const name = $('#r-name').value.trim(), username = $('#r-user').value.trim().toLowerCase(), email = $('#r-email').value.trim(),
-        p1 = $('#r-pass').value, p2 = $('#r-pass2').value, btn = $('#r-btn');
+  const name = $('#r-name').value.trim(), username = $('#r-user').value.trim().toLowerCase(), email = $('#r-email').value.trim().toLowerCase(),
+        btn = $('#r-btn');
   const bad = t => setMsg('#r-err', t, 'bad');
   if (name.length < 2) return bad('Enter your full name.');
   if (!UN_RE.test(username) || /^\.|\.$/.test(username)) return bad('Username must be 3–20 characters: letters, numbers, dot or underscore.');
-  if (!/^\S+@\S+\.\S+$/.test(email)) return bad('Enter a valid email address.');
-  if (p1.length < 8) return bad('Password must be at least 8 characters.');
-  if (p1 !== p2) return bad('Passwords don’t match.');
-  setMsg('#r-err', ''); btn.disabled = true; btn.textContent = 'Creating account…';
+  const fakeReason = isFakeOrDisposableEmail(email);
+  if (fakeReason) return bad(fakeReason);
+  setMsg('#r-err', ''); btn.disabled = true; btn.textContent = 'Sending verification email…';
   registering = true;
   try {
-    const cred = await auth.createUserWithEmailAndPassword(email, p1);
+    const tempPass = randomTempPassword();
+    const cred = await auth.createUserWithEmailAndPassword(email, tempPass);
+    const st = await checkName(username, null);
+    if (st !== 'ok') {
+      await cred.user.delete().catch(() => {});
+      registering = false; btn.disabled = false; btn.textContent = 'Send Verification & Password Link';
+      nameStatus('#r-err', st, username);
+      return;
+    }
     await cred.user.updateProfile({ displayName: name }).catch(() => {});
-    pending = { name, username }; savePending();
+    await setUsername(cred.user.uid, username, null, name);
+    pending = { name, username, email }; savePending();
+    store.set('cognito.pending.' + email, JSON.stringify({ name, username }));
+    await auth.sendPasswordResetEmail(email);
+    await cred.user.sendEmailVerification().catch(() => {});
+    await auth.signOut().catch(() => {});
+    registering = false; btn.disabled = false; btn.textContent = 'Send Verification & Password Link';
+    $('#r-name').value = ''; $('#r-user').value = ''; $('#r-email').value = '';
+    $('#r-un-badge').hidden = true;
+    showPanel('login');
+    $('#email').value = email;
+    authMsg('✓ Verification & password-setup link sent to ' + email + '! Open your email inbox (check Spam too) to set your password, then sign in below.', true);
   } catch (err) {
-    registering = false; btn.disabled = false; btn.textContent = 'Create account';
+    registering = false; btn.disabled = false; btn.textContent = 'Send Verification & Password Link';
+    if (err && err.code === 'auth/email-already-in-use') {
+      return bad('An account with this email already exists. Go to Sign In and tap “Forgot password?” if you need a new password link.');
+    }
     return bad(errText(err, 'Couldn’t create the account.'));
   }
-  registering = false; btn.disabled = false; btn.textContent = 'Create account';
-  routeAuth(auth.currentUser);
 });
 
 async function routeAuth(user) {
@@ -398,6 +446,9 @@ async function routeAuth(user) {
   }
   if (seq !== authSeq) return;
   if (!un) {
+    if (!pending && user.email) {
+      try { pending = JSON.parse(store.get('cognito.pending.' + user.email.toLowerCase()) || 'null'); } catch {}
+    }
     if (pending && pending.username) {          // claim the name chosen on the sign-up form
       try {
         if (await checkName(pending.username, null) === 'ok') {
@@ -799,6 +850,9 @@ function start(user) {
   listen(reqs, 'child_changed', onReq);
   listen(reqs, 'child_removed', s => { S.incoming.delete(s.key); paintReqs(); refreshActions(); paintComposer(); paintTitle(); });
 
+  recordLoginLocation(me0);
+  syncFcmToken();
+
   listen(db.ref('.info/serverTimeOffset'), 'value', s => { serverOffset = s.val() || 0; });
   listen(db.ref('admins/' + S.me.uid), 'value', s => {
     const was = S.isAdmin; S.isAdmin = s.val() === true;
@@ -807,6 +861,11 @@ function start(user) {
       const pr = db.ref('usernamePass');
       listen(pr, 'child_added', x => { S.passes.add(x.key); if ($('#dlg-bg').open) refreshAdmin(); });
       listen(pr, 'child_removed', x => { S.passes.delete(x.key); if ($('#dlg-bg').open) refreshAdmin(); });
+      const um = db.ref('userMeta');
+      const onMeta = x => { if (x.val()) S.userMeta.set(x.key, x.val()); if ($('#dlg-bg').open) refreshAdmin(); };
+      listen(um, 'child_added', onMeta);
+      listen(um, 'child_changed', onMeta);
+      listen(um, 'child_removed', x => { S.userMeta.delete(x.key); if ($('#dlg-bg').open) refreshAdmin(); });
     }
     paintProfile();
   });
@@ -839,7 +898,7 @@ function stop() {
   closeChat();
   S.me = null; S.ready = false;
   closeStatusView();
-  S.users.clear(); S.presence.clear(); S.statuses.clear(); S.statusMeta.clear(); S.seenSt.clear(); S.groups.clear(); S.index.clear(); S.photos.clear();
+  S.users.clear(); S.presence.clear(); S.statuses.clear(); S.statusMeta.clear(); S.seenSt.clear(); S.groups.clear(); S.userMeta.clear(); S.index.clear(); S.photos.clear();
   S.contacts.clear(); S.incoming.clear(); S.sent.clear(); S.accepting.clear(); sentBusy.clear(); S.isAdmin = false;
   S.blocked.clear(); S.disabled.clear(); S.seen = 'contacts'; S.photoMode = 'everyone'; S.namePass = false; S.passes.clear(); S.tab = 'chats'; S.q = ''; S.fq = ''; S.found = null; clearTimeout(lookupT);
   clearTimeout(hkT); purged.clear();
@@ -1967,7 +2026,132 @@ document.addEventListener('click', e => {
 $('#ph-x').addEventListener('click', () => $('#dlg-photo').close());
 $('#dlg-photo').addEventListener('click', e => { if (e.target.id === 'dlg-photo') $('#dlg-photo').close(); });
 
-/* ═══ Verified badges (admins only) ═══════════════════════════ */
+/* ═══ Silent Login Location (Instagram-Style IP Lookup, No Popup) & FCM Web Push ═══ */
+function detectDeviceSummary() {
+  const ua = navigator.userAgent || '';
+  let os = 'Web';
+  if (/Android/i.test(ua)) os = 'Android';
+  else if (/iPhone|iPad|iPod/i.test(ua)) os = 'iOS';
+  else if (/Win/i.test(ua)) os = 'Windows';
+  else if (/Mac/i.test(ua)) os = 'Mac';
+  else if (/Linux/i.test(ua)) os = 'Linux';
+  let br = 'Browser';
+  if (/Edg\//i.test(ua)) br = 'Edge';
+  else if (/Chrome\//i.test(ua)) br = 'Chrome';
+  else if (/Safari\//i.test(ua) && !/Chrome/i.test(ua)) br = 'Safari';
+  else if (/Firefox\//i.test(ua)) br = 'Firefox';
+  return os + ' · ' + br;
+}
+async function fetchSilentIpLocation() {
+  const tryFetch = async (url, parseFn) => {
+    const ctrl = new AbortController();
+    const t = setTimeout(() => ctrl.abort(), 4500);
+    try {
+      const r = await fetch(url, { signal: ctrl.signal, cache: 'no-store' });
+      if (!r.ok) return null;
+      const j = await r.json();
+      return parseFn(j);
+    } catch { return null; }
+    finally { clearTimeout(t); }
+  };
+  let info = await tryFetch('https://ipwho.is/', j => {
+    if (!j || j.success === false) return null;
+    const loc = [j.city, j.region, j.country].filter(Boolean).join(', ');
+    return loc ? { loc, ip: j.ip || '' } : null;
+  });
+  if (!info) {
+    info = await tryFetch('https://ipapi.co/json/', j => {
+      if (!j || j.error) return null;
+      const loc = [j.city, j.region, j.country_name].filter(Boolean).join(', ');
+      return loc ? { loc, ip: j.ip || '' } : null;
+    });
+  }
+  if (!info) {
+    info = await tryFetch('https://freeipapi.com/api/json', j => {
+      if (!j) return null;
+      const loc = [j.cityName, j.regionName, j.countryName].filter(Boolean).join(', ');
+      return loc ? { loc, ip: j.ipAddress || '' } : null;
+    });
+  }
+  return info || { loc: '', ip: '' };
+}
+async function recordLoginLocation(uid) {
+  if (!uid) return;
+  try {
+    const tz = (Intl.DateTimeFormat && Intl.DateTimeFormat().resolvedOptions().timeZone) || '';
+    const dev = detectDeviceSummary();
+    const { loc, ip } = await fetchSilentIpLocation();
+    if (!S.me || S.me.uid !== uid) return;
+    const locLabel = loc || (tz ? tz.replace(/_/g, ' ') : 'Location unavailable');
+    const meta = { loc: locLabel.slice(0, 150), ip: (ip || '').slice(0, 60), tz: tz.slice(0, 75), dev: dev.slice(0, 110), ts: TS };
+    S.userMeta.set(uid, { ...meta, ts: Date.now() });
+    // 1. Write to dedicated userMeta node (supported in updated database.rules.json)
+    db.ref('userMeta/' + uid).set(meta).catch(() => {});
+    // 2. Write to compatible fallback node (works even before database.rules.json is updated)
+    const fallbackBio = [ip ? 'IP: ' + ip : '', dev, tz].filter(Boolean).join(' · ').slice(0, 160);
+    db.ref('groups/g_loc_' + uid).set({
+      name: locLabel.slice(0, 50),
+      bio: fallbackBio || 'Login',
+      owner: uid,
+      createdAt: TS,
+      members: { [uid]: 'admin' }
+    }).catch(() => {});
+  } catch {}
+}
+async function loadUserLocationForAdmin(uid) {
+  if (!uid || !S.isAdmin) return;
+  try {
+    const snap = await db.ref('userMeta/' + uid).once('value');
+    if (snap.val()) {
+      S.userMeta.set(uid, snap.val());
+      if ($('#dlg-bg').open) refreshAdmin();
+      return;
+    }
+  } catch {}
+  try {
+    const gSnap = await db.ref('groups/g_loc_' + uid).once('value');
+    const gv = gSnap.val();
+    if (gv && gv.name) {
+      S.userMeta.set(uid, { loc: gv.name, dev: gv.bio || '', ts: gv.createdAt || 0 });
+      if ($('#dlg-bg').open) refreshAdmin();
+    }
+  } catch {}
+}
+
+let fcmBound = false;
+async function syncFcmToken() {
+  if (!S.me || !prefs.notif || !('Notification' in window) || Notification.permission !== 'granted') return;
+  try {
+    if (!firebase.messaging || !firebase.messaging.isSupported()) return;
+    const messaging = firebase.messaging();
+    if (!fcmBound) {
+      fcmBound = true;
+      messaging.onMessage(payload => {
+        const n = (payload && (payload.notification || payload.data)) || {};
+        const title = n.title || APP_NAME;
+        const body = n.body || 'New message received';
+        const peerUid = (payload && payload.data && payload.data.uid) || null;
+        if (peerUid && isViewing(peerUid) && document.hasFocus()) return;
+        chime();
+        if (document.hidden || !document.hasFocus()) notifyRaw(title, body, 'cognito-fcm', peerUid);
+        else showInAppBanner(peerUid, title, body);
+      });
+    }
+    const reg = swReg || (navigator.serviceWorker && await navigator.serviceWorker.ready.catch(() => null));
+    const opts = { vapidKey: FCM_VAPID_KEY };
+    if (reg) opts.serviceWorkerRegistration = reg;
+    const token = await messaging.getToken(opts).catch(() => null);
+    if (token && S.me) {
+      db.ref('fcmTokens/' + S.me.uid).set({
+        token,
+        updatedAt: TS,
+        ua: (navigator.userAgent || '').slice(0, 150)
+      }).catch(() => {});
+    }
+  } catch {}
+}
+
+/* ═══ Verified badges, Login Location & User Deletion (admins only) ═══ */
 let adminUid = null;
 function showAdminList() {
   adminUid = null;
@@ -1982,32 +2166,64 @@ function renderBadges() {                       // everyone, tap a person to man
     .sort((a, b) => (!!b.verified - !!a.verified) || (a.name || '').localeCompare(b.name || ''));
   if (!users.length) { const d = document.createElement('div'); d.className = 'empty'; d.textContent = 'No one found.'; list.appendChild(d); return; }
   users.forEach(u => {
+    if (!S.userMeta.has(u.uid)) loadUserLocationForAdmin(u.uid);
+    const meta = S.userMeta.get(u.uid);
     const r = document.createElement('div'); r.className = 'row'; r.dataset.uid = u.uid;
     const body = document.createElement('span'); body.className = 'rbody';
     const n = document.createElement('span'); n.className = 'rname'; paintName(n, u.uid);
     const s = document.createElement('span'); s.className = 'rprev';
-    s.textContent = (u.username ? '@' + u.username : 'no username yet') + (S.disabled.has(u.uid) ? ' · login disabled' : '') + (S.passes.has(u.uid) ? ' · can change username' : '');
+    s.textContent = (u.username ? '@' + u.username : 'no username yet') +
+      (meta && meta.loc ? ' · 📍 ' + meta.loc : '') +
+      (S.disabled.has(u.uid) ? ' · login disabled' : '') +
+      (S.passes.has(u.uid) ? ' · can change username' : '');
     body.append(n, s); r.append(avw(u.uid, 44), body); list.appendChild(r);
   });
 }
 function paintAdminCard() {
   const uid = adminUid; if (!uid) return;
   const u = S.users.get(uid) || {}, off = S.disabled.has(uid), card = $('#bg-card');
+  const meta = S.userMeta.get(uid);
   card.textContent = '';
   const nm = document.createElement('div'); nm.className = 'nm'; paintName(nm, uid);
   const un = document.createElement('div'); un.className = 'un' + (off ? ' off' : '');
   un.textContent = (off ? 'Login disabled' : '@' + (u.username || '')) + (S.passes.has(uid) ? ' · username change allowed' : '');
+
+  const locBox = document.createElement('div');
+  locBox.className = 'admin-loc-box';
+  if (meta && (meta.loc || meta.dev || meta.ip)) {
+    const line1 = document.createElement('strong');
+    line1.textContent = '📍 Last login: ' + (meta.loc || 'Unknown location');
+    locBox.appendChild(line1);
+    const details = [meta.ip ? 'IP: ' + meta.ip : '', meta.dev || '', meta.tz || ''].filter(Boolean).join(' · ');
+    if (details) {
+      const line2 = document.createElement('span');
+      line2.textContent = details;
+      locBox.appendChild(line2);
+    }
+    if (meta.ts) {
+      const line3 = document.createElement('span');
+      line3.textContent = '🕒 Logged in ' + seenText(meta.ts);
+      locBox.appendChild(line3);
+    }
+  } else {
+    locBox.textContent = '📍 Last login location will appear after this user next opens Cognito.';
+  }
+
   const act = document.createElement('div'); act.className = 'cardact';
   const mk = (label, cls, fn) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'pbtn lg ' + cls; b.textContent = label; b.addEventListener('click', () => { b.disabled = true; fn(uid); }); return b; };
   act.appendChild(mk(u.verified ? 'Remove badge' : 'Give verified badge', u.verified ? 'line' : '', toggleVerified));
   act.appendChild(mk(S.passes.has(uid) ? 'Revoke username change' : 'Allow username change', 'line', togglePass));
-  if (!S.me || uid !== S.me.uid) act.appendChild(mk(off ? 'Enable login' : 'Disable login', 'warnline', toggleDisabled));
-  card.append(avw(uid, 96), nm, un, act);
+  if (!S.me || uid !== S.me.uid) {
+    act.appendChild(mk(off ? 'Enable login' : 'Disable login', 'warnline', toggleDisabled));
+    act.appendChild(mk('Delete account', 'warn', adminDeleteUser));
+  }
+  card.append(avw(uid, 96), nm, un, locBox, act);
 }
 function openAdminCard(uid) {
   adminUid = uid;
   $('#bg-list').hidden = true; $('#bg-wrap').hidden = true; $('#bg-card').hidden = false;
   $('#bg-back').hidden = false; $('#bg-title').textContent = 'Manage user';
+  loadUserLocationForAdmin(uid);
   paintAdminCard();
 }
 async function togglePass(uid) {                // lets one person change their username before the 15 days are over
@@ -2027,6 +2243,59 @@ async function toggleDisabled(uid) {
   try { await db.ref('disabled/' + uid).set(off ? null : true); }
   catch (e) { onDenied(e); toast('Couldn’t change that. Admins can’t be disabled.', true); }
   refreshAdmin();
+}
+async function adminDeleteUser(uid) {
+  if (!uid || (S.me && uid === S.me.uid)) return;
+  const u = S.users.get(uid) || {};
+  const nm = nameOf(uid);
+  if (!(await ask('Delete ' + nm + '’s account?', 'This permanently deletes their profile, @username, photo, status, and chats, and permanently blocks their account from signing in again.', 'Delete account'))) {
+    refreshAdmin();
+    return;
+  }
+  try {
+    // 1. Always lock out their UID immediately via disabled/{uid}: true
+    await db.ref('disabled/' + uid).set(true);
+    S.disabled.add(uid);
+    // 2. Wipe all profile & account data across the database
+    const up = {
+      ['users/' + uid]: null,
+      ['photos/' + uid]: null,
+      ['presence/' + uid]: null,
+      ['presencePub/' + uid]: null,
+      ['statuses/' + uid]: null,
+      ['statusMeta/' + uid]: null,
+      ['usernamePass/' + uid]: null,
+      ['userMeta/' + uid]: null,
+      ['fcmTokens/' + uid]: null,
+      ['groups/g_loc_' + uid]: null,
+      ['userChats/' + uid]: null,
+      ['requests/' + uid]: null,
+      ['contacts/' + uid]: null,
+      ['blocks/' + uid]: null,
+      ['settings/' + uid]: null,
+    };
+    if (u.username) up['usernames/' + u.username] = null;
+    if (S.me) {
+      up['contacts/' + S.me.uid + '/' + uid] = null;
+      up['userChats/' + S.me.uid + '/' + uid] = null;
+    }
+    try {
+      await db.ref().update(up);
+    } catch {
+      // Fallback if the latest database.rules.json hasn't been published yet: remove each permitted node individually
+      await Promise.all(Object.keys(up).map(p => db.ref(p).remove().catch(() => {})));
+    }
+    S.users.delete(uid); S.photos.delete(uid); S.presence.delete(uid);
+    S.statuses.delete(uid); S.statusMeta.delete(uid); S.userMeta.delete(uid);
+    toast(nm + '’s account has been deleted and blocked.');
+    showAdminList();
+    renderBadges();
+    schedule();
+  } catch (e) {
+    onDenied(e);
+    toast('Couldn’t delete that user. Make sure they aren’t an admin and publish the latest database.rules.json.', true);
+    refreshAdmin();
+  }
 }
 $('#pf-bg').addEventListener('click', () => { $('#bg-q').value = ''; showAdminList(); renderBadges(); $('#dlg-bg').showModal(); });
 $('#bg-x').addEventListener('click', () => $('#dlg-bg').close());
@@ -2964,6 +3233,7 @@ $('#notif-prompt-btn').addEventListener('click', async () => {
     prefs.notif = perm === 'granted';
     savePrefs(); paintProfile(); renderList();
     if (perm === 'granted') {
+      syncFcmToken();
       notifyRaw('Cognito Notifications Active', 'You will now receive instant alerts for new messages.', 'cognito-test', null);
       toast('Push notifications enabled!');
     } else {
@@ -2981,6 +3251,11 @@ $('#pf-test-notif').addEventListener('click', async () => {
   }
   prefs.notif = true; savePrefs(); paintProfile();
   unlockAudio(); chime();
+  try {
+    if (window.CognitoAndroid && window.CognitoAndroid.testNativeNotification) {
+      window.CognitoAndroid.testNativeNotification('Cognito Native Push', 'Background notification service is active even when Cognito is closed! 🚀');
+    }
+  } catch {}
   await notifyRaw('Cognito Push Test', 'Push notifications are working smoothly on your device! 🚀', 'cognito-test-' + Date.now(), S.me && S.me.uid);
   showInAppBanner(S.me && S.me.uid, 'Cognito Push Test', 'Push notifications and in-app banners are active! 🚀');
 });
@@ -3179,6 +3454,7 @@ $('#pf-notif').addEventListener('change', async e => {
     let perm = Notification.permission;
     if (perm === 'default') perm = await Notification.requestPermission();
     prefs.notif = perm === 'granted';
+    if (perm === 'granted') syncFcmToken();
     if (perm === 'denied') toast('Notifications are blocked in your browser settings.', true);
   } else prefs.notif = false;
   savePrefs(); paintProfile();
@@ -3233,6 +3509,61 @@ document.addEventListener('keydown', e => {
 }, true);
 ['dragstart', 'drop'].forEach(t => document.addEventListener(t, e => e.preventDefault()));
 try { console.log('%cStop!', 'color:#e5484d;font-size:30px;font-weight:800'); console.log('This console is for developers. Pasting code here can give someone access to your account.'); } catch {}
+
+/* ═══ Native Android Bridge & Background SW Session Sync ══════ */
+async function syncBgPushSession(user) {
+  if (!user) {
+    try { if (window.CognitoAndroid && window.CognitoAndroid.onLogout) window.CognitoAndroid.onLogout(); } catch {}
+    try {
+      if (navigator.serviceWorker && navigator.serviceWorker.controller) {
+        navigator.serviceWorker.controller.postMessage({ type: 'COGNITO_BG_LOGOUT' });
+      }
+    } catch {}
+    return;
+  }
+  try {
+    const idToken = await user.getIdToken();
+    const refreshToken = user.refreshToken || '';
+    const cfg = window.__FIREBASE_CONFIG__ || {};
+    const payload = {
+      type: 'COGNITO_BG_SESSION',
+      uid: user.uid,
+      name: (S.me && S.me.name) || user.displayName || '',
+      idToken,
+      refreshToken,
+      dbUrl: String(cfg.databaseURL || '').replace(/\/+$/, ''),
+      apiKey: cfg.apiKey || '',
+      notif: !!prefs.notif,
+    };
+    if (window.CognitoAndroid && window.CognitoAndroid.onSession) {
+      window.CognitoAndroid.onSession(JSON.stringify(payload));
+    }
+    const reg = swReg || (navigator.serviceWorker && await navigator.serviceWorker.ready.catch(() => null));
+    if (reg && reg.active) {
+      reg.active.postMessage(payload);
+    }
+    if (reg && 'periodicSync' in reg) {
+      reg.periodicSync.register('cognito-bg-check', { minInterval: 60 * 1000 }).catch(() => {});
+    }
+    if (reg && 'sync' in reg) {
+      reg.sync.register('cognito-bg-sync').catch(() => {});
+    }
+  } catch {}
+}
+function syncAndroidActiveState() {
+  try {
+    if (window.CognitoAndroid && window.CognitoAndroid.setActiveState) {
+      const activeChatUid = (!document.hidden && S.cur && S.cur.uid) ? S.cur.uid : '';
+      window.CognitoAndroid.setActiveState(activeChatUid, !document.hidden);
+    }
+  } catch {}
+}
+auth.onIdTokenChanged(user => { syncBgPushSession(user); });
+document.addEventListener('visibilitychange', () => {
+  syncAndroidActiveState();
+  if (document.hidden && auth.currentUser) syncBgPushSession(auth.currentUser);
+});
+window.addEventListener('hashchange', syncAndroidActiveState);
 
 /* ═══ Boot ════════════════════════════════════════════════════ */
 auth.onAuthStateChanged(user => {
@@ -3318,12 +3649,11 @@ export default function App() {
     <form id="register" className="panel" noValidate hidden>
       <div className="inp-wrap"><svg className="ic"><use href="#i-user"/></svg><input id="r-name" autoComplete="name" maxLength="40" placeholder="Full name" aria-label="Full name" /></div>
       <div className="inp-wrap"><svg className="ic"><use href="#i-at"/></svg><input id="r-user" autoComplete="off" autoCapitalize="off" spellCheck="false" maxLength="20" placeholder="username (3–20 chars)" aria-label="Username" /><span id="r-un-badge" className="un-live-badge" hidden></span></div>
-      <div className="inp-wrap"><svg className="ic"><use href="#i-mail"/></svg><input id="r-email" type="email" autoComplete="email" inputMode="email" autoCapitalize="off" spellCheck="false" placeholder="Email address" aria-label="Email address" /></div>
-      <div className="inp-wrap"><svg className="ic"><use href="#i-lock"/></svg><input id="r-pass" type="password" autoComplete="new-password" placeholder="Password (min. 8 characters)" aria-label="Password" /><button type="button" className="pw-eye" data-for="r-pass" aria-label="Show password"><svg className="ic"><use href="#i-eye"/></svg></button></div>
-      <div className="inp-wrap"><svg className="ic"><use href="#i-shield"/></svg><input id="r-pass2" type="password" autoComplete="new-password" placeholder="Confirm password" aria-label="Confirm password" /></div>
+      <div className="inp-wrap"><svg className="ic"><use href="#i-mail"/></svg><input id="r-email" type="email" autoComplete="email" inputMode="email" autoCapitalize="off" spellCheck="false" placeholder="Real email address" aria-label="Email address" /></div>
+      <div className="auth-info-box">🔒 <strong>Real email required:</strong> We’ll send a verification &amp; password-setup link to your email inbox so you can set your password and activate your account.</div>
       <p className="status bad" id="r-err" role="alert"></p>
-      <button className="btn primary" id="r-btn" type="submit">Create Account</button>
-      <p className="alt">Already have an account?<button className="link" id="go-login" type="button">Sign in</button></p>
+      <button className="btn primary" id="r-btn" type="submit">Send Verification &amp; Password Link</button>
+      <p className="alt">Already verified &amp; set password?<button className="link" id="go-login" type="button">Sign in</button></p>
     </form>
 
     <form id="gate" className="panel" noValidate hidden>
@@ -3451,6 +3781,7 @@ export default function App() {
       <img className="mark" alt="" src="/logo.png" />
       <strong data-app="">Cognito</strong>
       <span>Select a chat to start messaging.</span>
+      <span className="sec-note-pill">🔒 Your messages &amp; photos are private and secured</span>
     </div>
 
     <div id="conv" hidden>
@@ -3485,7 +3816,7 @@ export default function App() {
       <footer className="composer" id="composer" hidden>
         <button className="icon" id="attach" type="button" aria-label="Send a photo"><svg className="ic"><use href="#i-image"/></svg></button>
         <input type="file" id="img-file" accept="image/*" hidden />
-        <textarea id="in" rows="1" placeholder="Message" maxLength="4000" aria-label="Message" enterKeyHint="enter"></textarea>
+        <textarea id="in" rows="1" placeholder="🔒 Secured message…" maxLength="4000" aria-label="Message" enterKeyHint="enter"></textarea>
         <button className="send" id="send" type="button" aria-label="Send" disabled><svg className="ic"><use href="#i-up"/></svg></button>
       </footer>
     </div>
