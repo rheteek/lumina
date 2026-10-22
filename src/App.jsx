@@ -126,88 +126,30 @@ function currentWp() {
   const saved = store.get('cognito.wp');
   return saved === 'normal' ? 'normal' : 'gradient';
 }
-function isFrostModeOn() {
-  const saved = store.get('cognito.frost');
-  return saved !== 'normal'; // default ON ('frost') so photos & texts are hidden under the frosted digital layer
-}
-function syncModeButtons() {
-  const wpMode = currentWp();
-  const frostOn = isFrostModeOn();
-  const isNormal = wpMode === 'normal' && !frostOn;
-  const cBtn = $('#c-normal-btn');
-  if (cBtn) {
-    cBtn.classList.toggle('frost-on', !isNormal);
-    cBtn.textContent = isNormal ? '⬜ Normal' : '❄️ Frosted · Change to Normal';
-  }
-  const fBtn = $('#frost-mode-btn');
-  if (fBtn) {
-    fBtn.classList.toggle('frost-on', frostOn);
-    fBtn.textContent = frostOn ? '❄️ 5s' : '💬 Normal';
-  }
-  const inBox = $('#in');
-  if (inBox) {
-    inBox.placeholder = frostOn ? 'Message (❄️ Frosted 5s melt)' : 'Message (Normal)';
-  }
-}
-function applyFrostMode(on, silent) {
-  store.set('cognito.frost', on ? 'frost' : 'normal');
-  syncModeButtons();
-  if (!silent) {
-    if (S && S.cur && S.cur.ready) rerender();
-    toast(on ? '❄️ Frosted 5s Melt Mode enabled' : '💬 Switched to Normal message mode');
-  }
-}
-function applyWp(w, silent) {
+function applyWp(w) {
   const mode = w === 'normal' ? 'normal' : 'gradient';
   document.documentElement.dataset.wp = mode;
   store.set('cognito.wp', mode);
   const wpBtn = $('#wp-btn');
-  if (wpBtn) wpBtn.textContent = mode === 'gradient' ? '✨ Presence' : '⬜ Normal';
+  if (wpBtn) wpBtn.textContent = mode === 'gradient' ? '✨ Gradient' : '⬜ Normal';
   $$('#pf-wp-seg button').forEach(b => b.classList.toggle('on', b.dataset.wp === mode));
   const cmWp = $('#cm-wp');
-  if (cmWp) cmWp.textContent = mode === 'gradient' ? 'Mode: Presence & Frost ✨ (Change to Normal)' : 'Mode: Normal ⬜ (Switch to Presence & Frost)';
-  syncModeButtons();
-  if (!silent && S && S.cur) paintStatus();
+  if (cmWp) cmWp.textContent = mode === 'gradient' ? 'Wallpaper: Gradient ✨ (Switch to Normal)' : 'Wallpaper: Normal ⬜ (Switch to Gradient)';
 }
 applyTheme(currentTheme());
-applyWp(currentWp(), true);
-syncModeButtons();
+applyWp(currentWp());
 $('#theme-btn').addEventListener('click', () => {
   if (navigator.vibrate) navigator.vibrate(8);
   applyTheme(currentTheme() === 'dark' ? 'light' : 'dark');
 });
 $('#wp-btn').addEventListener('click', () => {
   if (navigator.vibrate) navigator.vibrate(8);
-  const nextNormal = currentWp() === 'gradient';
-  applyWp(nextNormal ? 'normal' : 'gradient');
+  applyWp(currentWp() === 'gradient' ? 'normal' : 'gradient');
 });
 $$('#pf-wp-seg button').forEach(b => b.addEventListener('click', () => {
   if (navigator.vibrate) navigator.vibrate(8);
   applyWp(b.dataset.wp);
 }));
-if ($('#c-normal-btn')) {
-  $('#c-normal-btn').addEventListener('click', () => {
-    if (navigator.vibrate) navigator.vibrate(10);
-    const currentlyNormal = currentWp() === 'normal' && !isFrostModeOn();
-    if (currentlyNormal) {
-      applyWp('gradient', true);
-      applyFrostMode(true, true);
-      if (S.cur) { paintStatus(); if (S.cur.ready) rerender(); }
-      toast('❄️ Frosted 5s Melt & Living Presence Wallpaper active');
-    } else {
-      applyWp('normal', true);
-      applyFrostMode(false, true);
-      if (S.cur) { paintStatus(); if (S.cur.ready) rerender(); }
-      toast('⬜ Switched to Normal Mode (Normal messages & wallpaper)');
-    }
-  });
-}
-if ($('#frost-mode-btn')) {
-  $('#frost-mode-btn').addEventListener('click', () => {
-    if (navigator.vibrate) navigator.vibrate(8);
-    applyFrostMode(!isFrostModeOn(), false);
-  });
-}
 
 /* ═══ State ═══════════════════════════════════════════════════ */
 const S = {
@@ -2593,31 +2535,18 @@ function openChat(uid) {
     purgeChat(c.base); scheduleHousekeeping();
   }).catch(e => { msgsEl.style.opacity = '1'; onDenied(e); });
 
-  // reactions (per-message deltas + mutual heart-hold h_<key> + frosted 5s melt f_<key> + active chat viewing _viewing), partner typing, partner read-time
-  c.meltedKeys = new Set();
-  try {
-    JSON.parse(store.get('cognito.melted.' + chatId(S.me.uid, uid)) || '[]').forEach(k => c.meltedKeys.add(k));
-  } catch {}
-  c.vref = db.ref(base + '/reactions/_viewing/' + S.me.uid);
-  if (!document.hidden) {
-    c.vref.onDisconnect().remove().catch(() => {});
-    c.vref.set('1').catch(() => {});
-  }
+  // reactions (per-message deltas + mutual heart-hold sync h_<key>), partner typing, partner read-time
   const rr = db.ref(base + '/reactions');
   const rset = s => {
     c.reacts[s.key] = s.val();
-    if (s.key === '_viewing') { paintStatus(); return; }
-    if (s.key.startsWith('h_')) { syncHeartHoldState(s.key.slice(2)); return; }
-    if (s.key.startsWith('f_')) { syncFrostHoldState(s.key.slice(2)); return; }
-    paintReacts(s.key);
+    if (s.key.startsWith('h_')) syncHeartHoldState(s.key.slice(2));
+    else paintReacts(s.key);
   };
   on(rr, 'child_added', rset); on(rr, 'child_changed', rset);
   on(rr, 'child_removed', s => {
     delete c.reacts[s.key];
-    if (s.key === '_viewing') { paintStatus(); return; }
-    if (s.key.startsWith('h_')) { syncHeartHoldState(s.key.slice(2)); return; }
-    if (s.key.startsWith('f_')) { syncFrostHoldState(s.key.slice(2)); return; }
-    paintReacts(s.key);
+    if (s.key.startsWith('h_')) syncHeartHoldState(s.key.slice(2));
+    else paintReacts(s.key);
   });
   on(db.ref(base + '/typing/' + uid), 'value', s => { c.typing = !!s.val(); paintStatus(); });
   on(db.ref(base + '/read/' + uid), 'value', s => {
@@ -2692,16 +2621,7 @@ function paintComposer() {
 function closeChat() {
   const c = S.cur; if (!c) return;
   endHeartHold(true);
-  endFrostHold(true);
-  if (c.vref) {
-    c.vref.onDisconnect().cancel().catch(() => {});
-    c.vref.remove().catch(() => {});
-  }
-  const conv = $('#conv');
-  if (conv) {
-    conv.classList.remove('heart-dim-active', 'heart-sync-climax');
-    conv.removeAttribute('data-presence-state');
-  }
+  const conv = $('#conv'); if (conv) conv.classList.remove('heart-dim-active', 'heart-sync-climax');
   stopTyping(c);
   c.offs.forEach(f => { try { f(); } catch {} });
   cancelAnimationFrame(c.raf);
@@ -2755,49 +2675,20 @@ function paintHeader() {
 function paintStatus() {
   const c = S.cur; if (!c) return;
   const el = $('#c-status');
-  const conv = $('#conv');
   syncTypingRow();
-  el.classList.remove('presence-viewing', 'presence-away');
   if (isGroup(c.uid)) {
     const g = S.groups.get(c.uid) || {};
     const cnt = Object.keys(g.members || {}).length;
-    const viewMap = c.reacts['_viewing'] || {};
-    const activeViewers = Object.keys(viewMap).filter(u => (!S.me || u !== S.me.uid) && viewMap[u]).length;
-    if (conv) conv.dataset.presenceState = activeViewers > 0 ? 'viewing' : 'online';
-    el.textContent = c.typing ? 'typing…' : (activeViewers > 0 ? ('✨ ' + activeViewers + ' actively in chat') : (cnt ? cnt + ' members' : ''));
-    el.classList.toggle('acc', !!(c.typing || activeViewers > 0));
-    el.classList.toggle('presence-viewing', activeViewers > 0 && currentWp() !== 'normal');
+    el.textContent = c.typing ? 'typing…' : (cnt ? cnt + ' members' : '');
+    el.classList.toggle('acc', !!c.typing);
     return;
   }
   const p = S.presence.get(c.uid) || {};
-  const viewMap = c.reacts['_viewing'] || {};
-  const peerViewingChat = !!(viewMap[c.uid] && p.online !== false);
-  const normalWp = currentWp() === 'normal';
-  if (conv) {
-    conv.dataset.presenceState = peerViewingChat ? 'viewing' : (p.online ? 'online' : 'away');
-  }
   let t = '', acc = false;
-  if (c.typing) {
-    t = 'typing…'; acc = true;
-    if (peerViewingChat && !normalWp) el.classList.add('presence-viewing');
-  } else if (normalWp) {
-    if (p.online) { t = 'Online'; acc = true; }
-    else if (p.lastSeen) { t = 'Last seen ' + seenText(p.lastSeen); }
-  } else {
-    if (peerViewingChat) {
-      t = '✨ Actively viewing your chat';
-      acc = true;
-      el.classList.add('presence-viewing');
-    } else if (p.online) {
-      t = '🌙 Online in app';
-      acc = true;
-    } else {
-      t = p.lastSeen ? ('❄️ Away · Last seen ' + seenText(p.lastSeen)) : '❄️ Away · Cool dark state';
-      el.classList.add('presence-away');
-    }
-  }
-  el.textContent = t;
-  el.classList.toggle('acc', acc);
+  if (c.typing)            { t = 'typing…'; acc = true; }
+  else if (p.online)       { t = 'Online';  acc = true; }
+  else if (p.lastSeen)     { t = 'Last seen ' + seenText(p.lastSeen); }
+  el.textContent = t; el.classList.toggle('acc', acc);
 }
 
 /* ── rendering messages ── */
@@ -2878,38 +2769,18 @@ function build(m, prev, parent) {
       qt.textContent = m.replyTo.text || '📷 Photo';
       qr.append(qw, qt); b.appendChild(qr);
     }
-    const isHeartOnly = !safeImgSrc(m.th) && isHeartEmojiMsg(m.text);
-    const fState = c.reacts['f_' + m.key] || {};
-    const isMelted = !!(fState._melted || (c.meltedKeys && c.meltedKeys.has(m.key)));
-    const shouldFrost = !isHeartOnly && isFrostModeOn();
-    const contentTarget = shouldFrost ? document.createElement('div') : b;
-    if (shouldFrost) {
-      contentTarget.className = 'frost-inner';
-      b.classList.add('frosted-msg');
-      row.dataset.frosted = '1';
-      if (!isMelted) b.classList.add('frosted-locked');
-    }
     if (safeImgSrc(m.th)) {                         // photo message: small preview now, full photo on tap
       b.classList.add('img');
       const im = document.createElement('img'); im.className = 'mimg'; im.alt = 'Photo'; im.decoding = 'async'; im.src = safeImgSrc(m.th);
       if (m.iw && m.ih) im.style.aspectRatio = m.iw + ' / ' + m.ih;
-      contentTarget.appendChild(im);
-      if (m.text) { const cap = document.createElement('div'); cap.className = 'cap'; linkify(cap, m.text); contentTarget.appendChild(cap); }
+      b.appendChild(im);
+      if (m.text) { const cap = document.createElement('div'); cap.className = 'cap'; linkify(cap, m.text); b.appendChild(cap); }
     } else {
-      if (isHeartOnly) {
+      if (isHeartEmojiMsg(m.text)) {
         b.classList.add('heart-msg');
         row.dataset.heart = '1';
       }
-      linkify(contentTarget, m.text || '');
-    }
-    if (shouldFrost) {
-      b.appendChild(contentTarget);
-      const ov = document.createElement('div');
-      ov.className = 'frost-glass-overlay';
-      ov.innerHTML =
-        '<span class="frost-chip-label">❄️ Frosted · Both hold 5s to melt</span>' +
-        '<div class="frost-melt-bar"><div class="frost-melt-fill"></div></div>';
-      b.appendChild(ov);
+      linkify(b, m.text || '');
     }
   }
   const meta = document.createElement('span'); meta.className = 'meta';
@@ -2938,7 +2809,6 @@ function build(m, prev, parent) {
   c.els.set(m.key, row);
   tickState(row); paintReacts(m.key);
   if (row.dataset.heart === '1') syncHeartHoldState(m.key);
-  if (row.dataset.frosted === '1') syncFrostHoldState(m.key);
 }
 function tickState(row) {
   const k = row.querySelector('.tick'), c = S.cur; if (!k || !c) return;
@@ -3182,12 +3052,7 @@ msgsEl.addEventListener('click', e => {
     post(payload); return;
   }
   const im = e.target.closest('.mimg');
-  if (im) {
-    const bub = im.closest('.bub');
-    if (bub && bub.classList.contains('frosted-locked')) return;
-    openImage(im.closest('.msg').dataset.key);
-    return;
-  }
+  if (im) { openImage(im.closest('.msg').dataset.key); return; }
   const chip = e.target.closest('.chip');
   if (chip) toggleReact(chip.closest('.msg').dataset.key, chip.dataset.e);
 });
@@ -3551,256 +3416,28 @@ function endHeartHold(immediate) {
   }
 }
 
-/* ═══ Frosted Digital Glass Layer: 5-Second Mutual Hold-to-Melt Engine ═══ */
-const FROST_MELT_DURATION_MS = 5000;
-let activeFrostHold = null;
-let frostGraceTimer = 0;
-const frostMeltTimers = new Map(); // key -> { rafId, startedAt, lastSecTick }
-
-function playMeltCompleteEffect(b) {
-  try { if (navigator.vibrate) navigator.vibrate([120, 70, 180]); } catch {}
-  if (prefs.sound && ac) {
-    try {
-      ac.resume();
-      [523.25, 659.25, 783.99, 1046.5].forEach((freq, i) => {
-        const t = ac.currentTime + i * 0.085;
-        const o = ac.createOscillator(), g = ac.createGain();
-        o.type = 'sine';
-        o.frequency.setValueAtTime(freq, t);
-        g.gain.setValueAtTime(0.001, t);
-        g.gain.exponentialRampToValueAtTime(0.08, t + 0.03);
-        g.gain.exponentialRampToValueAtTime(0.0001, t + 0.28);
-        o.connect(g); g.connect(ac.destination);
-        o.start(t); o.stop(t + 0.29);
-      });
-    } catch {}
-  }
-  if (!b || !b.isConnected) return;
-  const drops = ['💧', '✨', '🫧', '❄️', '💎'];
-  for (let i = 0; i < 14; i++) {
-    setTimeout(() => {
-      if (!b.isConnected) return;
-      const p = document.createElement('span');
-      p.className = 'heart-float-p';
-      p.textContent = drops[i % drops.length];
-      const angle = Math.random() * Math.PI * 2;
-      const dist = 42 + Math.random() * 68;
-      p.style.setProperty('--dx', Math.round(Math.cos(angle) * dist) + 'px');
-      p.style.setProperty('--dy', Math.round(Math.sin(angle) * dist - 28) + 'px');
-      p.style.setProperty('--sz', Math.round(13 + Math.random() * 10) + 'px');
-      p.style.setProperty('--dur', '1.05s');
-      b.appendChild(p);
-      setTimeout(() => p.remove(), 1150);
-    }, i * 32);
-  }
-}
-
-function markMessageMelted(c, key) {
-  if (!c || !key) return;
-  if (!c.meltedKeys) c.meltedKeys = new Set();
-  c.meltedKeys.add(key);
-  try {
-    const cid = chatId(S.me.uid, c.uid);
-    store.set('cognito.melted.' + cid, JSON.stringify([...c.meltedKeys].slice(-200)));
-  } catch {}
-  db.ref(c.base + '/reactions/f_' + key + '/_melted').set('1').catch(() => {});
-  const row = c.els.get(key);
-  if (row) {
-    const b = row.querySelector('.bub.frosted-msg');
-    if (b && b.classList.contains('frosted-locked')) {
-      b.classList.remove('frosted-locked', 'frost-holding', 'frost-peer-holding', 'frost-both-holding');
-      b.classList.add('frost-just-melted');
-      b.style.removeProperty('--frost-blur');
-      b.style.removeProperty('--frost-inner-op');
-      b.style.removeProperty('--frost-overlay-op');
-      b.style.removeProperty('--frost-glass-blur');
-      playMeltCompleteEffect(b);
-    }
-  }
-}
-
-function stopFrostMeltLoop(key, b) {
-  const entry = frostMeltTimers.get(key);
-  if (entry) {
-    cancelAnimationFrame(entry.rafId);
-    frostMeltTimers.delete(key);
-  }
-  if (b && b.classList.contains('frosted-locked')) {
-    b.style.removeProperty('--frost-blur');
-    b.style.removeProperty('--frost-inner-op');
-    b.style.removeProperty('--frost-overlay-op');
-    b.style.removeProperty('--frost-glass-blur');
-    const fill = b.querySelector('.frost-melt-fill');
-    if (fill) fill.style.setProperty('--melt-pct', '0%');
-  }
-}
-
-function syncFrostHoldState(key) {
-  const c = S.cur; if (!c) return;
-  const row = c.els.get(key); if (!row) return;
-  const b = row.querySelector('.bub.frosted-msg'); if (!b) return;
-  const fObj = c.reacts['f_' + key] || {};
-  if (fObj._melted || (c.meltedKeys && c.meltedKeys.has(key))) {
-    stopFrostMeltLoop(key, b);
-    if (b.classList.contains('frosted-locked')) {
-      b.classList.remove('frosted-locked', 'frost-holding', 'frost-peer-holding', 'frost-both-holding');
-      b.classList.add('frost-just-melted');
-      playMeltCompleteEffect(b);
-    }
-    return;
-  }
-  const holderUids = Object.keys(fObj).filter(u => u !== '_melted' && fObj[u]);
-  const iAmHolding = !!(S.me && fObj[S.me.uid]);
-  const peerHolding = holderUids.some(u => !S.me || u !== S.me.uid);
-  const bothHolding = iAmHolding && peerHolding;
-
-  b.classList.toggle('frost-holding', iAmHolding);
-  b.classList.toggle('frost-peer-holding', peerHolding);
-  b.classList.toggle('frost-both-holding', bothHolding);
-
-  const lbl = b.querySelector('.frost-chip-label');
-  const fill = b.querySelector('.frost-melt-fill');
-
-  if (bothHolding) {
-    if (!frostMeltTimers.has(key)) {
-      const state = { startedAt: performance.now(), lastSecTick: 5, rafId: 0 };
-      const step = now => {
-        if (!S.cur || S.cur !== c || !b.isConnected) {
-          stopFrostMeltLoop(key, b);
-          return;
-        }
-        const elapsed = Math.max(0, now - state.startedAt);
-        const pct = Math.min(1, elapsed / FROST_MELT_DURATION_MS);
-        const remSec = Math.max(0, (FROST_MELT_DURATION_MS - elapsed) / 1000);
-        const ceilSec = Math.ceil(remSec);
-        if (ceilSec < state.lastSecTick && ceilSec > 0) {
-          state.lastSecTick = ceilSec;
-          try { if (navigator.vibrate) navigator.vibrate(18); } catch {}
-        }
-        if (fill) fill.style.setProperty('--melt-pct', (pct * 100).toFixed(1) + '%');
-        if (lbl) lbl.textContent = '🔥 Melting glass… ' + remSec.toFixed(1) + 's';
-        // Smoothly melt the frost layer in real time as 5s progresses
-        b.style.setProperty('--frost-blur', (18 * (1 - pct * 0.85)).toFixed(1) + 'px');
-        b.style.setProperty('--frost-glass-blur', (20 * (1 - pct * 0.85)).toFixed(1) + 'px');
-        b.style.setProperty('--frost-inner-op', (0.24 + pct * 0.68).toFixed(2));
-        b.style.setProperty('--frost-overlay-op', (1 - pct * 0.55).toFixed(2));
-        if (elapsed >= FROST_MELT_DURATION_MS) {
-          stopFrostMeltLoop(key, b);
-          markMessageMelted(c, key);
-          return;
-        }
-        state.rafId = raf(step);
-      };
-      frostMeltTimers.set(key, state);
-      state.rafId = raf(step);
-    }
-  } else {
-    stopFrostMeltLoop(key, b);
-    if (lbl) {
-      if (iAmHolding) lbl.textContent = '❄️ Holding (1/2)… waiting for partner (5s)';
-      else if (peerHolding) lbl.textContent = '🔥 Partner is holding! Hold to melt (5s)';
-      else lbl.textContent = '❄️ Frosted · Both hold 5s to melt';
-    }
-  }
-}
-
-function findTargetFrostKey(c) {
-  if (!c) return null;
-  // 1. If partner is currently holding a frosted message in this chat, join that exact message!
-  for (let i = c.msgs.length - 1; i >= 0; i--) {
-    const k = c.msgs[i].key;
-    const fObj = c.reacts['f_' + k] || {};
-    if (!fObj._melted && !(c.meltedKeys && c.meltedKeys.has(k))) {
-      const peerHolding = Object.keys(fObj).some(u => u !== '_melted' && (!S.me || u !== S.me.uid) && fObj[u]);
-      if (peerHolding) return k;
-    }
-  }
-  // 2. Otherwise pick the newest unmelted frosted message in the chat
-  for (let i = c.msgs.length - 1; i >= 0; i--) {
-    const k = c.msgs[i].key;
-    const row = c.els.get(k);
-    if (row && row.querySelector('.bub.frosted-locked')) return k;
-  }
-  return null;
-}
-
-function startFrostHold(c, key) {
-  if (!c || !S.me || !key) return;
-  closePicker();
-  if (window.getSelection) {
-    try { window.getSelection().removeAllRanges(); } catch {}
-  }
-  clearTimeout(frostGraceTimer);
-  if (activeFrostHold && activeFrostHold.key === key && activeFrostHold.c === c) {
-    activeFrostHold.fingerDown = true;
-    return;
-  }
-  endFrostHold(true);
-  const ref = db.ref(c.base + '/reactions/f_' + key + '/' + S.me.uid);
-  activeFrostHold = { c, key, ref, startedAt: Date.now(), fingerDown: true };
-  try { if (navigator.vibrate) navigator.vibrate(20); } catch {}
-  ref.onDisconnect().remove().catch(() => {});
-  ref.set('1').catch(() => {});
-  c.reacts['f_' + key] = { ...(c.reacts['f_' + key] || {}), [S.me.uid]: '1' };
-  syncFrostHoldState(key);
-}
-
-function endFrostHold(immediate) {
-  clearTimeout(frostGraceTimer);
-  if (!activeFrostHold) return;
-  activeFrostHold.fingerDown = false;
-  const elapsed = Date.now() - (activeFrostHold.startedAt || 0);
-  if (!immediate && elapsed < 600) {
-    frostGraceTimer = setTimeout(() => endFrostHold(true), 600 - elapsed);
-    return;
-  }
-  const { c, key, ref } = activeFrostHold;
-  activeFrostHold = null;
-  ref.onDisconnect().cancel().catch(() => {});
-  ref.remove().catch(() => {});
-  if (c && c.reacts['f_' + key] && S.me) {
-    delete c.reacts['f_' + key][S.me.uid];
-    syncFrostHoldState(key);
-  }
-}
-
 let lp = null, swipe = null;
-const cancelLP = (immediateHold) => {
+const cancelLP = (immediateHeart) => {
   if (lp) {
     if (lp.b) lp.b.classList.remove('holding');
     clearTimeout(lp.t); lp = null;
   }
-  endHeartHold(immediateHold);
-  endFrostHold(immediateHold);
+  endHeartHold(immediateHeart);
 };
 const endSwipe = trigger => {
   endHeartHold(false);
-  endFrostHold(false);
   if (!swipe) return;
   const { row, key, ready } = swipe;
   swipe = null;
-  if (row) {
-    row.classList.remove('swiping', 'reply-ready', 'reply-ready-left');
-    row.style.transform = '';
-  }
-  if (trigger && ready && S.cur && key) {
+  row.classList.remove('swiping', 'reply-ready', 'reply-ready-left');
+  row.style.transform = '';
+  if (trigger && ready && S.cur) {
     const m = S.cur.msgs.find(x => x.key === key);
     if (m && !m.del) { lpAt = Date.now(); startReply(m); }
   }
 };
 function beginSlideGesture(target, cx, cy) {
-  const b = target.closest('.bub');
-  if (!b) {
-    // Holding on the chat screen background itself: if there is a frosted message waiting to melt, join holding it!
-    if (S.cur && isFrostModeOn() && !target.closest('button, a, input, textarea')) {
-      const fk = findTargetFrostKey(S.cur);
-      if (fk) {
-        lpAt = Date.now();
-        startFrostHold(S.cur, fk);
-      }
-    }
-    return;
-  }
+  const b = target.closest('.bub'); if (!b) return;
   const row = b.closest('.msg');
   if (!row || row.classList.contains('gone')) return;
   const key = row.dataset.key;
@@ -3811,18 +3448,7 @@ function beginSlideGesture(target, cx, cy) {
     if (lp) { clearTimeout(lp.t); lp = null; }
     lpAt = Date.now();
     startHeartHold(S.cur, key);
-    swipe = { row, key, x: cx, y: cy, active: false, ready: false, isHeart: true, isFrost: false };
-    return;
-  }
-  const isFrostLocked = b.classList.contains('frosted-locked');
-  if (isFrostLocked) {
-    closePicker();
-    b.classList.add('holding');
-    if (lp) { clearTimeout(lp.t); lp = null; }
-    lpAt = Date.now();
-    // If partner is holding a specific frosted message or we hold this one, start frost hold immediately!
-    startFrostHold(S.cur, key);
-    swipe = { row, key, x: cx, y: cy, active: false, ready: false, isHeart: false, isFrost: true };
+    swipe = { row, key, x: cx, y: cy, active: false, ready: false, isHeart: true };
     return;
   }
   b.classList.add('holding');
@@ -3836,21 +3462,20 @@ function beginSlideGesture(target, cx, cy) {
       if (navigator.vibrate) navigator.vibrate(8);
     }, 440),
   };
-  swipe = { row, key, x: cx, y: cy, active: false, ready: false, isHeart: false, isFrost: false };
+  swipe = { row, key, x: cx, y: cy, active: false, ready: false, isHeart: false };
 }
 function moveSlideGesture(cx, cy, ev) {
   if (lp && Math.hypot(cx - lp.x, cy - lp.y) > 12) cancelLP(true);
   if (!swipe) return;
   const dx = cx - swipe.x, dy = cy - swipe.y, adx = Math.abs(dx), ady = Math.abs(dy);
-  const holdMode = swipe.isHeart || swipe.isFrost;
-  const threshold = holdMode ? 42 : 12;
+  const threshold = swipe.isHeart ? 38 : 12;
   if (!swipe.active) {
     if (adx > threshold && ady < adx * 0.7) {
       swipe.active = true;
       cancelLP(true);
       swipe.row.classList.add('swiping');
-    } else if (ady > (holdMode ? 46 : 16)) {
-      if (holdMode) cancelLP(true);
+    } else if (ady > (swipe.isHeart ? 42 : 16)) {
+      if (swipe.isHeart) cancelLP(true);
       swipe = null;
       return;
     }
@@ -3871,9 +3496,9 @@ function moveSlideGesture(cx, cy, ev) {
 }
 msgsEl.addEventListener('touchstart', e => {
   if (e.touches.length !== 1) return;
-  const specialBub = e.target.closest('.bub.heart-msg, .bub.frosted-locked');
-  if (specialBub && e.cancelable) {
-    // Prevent Android Chrome native Copy callout & contextmenu popup while holding heart or frosted messages
+  const heartBub = e.target.closest('.bub.heart-msg');
+  if (heartBub && e.cancelable) {
+    // Prevent Android Chrome native Copy callout & contextmenu popup on heart messages
     e.preventDefault();
   }
   beginSlideGesture(e.target, e.touches[0].clientX, e.touches[0].clientY);
@@ -3893,14 +3518,14 @@ msgsEl.addEventListener('pointermove', e => {
   moveSlideGesture(e.clientX, e.clientY, e);
 });
 msgsEl.addEventListener('pointerup', e => { if (e.pointerType !== 'touch') { cancelLP(false); endSwipe(true); } }, { passive: true });
-msgsEl.addEventListener('scroll', () => { if (!activeHeartHold && !activeFrostHold) { cancelLP(true); endSwipe(false); } }, { passive: true });
+msgsEl.addEventListener('scroll', () => { if (!activeHeartHold) { cancelLP(true); endSwipe(false); } }, { passive: true });
 msgsEl.addEventListener('contextmenu', e => {
   const b = e.target.closest('.bub');
   if (!b) return;
   e.preventDefault();
   e.stopPropagation();
   const row = b.closest('.msg');
-  if (!row || row.dataset.heart === '1' || b.classList.contains('frosted-locked')) return;
+  if (!row || row.dataset.heart === '1') return;
   openPicker(row);
 });
 document.addEventListener('pointerdown', e => { if (!e.target.closest('#picker')) closePicker(); }, true);
@@ -4147,22 +3772,8 @@ function paintTitle() {
 /* Presence follows visibility — no timers, no polling. */
 document.addEventListener('visibilitychange', () => {
   if (!S.me) return;
-  if (document.hidden) {
-    setPresence(false);
-    stopTyping(S.cur);
-    endHeartHold(true);
-    endFrostHold(true);
-    if (S.cur && S.cur.vref) S.cur.vref.remove().catch(() => {});
-    clearTimeout(hkT);
-  } else {
-    if (presenceOn) setPresence(true);
-    if (S.cur && S.cur.vref) {
-      S.cur.vref.onDisconnect().remove().catch(() => {});
-      S.cur.vref.set('1').catch(() => {});
-    }
-    markRead();
-    housekeeping(false);
-  }
+  if (document.hidden) { setPresence(false); stopTyping(S.cur); clearTimeout(hkT); }
+  else { if (presenceOn) setPresence(true); markRead(); housekeeping(false); }
   paintTitle();
 });
 addEventListener('pagehide', () => { if (S.me) setPresence(false); });
@@ -4737,7 +4348,6 @@ export default function App() {
           <span id="c-av"></span>
           <div className="who" id="c-who" style={{ cursor: 'pointer' }}><div id="c-name"></div><div id="c-status"></div></div>
         </div>
-        <button className="mode-pill-btn frost-on" id="c-normal-btn" type="button" title="Switch between Frosted + Living Presence and Normal mode">❄️ Frosted</button>
         <button className="icon" id="c-more" type="button" aria-label="More options"><svg className="ic"><use href="#i-more"/></svg></button>
       </header>
       <div id="pin-bar" hidden>
@@ -4764,9 +4374,8 @@ export default function App() {
       </div>
       <footer className="composer" id="composer" hidden>
         <button className="icon" id="attach" type="button" aria-label="Send a photo"><svg className="ic"><use href="#i-plus"/></svg></button>
-        <button className="mode-pill-btn frost-on" id="frost-mode-btn" type="button" title="Toggle Frosted 5s Melt vs Normal mode">❄️ 5s</button>
         <input type="file" id="img-file" accept="image/*" hidden />
-        <textarea id="in" rows="1" placeholder="iMessage (Frosted 5s melt)" maxLength="4000" aria-label="iMessage" enterKeyHint="enter"></textarea>
+        <textarea id="in" rows="1" placeholder="iMessage" maxLength="4000" aria-label="iMessage" enterKeyHint="enter"></textarea>
         <button className="send" id="send" type="button" aria-label="Send" disabled><svg className="ic"><use href="#i-up"/></svg></button>
       </footer>
     </div>
