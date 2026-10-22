@@ -963,6 +963,8 @@ function nav(hash) { history.pushState({ n: 1 }, '', hash); route(); }
 function back()    { if (history.state && history.state.n) history.back(); else { history.replaceState(null, '', '#/'); route(); } }
 function showTab(t) {
   S.tab = t;
+  const idx = t === 'people' ? 1 : (t === 'me' ? 2 : 0);
+  $('#nav').style.setProperty('--tab-idx', String(idx));
   $('#v-list').hidden = t !== 'chats'; $('#v-people').hidden = t !== 'people'; $('#v-profile').hidden = t !== 'me';
   $$('#nav .tab').forEach(b => b.classList.toggle('on', b.dataset.t === t));
 }
@@ -2556,20 +2558,44 @@ function closeChat() {
   closePicker(); schedule();
 }
 
+function syncTypingRow() {
+  const c = S.cur;
+  const convEl = $('#conv');
+  let tr = $('#typing-row', msgsEl);
+  if (!c || !c.typing) {
+    if (convEl) convEl.classList.remove('is-typing');
+    if (tr) tr.remove();
+    return;
+  }
+  if (convEl) convEl.classList.add('is-typing');
+  const nearBottom = stuck();
+  if (!tr) {
+    tr = document.createElement('div');
+    tr.id = 'typing-row';
+    tr.appendChild(avw(c.uid, 28));
+    const tb = document.createElement('div');
+    tb.className = 'typing-bub';
+    tb.innerHTML = '<span class="tdot"></span><span class="tdot"></span><span class="tdot"></span>';
+    tr.appendChild(tb);
+  }
+  msgsEl.appendChild(tr);
+  if (nearBottom) toBottom();
+}
 function paintHeader() {
   const c = S.cur; if (!c) return;
   paintName($('#c-name'), c.uid);
   const slot = $('#c-av');
-  if (!slot.firstChild || slot.firstChild.dataset.uid !== c.uid) slot.replaceChildren(avw(c.uid, 40));
+  if (!slot.firstChild || slot.firstChild.dataset.uid !== c.uid) slot.replaceChildren(avw(c.uid, 50));
   paintStatus();
 }
 function paintStatus() {
   const c = S.cur; if (!c) return;
   const el = $('#c-status');
+  syncTypingRow();
   if (isGroup(c.uid)) {
     const g = S.groups.get(c.uid) || {};
     const cnt = Object.keys(g.members || {}).length;
-    el.textContent = c.typing ? 'someone is typing…' : (cnt ? cnt + ' members · tap for info' : 'Group chat');
+    el.textContent = c.typing ? 'typing…' : (cnt ? cnt + ' members' : '');
     el.classList.toggle('acc', !!c.typing);
     return;
   }
@@ -2600,6 +2626,7 @@ function flush() {
   const frag = document.createDocumentFragment();
   items.forEach(m => { const prev = lastVisible(c); c.msgs.push(m); if (!c.hidden.has(m.key)) build(m, prev, frag); });
   msgsEl.appendChild(frag);
+  syncTypingRow();
   if (stick) toBottom();
   if (c.ready) markRead();
   scheduleHousekeeping();
@@ -2649,11 +2676,7 @@ function build(m, prev, parent) {
   if (m.del) {                                      // deleted for everyone
     row.classList.add('gone'); b.classList.add('gone'); b.textContent = '🚫 This message was deleted';
   } else {
-    if (grp && !mine && !seq) {
-      const sn = document.createElement('span'); sn.className = 'msg-sender';
-      sn.textContent = nameOf(m.uid);
-      b.appendChild(sn);
-    }
+    /* sender name is rendered above incoming bubble in .msg-col-wrap */
     if (m.replyTo && m.replyTo.key) {
       const qr = document.createElement('div'); qr.className = 'qreply'; qr.dataset.rkey = m.replyTo.key;
       const qw = document.createElement('span'); qw.className = 'qr-who';
@@ -2676,11 +2699,18 @@ function build(m, prev, parent) {
   if (mine) { const k = document.createElement('span'); k.className = 'tick'; meta.appendChild(k); }
   b.appendChild(meta);
   const rc = document.createElement('div'); rc.className = 'reacts'; rc.hidden = true;
-  if (grp && !mine) {
+  if (!mine) {
     const wrap = document.createElement('div'); wrap.className = 'msg-row-wrap';
     const av = avw(m.uid, 28);
     av.addEventListener('click', () => openCard(m.uid));
-    wrap.append(av, b);
+    const col = document.createElement('div'); col.className = 'msg-col-wrap';
+    if (!seq) {
+      const sn = document.createElement('span'); sn.className = 'msg-sender-top';
+      sn.textContent = nameOf(m.uid);
+      col.appendChild(sn);
+    }
+    col.appendChild(b);
+    wrap.append(av, col);
     row.append(wrap, rc);
   } else {
     row.append(b, rc);
@@ -3920,8 +3950,10 @@ export default function App() {
     <div id="conv" hidden>
       <header className="bar chat-bar">
         <button className="icon back" id="c-back" aria-label="Back to chats"><svg className="ic"><use href="#i-back"/></svg></button>
-        <span id="c-av"></span>
-        <div className="who" id="c-who" style={{ cursor: 'pointer' }}><div id="c-name"></div><div id="c-status"></div></div>
+        <div className="chat-center-stack">
+          <span id="c-av"></span>
+          <div className="who" id="c-who" style={{ cursor: 'pointer' }}><div id="c-name"></div><div id="c-status"></div></div>
+        </div>
         <button className="icon" id="c-more" type="button" aria-label="More options"><svg className="ic"><use href="#i-more"/></svg></button>
       </header>
       <div id="pin-bar" hidden>
@@ -3947,9 +3979,9 @@ export default function App() {
         <button className="icon" id="ctx-x" type="button" aria-label="Cancel"><svg className="ic"><use href="#i-x"/></svg></button>
       </div>
       <footer className="composer" id="composer" hidden>
-        <button className="icon" id="attach" type="button" aria-label="Send a photo"><svg className="ic"><use href="#i-image"/></svg></button>
+        <button className="icon" id="attach" type="button" aria-label="Send a photo"><svg className="ic"><use href="#i-plus"/></svg></button>
         <input type="file" id="img-file" accept="image/*" hidden />
-        <textarea id="in" rows="1" placeholder="Message" maxLength="4000" aria-label="Message" enterKeyHint="enter"></textarea>
+        <textarea id="in" rows="1" placeholder="iMessage" maxLength="4000" aria-label="iMessage" enterKeyHint="enter"></textarea>
         <button className="send" id="send" type="button" aria-label="Send" disabled><svg className="ic"><use href="#i-up"/></svg></button>
       </footer>
     </div>
