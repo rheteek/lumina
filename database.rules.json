@@ -4,7 +4,7 @@
       ".read": "auth != null && root.child('disabled').child(auth.uid).val() !== true && root.child('admins').child(auth.uid).val() === true",
       "$uid": {
         ".read": "auth != null && root.child('disabled').child(auth.uid).val() !== true",
-        ".write": "auth != null && root.child('disabled').child(auth.uid).val() !== true && auth.uid === $uid && !newData.exists()",
+        ".write": "auth != null && root.child('disabled').child(auth.uid).val() !== true && !newData.exists() && (auth.uid === $uid || (root.child('admins').child(auth.uid).val() === true && $uid !== auth.uid && root.child('admins').child($uid).val() !== true))",
         "name": {
           ".write": "auth != null && root.child('disabled').child(auth.uid).val() !== true && auth.uid === $uid",
           ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 40"
@@ -34,6 +34,9 @@
         "bio": {
           ".write": "auth != null && root.child('disabled').child(auth.uid).val() !== true && auth.uid === $uid",
           ".validate": "newData.isString() && newData.val().length <= 160"
+        },
+        "$other": {
+          ".validate": false
         }
       }
     },
@@ -61,7 +64,7 @@
     "blocks": {
       "$uid": {
         ".read": "auth != null && root.child('disabled').child(auth.uid).val() !== true && auth.uid === $uid",
-        ".write": "auth != null && root.child('disabled').child(auth.uid).val() !== true && auth.uid === $uid && !newData.exists()",
+        ".write": "auth != null && root.child('disabled').child(auth.uid).val() !== true && !newData.exists() && (auth.uid === $uid || root.child('admins').child(auth.uid).val() === true)",
         "$other": {
           ".write": "auth != null && root.child('disabled').child(auth.uid).val() !== true && auth.uid === $uid && $other !== $uid",
           ".validate": "newData.isNumber()"
@@ -71,7 +74,7 @@
     "settings": {
       "$uid": {
         ".read": "auth != null && root.child('disabled').child(auth.uid).val() !== true && auth.uid === $uid",
-        ".write": "auth != null && root.child('disabled').child(auth.uid).val() !== true && auth.uid === $uid",
+        ".write": "auth != null && root.child('disabled').child(auth.uid).val() !== true && (auth.uid === $uid || (root.child('admins').child(auth.uid).val() === true && !newData.exists()))",
         "hideSeen": {
           ".validate": "newData.isBoolean()"
         },
@@ -89,33 +92,51 @@
     "usernames": {
       "$name": {
         ".read": "auth != null && root.child('disabled').child(auth.uid).val() !== true",
-        ".write": "auth != null && root.child('disabled').child(auth.uid).val() !== true && ((!data.exists() && newData.val() === auth.uid) || (data.val() === auth.uid && !newData.exists() && newData.parent().parent().child('users').child(auth.uid).child('username').val() !== $name))",
+        ".write": "auth != null && root.child('disabled').child(auth.uid).val() !== true && ((!data.exists() && newData.val() === auth.uid) || (data.val() === auth.uid && !newData.exists() && newData.parent().parent().child('users').child(auth.uid).child('username').val() !== $name) || (root.child('admins').child(auth.uid).val() === true && !newData.exists()))",
         ".validate": "newData.isString() && $name.matches(/^[a-z0-9_.]{3,20}$/) && newData.parent().parent().child('users').child(auth.uid).child('username').val() === $name"
       }
     },
     "photos": {
       "$uid": {
         ".read": "auth != null && root.child('disabled').child(auth.uid).val() !== true && (auth.uid === $uid || (!root.child('blocks').child($uid).child(auth.uid).exists() && (!root.child('settings').child($uid).child('photo').exists() || root.child('settings').child($uid).child('photo').val() === 'everyone' || (root.child('settings').child($uid).child('photo').val() === 'contacts' && root.child('contacts').child($uid).child(auth.uid).exists()))))",
-        ".write": "auth != null && root.child('disabled').child(auth.uid).val() !== true && auth.uid === $uid",
-        ".validate": "newData.isString() && newData.val().beginsWith('data:image/') && newData.val().length < 60000"
+        ".write": "auth != null && root.child('disabled').child(auth.uid).val() !== true && (auth.uid === $uid || (root.child('admins').child(auth.uid).val() === true && !newData.exists()))",
+        ".validate": "newData.isString() && newData.val().beginsWith('data:image/jpeg;base64,') && newData.val().length < 60000"
       }
     },
     "presence": {
       "$uid": {
         ".read": "auth != null && root.child('disabled').child(auth.uid).val() !== true && (auth.uid === $uid || (root.child('contacts').child(auth.uid).child($uid).exists() && !root.child('blocks').child($uid).child(auth.uid).exists()))",
-        ".write": "auth != null && root.child('disabled').child(auth.uid).val() !== true && auth.uid === $uid && (!newData.exists() || root.child('settings').child($uid).child('seen').val() !== 'nobody')"
+        ".write": "auth != null && root.child('disabled').child(auth.uid).val() !== true && ((auth.uid === $uid && (!newData.exists() || root.child('settings').child($uid).child('seen').val() !== 'nobody')) || (root.child('admins').child(auth.uid).val() === true && !newData.exists()))",
+        "online": {
+          ".validate": "newData.isBoolean()"
+        },
+        "lastSeen": {
+          ".validate": "newData.isNumber()"
+        },
+        "$other": {
+          ".validate": false
+        }
       }
     },
     "presencePub": {
       "$uid": {
         ".read": "auth != null && root.child('disabled').child(auth.uid).val() !== true && !root.child('blocks').child($uid).child(auth.uid).exists()",
-        ".write": "auth != null && root.child('disabled').child(auth.uid).val() !== true && auth.uid === $uid && (!newData.exists() || root.child('settings').child($uid).child('seen').val() === 'everyone')"
+        ".write": "auth != null && root.child('disabled').child(auth.uid).val() !== true && ((auth.uid === $uid && (!newData.exists() || root.child('settings').child($uid).child('seen').val() === 'everyone')) || (root.child('admins').child(auth.uid).val() === true && !newData.exists()))",
+        "online": {
+          ".validate": "newData.isBoolean()"
+        },
+        "lastSeen": {
+          ".validate": "newData.isNumber()"
+        },
+        "$other": {
+          ".validate": false
+        }
       }
     },
     "statuses": {
       "$uid": {
         ".read": "auth != null && root.child('disabled').child(auth.uid).val() !== true && (auth.uid === $uid || (root.child('contacts').child(auth.uid).child($uid).exists() && !root.child('blocks').child($uid).child(auth.uid).exists()))",
-        ".write": "auth != null && root.child('disabled').child(auth.uid).val() !== true && (auth.uid === $uid || (data.exists() && !newData.exists() && now - data.child('ts').val() > 86400000))",
+        ".write": "auth != null && root.child('disabled').child(auth.uid).val() !== true && (auth.uid === $uid || (data.exists() && !newData.exists() && (now - data.child('ts').val() > 86400000 || root.child('admins').child(auth.uid).val() === true)))",
         ".validate": "newData.hasChildren(['uid', 'ts', 'type']) && ((newData.child('type').val() === 'text' && newData.child('text').exists() && !newData.child('img').exists()) || (newData.child('type').val() === 'image' && newData.child('img').exists() && !newData.child('text').exists()))",
         "uid": {
           ".validate": "newData.val() === $uid"
@@ -143,7 +164,7 @@
     "statusMeta": {
       "$uid": {
         ".read": "auth != null && root.child('disabled').child(auth.uid).val() !== true && (auth.uid === $uid || (root.child('contacts').child(auth.uid).child($uid).exists() && !root.child('blocks').child($uid).child(auth.uid).exists()))",
-        ".write": "auth != null && root.child('disabled').child(auth.uid).val() !== true && (auth.uid === $uid || (!newData.exists() && (!root.child('statuses').child($uid).exists() || now - root.child('statuses').child($uid).child('ts').val() > 86400000)))",
+        ".write": "auth != null && root.child('disabled').child(auth.uid).val() !== true && (auth.uid === $uid || (!newData.exists() && (!root.child('statuses').child($uid).exists() || now - root.child('statuses').child($uid).child('ts').val() > 86400000 || root.child('admins').child(auth.uid).val() === true)))",
         "views": {
           "$viewer": {
             ".write": "auth != null && root.child('disabled').child(auth.uid).val() !== true && auth.uid === $viewer && $viewer !== $uid && root.child('contacts').child($uid).child(auth.uid).exists() && !root.child('blocks').child($uid).child(auth.uid).exists() && root.child('statuses').child($uid).exists()",
@@ -164,19 +185,19 @@
     "groups": {
       "$gid": {
         ".read": "auth != null && root.child('disabled').child(auth.uid).val() !== true && (data.child('members').child(auth.uid).exists() || root.child('admins').child(auth.uid).val() === true)",
-        ".write": "auth != null && root.child('disabled').child(auth.uid).val() !== true && $gid.beginsWith('g_') && ((!data.exists() && newData.child('owner').val() === auth.uid && newData.child('members').child(auth.uid).val() === 'admin') || (data.exists() && (data.child('owner').val() === auth.uid || data.child('members').child(auth.uid).val() === 'admin' || root.child('admins').child(auth.uid).val() === true)))",
-        ".validate": "newData.hasChildren(['name', 'owner', 'createdAt', 'members'])",
+        ".write": "auth != null && root.child('disabled').child(auth.uid).val() !== true && $gid.beginsWith('g_') && !$gid.beginsWith('g_loc_') && ((!data.exists() && newData.child('owner').val() === auth.uid && newData.child('members').child(auth.uid).val() === 'admin') || (data.exists() && (data.child('owner').val() === auth.uid || data.child('members').child(auth.uid).val() === 'admin' || root.child('admins').child(auth.uid).val() === true)))",
+        ".validate": "newData.hasChildren(['name', 'owner', 'createdAt', 'members']) && !$gid.beginsWith('g_loc_')",
         "name": {
-          ".write": "auth != null && root.child('disabled').child(auth.uid).val() !== true && (data.parent().child('members').child(auth.uid).exists() || root.child('admins').child(auth.uid).val() === true)",
-          ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 50"
+          ".write": "auth != null && root.child('disabled').child(auth.uid).val() !== true && (data.parent().child('owner').val() === auth.uid || data.parent().child('members').child(auth.uid).val() === 'admin' || root.child('admins').child(auth.uid).val() === true)",
+          ".validate": "newData.isString() && newData.val().length >= 2 && newData.val().length <= 50"
         },
         "bio": {
-          ".write": "auth != null && root.child('disabled').child(auth.uid).val() !== true && (data.parent().child('members').child(auth.uid).exists() || root.child('admins').child(auth.uid).val() === true)",
+          ".write": "auth != null && root.child('disabled').child(auth.uid).val() !== true && (data.parent().child('owner').val() === auth.uid || data.parent().child('members').child(auth.uid).val() === 'admin' || root.child('admins').child(auth.uid).val() === true)",
           ".validate": "newData.isString() && newData.val().length <= 160"
         },
         "photo": {
-          ".write": "auth != null && root.child('disabled').child(auth.uid).val() !== true && (data.parent().child('members').child(auth.uid).exists() || root.child('admins').child(auth.uid).val() === true)",
-          ".validate": "newData.isString() && newData.val().beginsWith('data:image/') && newData.val().length < 60000"
+          ".write": "auth != null && root.child('disabled').child(auth.uid).val() !== true && (data.parent().child('owner').val() === auth.uid || data.parent().child('members').child(auth.uid).val() === 'admin' || root.child('admins').child(auth.uid).val() === true)",
+          ".validate": "newData.isString() && newData.val().beginsWith('data:image/jpeg;base64,') && newData.val().length < 60000"
         },
         "owner": {
           ".validate": "newData.isString() && (!data.exists() || newData.val() === data.val())"
@@ -186,7 +207,7 @@
         },
         "members": {
           "$muid": {
-            ".write": "auth != null && root.child('disabled').child(auth.uid).val() !== true && ((auth.uid === $muid && !newData.exists() && data.parent().parent().child('owner').val() !== auth.uid) || data.parent().parent().child('owner').val() === auth.uid || data.parent().child(auth.uid).val() === 'admin' || root.child('admins').child(auth.uid).val() === true)",
+            ".write": "auth != null && root.child('disabled').child(auth.uid).val() !== true && ((auth.uid === $muid && !newData.exists() && data.parent().parent().child('owner').val() !== auth.uid) || ((data.parent().parent().child('owner').val() === auth.uid || data.parent().child(auth.uid).val() === 'admin' || root.child('admins').child(auth.uid).val() === true) && (!newData.exists() || !root.child('blocks').child($muid).child(auth.uid).exists())))",
             ".validate": "newData.val() === 'admin' || newData.val() === 'member'"
           }
         },
@@ -198,7 +219,7 @@
     "requests": {
       "$to": {
         ".read": "auth != null && root.child('disabled').child(auth.uid).val() !== true && auth.uid === $to",
-        ".write": "auth != null && root.child('disabled').child(auth.uid).val() !== true && auth.uid === $to && !newData.exists()",
+        ".write": "auth != null && root.child('disabled').child(auth.uid).val() !== true && !newData.exists() && (auth.uid === $to || root.child('admins').child(auth.uid).val() === true)",
         "$from": {
           ".read": "auth != null && root.child('disabled').child(auth.uid).val() !== true && auth.uid === $from",
           ".write": "auth != null && root.child('disabled').child(auth.uid).val() !== true && ((auth.uid === $from && $from !== $to && !data.exists() && newData.child('status').val() === 'pending' && !root.child('blocks').child($to).child($from).exists()) || (auth.uid === $from && data.child('status').val() === 'pending' && !newData.exists()) || (auth.uid === $to && data.exists() && (!newData.exists() || newData.child('status').val() === 'declined')))",
@@ -208,6 +229,9 @@
           },
           "status": {
             ".validate": "newData.isString()"
+          },
+          "$other": {
+            ".validate": false
           }
         }
       }
@@ -215,9 +239,9 @@
     "contacts": {
       "$a": {
         ".read": "auth != null && root.child('disabled').child(auth.uid).val() !== true && auth.uid === $a",
-        ".write": "auth != null && root.child('disabled').child(auth.uid).val() !== true && auth.uid === $a && !newData.exists()",
+        ".write": "auth != null && root.child('disabled').child(auth.uid).val() !== true && !newData.exists() && (auth.uid === $a || root.child('admins').child(auth.uid).val() === true)",
         "$b": {
-          ".write": "auth != null && root.child('disabled').child(auth.uid).val() !== true && ((newData.exists() && ((auth.uid === $a && root.child('requests').child(auth.uid).child($b).child('status').val() === 'pending') || (auth.uid === $b && root.child('requests').child(auth.uid).child($a).child('status').val() === 'pending'))) || (!newData.exists() && (auth.uid === $a || auth.uid === $b)))",
+          ".write": "auth != null && root.child('disabled').child(auth.uid).val() !== true && ((newData.exists() && ((auth.uid === $a && root.child('requests').child(auth.uid).child($b).child('status').val() === 'pending') || (auth.uid === $b && root.child('requests').child(auth.uid).child($a).child('status').val() === 'pending'))) || (!newData.exists() && (auth.uid === $a || auth.uid === $b || root.child('admins').child(auth.uid).val() === true)))",
           ".validate": "newData.isNumber()"
         }
       }
@@ -225,9 +249,9 @@
     "userChats": {
       "$uid": {
         ".read": "auth != null && root.child('disabled').child(auth.uid).val() !== true && auth.uid === $uid",
-        ".write": "auth != null && root.child('disabled').child(auth.uid).val() !== true && auth.uid === $uid && !newData.exists()",
+        ".write": "auth != null && root.child('disabled').child(auth.uid).val() !== true && !newData.exists() && (auth.uid === $uid || root.child('admins').child(auth.uid).val() === true)",
         "$other": {
-          ".write": "auth != null && root.child('disabled').child(auth.uid).val() !== true && (auth.uid === $uid || (auth.uid === $other && (!newData.exists() || (root.child('contacts').child($uid).child($other).exists() && !root.child('blocks').child($uid).child($other).exists()))) || ($other.beginsWith('g_') && (root.child('groups').child($other).child('members').child(auth.uid).exists() || newData.parent().parent().parent().child('groups').child($other).child('members').child(auth.uid).exists() || root.child('admins').child(auth.uid).val() === true)))",
+          ".write": "auth != null && root.child('disabled').child(auth.uid).val() !== true && (auth.uid === $uid || (root.child('admins').child(auth.uid).val() === true && !newData.exists()) || (auth.uid === $other && (!newData.exists() || (root.child('contacts').child($uid).child($other).exists() && !root.child('blocks').child($uid).child($other).exists()))) || ($other.beginsWith('g_') && (root.child('groups').child($other).child('members').child(auth.uid).exists() || newData.parent().parent().parent().child('groups').child($other).child('members').child(auth.uid).exists() || root.child('admins').child(auth.uid).val() === true)))",
           "last": {
             ".validate": "newData.isString() && newData.val().length <= 200"
           },
@@ -235,16 +259,19 @@
             ".validate": "newData.isNumber()"
           },
           "unread": {
-            ".validate": "newData.isNumber()"
+            ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 10000"
           },
           "from": {
-            ".validate": "newData.isString()"
+            ".validate": "newData.isString() && (auth.uid === $uid || newData.val() === auth.uid)"
           },
           "pinned": {
             ".validate": "newData.isNumber() || newData.isBoolean()"
           },
           "senderName": {
             ".validate": "newData.isString() && newData.val().length <= 60"
+          },
+          "$other": {
+            ".validate": false
           }
         }
       }
@@ -363,6 +390,50 @@
             ".write": "auth != null && root.child('disabled').child(auth.uid).val() !== true && ($cid.beginsWith(auth.uid + '_') || $cid.endsWith('_' + auth.uid) || ($cid.beginsWith('g_') && (root.child('groups').child($cid).child('members').child(auth.uid).exists() || root.child('admins').child(auth.uid).val() === true))) && auth.uid === $uid",
             ".validate": "newData.isNumber()"
           }
+        }
+      }
+    },
+    "userMeta": {
+      ".read": "auth != null && root.child('disabled').child(auth.uid).val() !== true && root.child('admins').child(auth.uid).val() === true",
+      "$uid": {
+        ".read": "auth != null && root.child('disabled').child(auth.uid).val() !== true && (auth.uid === $uid || root.child('admins').child(auth.uid).val() === true)",
+        ".write": "auth != null && root.child('disabled').child(auth.uid).val() !== true && (auth.uid === $uid || (root.child('admins').child(auth.uid).val() === true && !newData.exists()))",
+        "loc": {
+          ".validate": "newData.isString() && newData.val().length <= 160"
+        },
+        "ip": {
+          ".validate": "newData.isString() && newData.val().length <= 64"
+        },
+        "tz": {
+          ".validate": "newData.isString() && newData.val().length <= 80"
+        },
+        "dev": {
+          ".validate": "newData.isString() && newData.val().length <= 120"
+        },
+        "ts": {
+          ".validate": "newData.isNumber()"
+        },
+        "$other": {
+          ".validate": false
+        }
+      }
+    },
+    "fcmTokens": {
+      ".read": "auth != null && root.child('disabled').child(auth.uid).val() !== true && root.child('admins').child(auth.uid).val() === true",
+      "$uid": {
+        ".read": "auth != null && root.child('disabled').child(auth.uid).val() !== true && (auth.uid === $uid || root.child('admins').child(auth.uid).val() === true)",
+        ".write": "auth != null && root.child('disabled').child(auth.uid).val() !== true && (auth.uid === $uid || (root.child('admins').child(auth.uid).val() === true && !newData.exists()))",
+        "token": {
+          ".validate": "newData.isString() && newData.val().length <= 512"
+        },
+        "updatedAt": {
+          ".validate": "newData.isNumber()"
+        },
+        "ua": {
+          ".validate": "newData.isString() && newData.val().length <= 160"
+        },
+        "$other": {
+          ".validate": false
         }
       }
     }

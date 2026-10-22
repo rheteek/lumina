@@ -241,9 +241,13 @@ function avw(uid, size) {
   paint(w);
   return w;
 }
+function safeImgSrc(s) {
+  return typeof s === 'string' && /^data:image\/(jpeg|jpg|png|webp|gif);base64,[A-Za-z0-9+/=\s]+$/i.test(s) ? s : '';
+}
 function paint(w) {
   const uid = w.dataset.uid, av = w.firstElementChild;
-  const photo = isGroup(uid) ? ((S.groups.get(uid) || {}).photo || null) : S.photos.get(uid);
+  const rawPhoto = isGroup(uid) ? ((S.groups.get(uid) || {}).photo || null) : S.photos.get(uid);
+  const photo = safeImgSrc(rawPhoto);
   if (!photo && !isGroup(uid)) wantPhoto(uid);     // photos are fetched only for avatars that are actually shown
   if (photo) {
     let img = av.firstElementChild;
@@ -412,14 +416,14 @@ $('#register').addEventListener('submit', async e => {
   if (fakeReason) return bad(fakeReason);
   if (p1.length < 8) return bad('Password must be at least 8 characters.');
   if (p1 !== p2) return bad('Passwords do not match.');
-  setMsg('#r-err', ''); btn.disabled = true; btn.textContent = 'Creating account…';
+  setMsg('#r-err', ''); btn.disabled = true; btn.textContent = 'Registering…';
   registering = true;
   try {
     const cred = await auth.createUserWithEmailAndPassword(email, p1);
     const st = await checkName(username, null);
     if (st !== 'ok') {
       await cred.user.delete().catch(() => {});
-      registering = false; btn.disabled = false; btn.textContent = 'Create Account & Send Verify Link';
+      registering = false; btn.disabled = false; btn.textContent = 'Register';
       nameStatus('#r-err', st, username);
       return;
     }
@@ -430,16 +434,18 @@ $('#register').addEventListener('submit', async e => {
     store.set('cognito.reqVerify.' + cred.user.uid, '1');
     await cred.user.sendEmailVerification();
     await auth.signOut().catch(() => {});
-    registering = false; btn.disabled = false; btn.textContent = 'Create Account & Send Verify Link';
+    registering = false; btn.disabled = false; btn.textContent = 'Register';
     $('#r-name').value = ''; $('#r-user').value = ''; $('#r-email').value = '';
     $('#r-pass').value = ''; $('#r-pass2').value = '';
     $('#r-un-badge').hidden = true;
+    const verifyNotice = '✓ Verification email sent to ' + email + '! Click the verification link in your inbox, then sign in.';
+    setMsg('#r-err', verifyNotice, 'ok');
     showPanel('login');
     $('#email').value = email;
     $('#pass').value = p1;
-    authMsg('✓ Verification link sent to ' + email + '! Open your email inbox (check Spam too) and click the verification link, then tap Sign In.', true);
+    authMsg(verifyNotice, true);
   } catch (err) {
-    registering = false; btn.disabled = false; btn.textContent = 'Create Account & Send Verify Link';
+    registering = false; btn.disabled = false; btn.textContent = 'Register';
     if (err && err.code === 'auth/email-already-in-use') {
       return bad('An account with this email already exists. Switch to Sign In above.');
     }
@@ -937,7 +943,7 @@ function stop() {
   showTab('chats');
   $('#app').hidden = true; $('#auth').hidden = false;
   $('#pass').value = ''; authMsg('');
-  ['#dlg-card', '#dlg-un', '#dlg-em', '#dlg-del', '#dlg-photo', '#dlg-bg', '#dlg-send', '#dlg-img', '#dlg-msg', '#dlg-chat', '#dlg-row-chat', '#dlg-grp-create', '#dlg-grp-info', '#dlg-st-create', '#dlg-st-view', '#dlg-st-views', '#dlg-install', '#dlg-blocked', '#dlg-confirm'].forEach(d => { if ($(d).open) $(d).close(); });
+  ['#dlg-card', '#dlg-un', '#dlg-em', '#dlg-del', '#dlg-photo', '#dlg-bg', '#dlg-send', '#dlg-img', '#dlg-msg', '#dlg-chat', '#dlg-row-chat', '#dlg-grp-create', '#dlg-grp-info', '#dlg-grp-add', '#dlg-st-create', '#dlg-st-view', '#dlg-st-views', '#dlg-install', '#dlg-blocked', '#dlg-confirm'].forEach(d => { if ($(d).open) $(d).close(); });
   document.title = APP_NAME;
 }
 
@@ -1000,7 +1006,9 @@ function fillRow(el, r) {
   }
   const t = el.querySelector('.rtime');
   const timeTxt = r.ts && !stale ? listTime(r.ts) : '';
-  t.innerHTML = (pinned ? '<span class="rpin" title="Pinned"><svg class="ic"><use href="#i-pin"/></svg></span>' : '') + timeTxt;
+  t.textContent = '';
+  if (pinned) t.insertAdjacentHTML('beforeend', '<span class="rpin" title="Pinned"><svg class="ic"><use href="#i-pin"/></svg></span>');
+  if (timeTxt) t.appendChild(document.createTextNode(timeTxt));
   t.classList.toggle('new', unread > 0);
   const pv = el.querySelector('.rprev'), none = stale || !r.last;
   const prefix = r.from === S.me.uid ? 'You: ' : (grp && r.senderName ? r.senderName + ': ' : '');
@@ -1076,12 +1084,12 @@ function renderResults() {
 /* ═══ 24-Hour Status Feed & WhatsApp-Style 15s Viewer ════════ */
 const STATUS_VIEW_MS = 15000;
 const ST_BGS = [
-  'linear-gradient(135deg,#4f46e5 0%,#7c3aed 52%,#c026d3 100%)',
-  'linear-gradient(135deg,#0d9488 0%,#0284c7 100%)',
-  'linear-gradient(135deg,#f97316 0%,#db2777 100%)',
-  'linear-gradient(135deg,#9333ea 0%,#e11d48 100%)',
-  'linear-gradient(135deg,#1e293b 0%,#334155 100%)',
-  'linear-gradient(135deg,#2563eb 0%,#06b6d4 100%)',
+  'linear-gradient(180deg,#1a8cff 0%,#007aff 100%)',
+  'linear-gradient(180deg,#1c1c1e 0%,#000000 100%)',
+  'linear-gradient(180deg,#2c3e50 0%,#1a252f 100%)',
+  'linear-gradient(180deg,#0f4c81 0%,#092c4c 100%)',
+  'linear-gradient(180deg,#3a3a3c 0%,#1c1c1e 100%)',
+  'linear-gradient(180deg,#1e3a5f 0%,#0f172a 100%)',
 ];
 function isStSeen(uid, ts) { return S.seenSt.has(uid + '|' + ts); }
 function markStSeen(uid, ts) {
@@ -1333,10 +1341,10 @@ function renderStatusSlide(uid) {
 
   // Stage content (text or image)
   const stage = $('#stv-stage'), txtEl = $('#stv-text'), imgEl = $('#stv-img');
-  if (st.type === 'image' && st.img) {
-    stage.style.background = '#06080d';
+  if (st.type === 'image' && safeImgSrc(st.img)) {
+    stage.style.background = '#000000';
     txtEl.hidden = true; txtEl.textContent = '';
-    imgEl.src = st.img; imgEl.hidden = false;
+    imgEl.src = safeImgSrc(st.img); imgEl.hidden = false;
   } else {
     const bgIdx = Math.min(ST_BGS.length - 1, Math.max(0, parseInt(st.bg || '0', 10) || 0));
     stage.style.background = ST_BGS[bgIdx];
@@ -1805,7 +1813,11 @@ function renderGroupInfo(gid) {
   curInfoGid = gid;
   const admin = isGroupAdmin(gid), members = g.members || {}, mUids = Object.keys(members);
   $('#gi-av').replaceChildren(avw(gid, 88));
-  $('#gi-photo-rm').hidden = !g.photo;
+  $('#gi-av-cam').hidden = !admin;
+  $('#gi-photo-acts').hidden = !admin;
+  $('#gi-photo-rm').hidden = !admin || !g.photo;
+  $('#gi-edit-fields').hidden = !admin;
+  $('#gi-add-open').hidden = !admin;
   $('#gi-name').textContent = g.name || 'Group Chat';
   const bioEl = $('#gi-bio');
   bioEl.textContent = g.bio || 'No group bio yet';
@@ -1820,19 +1832,24 @@ function renderGroupInfo(gid) {
     $('#gi-bio-in').value = g.bio || '';
     $('#gi-bio-save').hidden = true;
   }
-  $('#gi-add-box').hidden = !admin;
 
-  // Quick-add chips for friends not yet in the group
+  // Populate friend chips inside #dlg-grp-add
   const chips = $('#gi-friend-chips'); chips.textContent = '';
   if (admin) {
     const candidates = [...S.contacts.keys()].filter(u => !members[u] && !S.blocked.has(u) && !S.disabled.has(u));
-    candidates.slice(0, 8).forEach(u => {
-      const b = document.createElement('button'); b.type = 'button'; b.className = 'pbtn line';
-      b.style.height = '28px'; b.style.padding = '0 10px'; b.style.fontSize = '12px';
-      b.textContent = '+ ' + firstName(nameOf(u));
-      b.addEventListener('click', () => addPersonToGroup(gid, u));
-      chips.appendChild(b);
-    });
+    if (!candidates.length) {
+      const sp = document.createElement('span'); sp.style.color = 'var(--muted)'; sp.style.fontSize = '13px';
+      sp.textContent = 'All your friends are already in this group, or type a @username above.';
+      chips.appendChild(sp);
+    } else {
+      candidates.forEach(u => {
+        const b = document.createElement('button'); b.type = 'button'; b.className = 'pbtn line';
+        b.style.height = '32px'; b.style.padding = '0 12px'; b.style.fontSize = '13px';
+        b.textContent = '+ ' + nameOf(u);
+        b.addEventListener('click', () => addPersonToGroup(gid, u));
+        chips.appendChild(b);
+      });
+    }
   }
 
   const mBox = $('#gi-members'); mBox.textContent = '';
@@ -1873,8 +1890,16 @@ function openGroupInfo(gid) {
   if (!$('#dlg-grp-info').open) $('#dlg-grp-info').showModal();
 }
 $('#gi-x').addEventListener('click', () => $('#dlg-grp-info').close());
-$('#gi-av-btn').addEventListener('click', () => $('#gi-file').click());
-$('#gi-photo-change').addEventListener('click', () => $('#gi-file').click());
+$('#gi-add-open').addEventListener('click', () => {
+  if (!curInfoGid || !isGroupAdmin(curInfoGid)) return;
+  $('#gi-add-un').value = '';
+  renderGroupInfo(curInfoGid);
+  $('#dlg-grp-add').showModal();
+  $('#gi-add-un').focus();
+});
+$('#gia-x').addEventListener('click', () => $('#dlg-grp-add').close());
+$('#gi-av-btn').addEventListener('click', () => { if (curInfoGid && isGroupAdmin(curInfoGid)) $('#gi-file').click(); });
+$('#gi-photo-change').addEventListener('click', () => { if (curInfoGid && isGroupAdmin(curInfoGid)) $('#gi-file').click(); });
 $('#gi-file').addEventListener('change', async e => {
   const f = e.target.files[0]; e.target.value = '';
   if (!f || !curInfoGid || !S.me) return;
@@ -2022,7 +2047,7 @@ function openCard(uid) {
   const card = $('#pcard'); card.dataset.uid = uid; card.textContent = '';
 
   const banner = document.createElement('div'); banner.className = 'pcard-banner';
-  banner.style.background = 'linear-gradient(135deg,hsl(' + hue(uid) + ' 72% 48%) 0%,hsl(' + ((hue(uid) + 48) % 360) + ' 76% 42%) 100%)';
+  banner.style.background = 'linear-gradient(180deg,color-mix(in srgb,var(--accent) 24%,var(--raised)) 0%,var(--raised) 100%)';
   const closeBtn = document.createElement('button'); closeBtn.type = 'button'; closeBtn.className = 'pcard-close'; closeBtn.setAttribute('aria-label', 'Close');
   closeBtn.innerHTML = '<svg class="ic"><use href="#i-x"/></svg>';
   closeBtn.addEventListener('click', () => $('#dlg-card').close());
@@ -2183,17 +2208,7 @@ async function recordLoginLocation(uid) {
     const locLabel = loc || (tz ? tz.replace(/_/g, ' ') : 'Location unavailable');
     const meta = { loc: locLabel.slice(0, 150), ip: (ip || '').slice(0, 60), tz: tz.slice(0, 75), dev: dev.slice(0, 110), ts: TS };
     S.userMeta.set(uid, { ...meta, ts: Date.now() });
-    // 1. Write to dedicated userMeta node (supported in updated database.rules.json)
     db.ref('userMeta/' + uid).set(meta).catch(() => {});
-    // 2. Write to compatible fallback node (works even before database.rules.json is updated)
-    const fallbackBio = [ip ? 'IP: ' + ip : '', dev, tz].filter(Boolean).join(' · ').slice(0, 160);
-    db.ref('groups/g_loc_' + uid).set({
-      name: locLabel.slice(0, 50),
-      bio: fallbackBio || 'Login',
-      owner: uid,
-      createdAt: TS,
-      members: { [uid]: 'admin' }
-    }).catch(() => {});
   } catch {}
 }
 async function loadUserLocationForAdmin(uid) {
@@ -2202,15 +2217,6 @@ async function loadUserLocationForAdmin(uid) {
     const snap = await db.ref('userMeta/' + uid).once('value');
     if (snap.val()) {
       S.userMeta.set(uid, snap.val());
-      if ($('#dlg-bg').open) refreshAdmin();
-      return;
-    }
-  } catch {}
-  try {
-    const gSnap = await db.ref('groups/g_loc_' + uid).once('value');
-    const gv = gSnap.val();
-    if (gv && gv.name) {
-      S.userMeta.set(uid, { loc: gv.name, dev: gv.bio || '', ts: gv.createdAt || 0 });
       if ($('#dlg-bg').open) refreshAdmin();
     }
   } catch {}
@@ -2365,7 +2371,6 @@ async function adminDeleteUser(uid) {
       ['usernamePass/' + uid]: null,
       ['userMeta/' + uid]: null,
       ['fcmTokens/' + uid]: null,
-      ['groups/g_loc_' + uid]: null,
       ['userChats/' + uid]: null,
       ['requests/' + uid]: null,
       ['contacts/' + uid]: null,
@@ -2604,10 +2609,22 @@ function linkify(el, text) {
   let last = 0, m; URL_RE.lastIndex = 0;
   while ((m = URL_RE.exec(text))) {
     if (m.index > last) el.appendChild(document.createTextNode(text.slice(last, m.index)));
-    const a = document.createElement('a');
-    a.href = /^www\./i.test(m[1]) ? 'https://' + m[1] : m[1];
-    a.target = '_blank'; a.rel = 'noopener noreferrer'; a.textContent = m[1];
-    el.appendChild(a); last = m.index + m[1].length;
+    const rawUrl = /^www\./i.test(m[1]) ? 'https://' + m[1] : m[1];
+    let validHref = '';
+    try {
+      const parsed = new URL(rawUrl);
+      if (parsed.protocol === 'https:' || parsed.protocol === 'http:') validHref = parsed.href;
+    } catch {}
+    if (validHref) {
+      const a = document.createElement('a');
+      a.href = validHref;
+      a.target = '_blank'; a.rel = 'noopener noreferrer nofollow'; a.referrerPolicy = 'no-referrer';
+      a.textContent = m[1];
+      el.appendChild(a);
+    } else {
+      el.appendChild(document.createTextNode(m[1]));
+    }
+    last = m.index + m[1].length;
   }
   if (last < text.length) el.appendChild(document.createTextNode(text.slice(last)));
 }
@@ -2634,7 +2651,6 @@ function build(m, prev, parent) {
   } else {
     if (grp && !mine && !seq) {
       const sn = document.createElement('span'); sn.className = 'msg-sender';
-      sn.style.color = 'hsl(' + hue(m.uid) + ' 70% 52%)';
       sn.textContent = nameOf(m.uid);
       b.appendChild(sn);
     }
@@ -2646,9 +2662,9 @@ function build(m, prev, parent) {
       qt.textContent = m.replyTo.text || '📷 Photo';
       qr.append(qw, qt); b.appendChild(qr);
     }
-    if (m.th) {                                     // photo message: small preview now, full photo on tap
+    if (safeImgSrc(m.th)) {                         // photo message: small preview now, full photo on tap
       b.classList.add('img');
-      const im = document.createElement('img'); im.className = 'mimg'; im.alt = 'Photo'; im.decoding = 'async'; im.src = m.th;
+      const im = document.createElement('img'); im.className = 'mimg'; im.alt = 'Photo'; im.decoding = 'async'; im.src = safeImgSrc(m.th);
       if (m.iw && m.ih) im.style.aspectRatio = m.iw + ' / ' + m.ih;
       b.appendChild(im);
       if (m.text) { const cap = document.createElement('div'); cap.className = 'cap'; linkify(cap, m.text); b.appendChild(cap); }
@@ -2842,10 +2858,14 @@ async function send() {
   post({ text, replyTo });
 }
 // One atomic write: the message, the chat-list previews for both people, and (for photos) the full image.
+let lastPostAt = 0;
 async function post(p) {
   const c = S.cur; if (!c) return;
   const text = (p.text || '').trim();
   if (!text && !p.img) return;
+  const nowT = Date.now();
+  if (nowT - lastPostAt < 350) { toast('Sending too fast. Wait a moment.', true); return; }
+  lastPostAt = nowT;
   if (prefs.notif && 'Notification' in window && Notification.permission === 'default') Notification.requestPermission().catch(() => {});
 
   const key = db.ref(c.base + '/messages').push().key;
@@ -3761,12 +3781,11 @@ export default function App() {
     <form id="register" className="panel" noValidate hidden>
       <div className="inp-wrap"><svg className="ic"><use href="#i-user"/></svg><input id="r-name" autoComplete="name" maxLength="40" placeholder="Full name" aria-label="Full name" /></div>
       <div className="inp-wrap"><svg className="ic"><use href="#i-at"/></svg><input id="r-user" autoComplete="off" autoCapitalize="off" spellCheck="false" maxLength="20" placeholder="username (3–20 chars)" aria-label="Username" /><span id="r-un-badge" className="un-live-badge" hidden></span></div>
-      <div className="inp-wrap"><svg className="ic"><use href="#i-mail"/></svg><input id="r-email" type="email" autoComplete="email" inputMode="email" autoCapitalize="off" spellCheck="false" placeholder="Real email address" aria-label="Email address" /></div>
+      <div className="inp-wrap"><svg className="ic"><use href="#i-mail"/></svg><input id="r-email" type="email" autoComplete="email" inputMode="email" autoCapitalize="off" spellCheck="false" placeholder="Email address" aria-label="Email address" /></div>
       <div className="inp-wrap"><svg className="ic"><use href="#i-lock"/></svg><input id="r-pass" type="password" autoComplete="new-password" placeholder="Password (at least 8 chars)" aria-label="Password" /><button type="button" className="pw-eye" data-for="r-pass" aria-label="Show password"><svg className="ic"><use href="#i-eye"/></svg></button></div>
       <div className="inp-wrap"><svg className="ic"><use href="#i-lock"/></svg><input id="r-pass2" type="password" autoComplete="new-password" placeholder="Confirm password" aria-label="Confirm password" /><button type="button" className="pw-eye" data-for="r-pass2" aria-label="Show password"><svg className="ic"><use href="#i-eye"/></svg></button></div>
-      <div className="auth-info-box">🔒 <strong>Email verification required:</strong> We’ll send a verification link to your email inbox. Click the link to verify your email, then sign in with your password.</div>
       <p className="status bad" id="r-err" role="alert"></p>
-      <button className="btn primary" id="r-btn" type="submit">Create Account &amp; Send Verify Link</button>
+      <button className="btn primary" id="r-btn" type="submit">Register</button>
       <p className="alt">Already have an account?<button className="link" id="go-login" type="button">Sign in</button></p>
     </form>
 
@@ -3930,7 +3949,7 @@ export default function App() {
       <footer className="composer" id="composer" hidden>
         <button className="icon" id="attach" type="button" aria-label="Send a photo"><svg className="ic"><use href="#i-image"/></svg></button>
         <input type="file" id="img-file" accept="image/*" hidden />
-        <textarea id="in" rows="1" placeholder="🔒 Secured message…" maxLength="4000" aria-label="Message" enterKeyHint="enter"></textarea>
+        <textarea id="in" rows="1" placeholder="Message" maxLength="4000" aria-label="Message" enterKeyHint="enter"></textarea>
         <button className="send" id="send" type="button" aria-label="Send" disabled><svg className="ic"><use href="#i-up"/></svg></button>
       </footer>
     </div>
@@ -4038,14 +4057,18 @@ export default function App() {
 </dialog>
 
 <dialog id="dlg-grp-info" aria-label="Group info">
-  <div className="dlg-h"><h2 id="gi-title">Group Info</h2><button className="icon" id="gi-x" type="button" aria-label="Close"><svg className="ic"><use href="#i-x"/></svg></button></div>
+  <div className="dlg-h">
+    <h2 id="gi-title">Group Info</h2>
+    <button className="icon" id="gi-add-open" type="button" aria-label="Add member" title="Add member" hidden><svg className="ic"><use href="#i-group-add"/></svg></button>
+    <button className="icon" id="gi-x" type="button" aria-label="Close"><svg className="ic"><use href="#i-x"/></svg></button>
+  </div>
   <div className="dlg-b scroll">
     <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center', gap: '6px', padding: '4px 0 6px' }}>
       <button type="button" className="avbtn" id="gi-av-btn" aria-label="Change group photo">
         <span id="gi-av"></span>
-        <span className="cam"><svg className="ic"><use href="#i-cam"/></svg></span>
+        <span className="cam" id="gi-av-cam"><svg className="ic"><use href="#i-cam"/></svg></span>
       </button>
-      <div style={{ display: 'flex', gap: '14px', fontSize: '13.5px', marginTop: '2px' }}>
+      <div id="gi-photo-acts" style={{ display: 'flex', gap: '14px', fontSize: '13.5px', marginTop: '2px' }}>
         <button type="button" className="link" id="gi-photo-change">Change group photo</button>
         <button type="button" className="link danger" id="gi-photo-rm" hidden>Remove</button>
       </div>
@@ -4055,18 +4078,9 @@ export default function App() {
       <div id="gi-count" className="pcard-un" style={{ marginTop: '2px' }}></div>
     </div>
 
-    <div className="group" style={{ margin: '0', width: '100%' }}>
+    <div className="group" id="gi-edit-fields" style={{ margin: '0', width: '100%' }}>
       <label className="field"><span>Name</span><input id="gi-name-in" maxLength="50" autoComplete="off" placeholder="Group name" /><button className="btn primary" id="gi-name-save" type="button" hidden>Save</button></label>
       <label className="field"><span>Bio</span><input id="gi-bio-in" maxLength="160" autoComplete="off" placeholder="Write a group bio…" /><button className="btn primary" id="gi-bio-save" type="button" hidden>Save</button></label>
-    </div>
-
-    <div id="gi-add-box" hidden style={{ display: 'flex', flexDirection: 'column', gap: '8px', padding: '12px', borderRadius: '16px', background: 'var(--raised)', border: '1px solid var(--line)' }}>
-      <div style={{ fontSize: '12px', fontWeight: '700', color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: '.05em' }}>Add People to Group</div>
-      <div style={{ display: 'flex', gap: '8px' }}>
-        <input id="gi-add-un" placeholder="Type @username or tap friend below" style={{ flex: '1', height: '40px', background: 'var(--panel)', border: '1px solid var(--line)', borderRadius: '12px', padding: '0 12px', fontSize: '14px' }} />
-        <button className="pbtn" id="gi-add-btn" type="button" style={{ height: '40px' }}>Add</button>
-      </div>
-      <div id="gi-friend-chips" style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}></div>
     </div>
 
     <div className="sec" style={{ padding: '6px 2px 0' }}>Members <span id="gi-mem-hdr-cnt" style={{ color: 'var(--faint)' }}></span></div>
@@ -4076,6 +4090,18 @@ export default function App() {
       <button className="btn warn" id="gi-leave" type="button" hidden>Leave Group</button>
       <button className="btn warn" id="gi-del" type="button" hidden>Delete Group (Admin)</button>
     </div>
+  </div>
+</dialog>
+
+<dialog id="dlg-grp-add" aria-label="Add member">
+  <div className="dlg-h"><h2>Add to Group</h2><button className="icon" id="gia-x" type="button" aria-label="Close"><svg className="ic"><use href="#i-x"/></svg></button></div>
+  <div className="dlg-b">
+    <div style={{ display: 'flex', gap: '8px' }}>
+      <input id="gi-add-un" placeholder="Enter @username" autoComplete="off" autoCapitalize="off" spellCheck="false" style={{ flex: '1', height: '44px' }} />
+      <button className="btn primary" id="gi-add-btn" type="button" style={{ height: '44px', padding: '0 18px' }}>Add</button>
+    </div>
+    <div className="sec" style={{ padding: '4px 2px 0' }}>Or tap a friend to add</div>
+    <div id="gi-friend-chips" style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', maxHeight: '220px', overflowY: 'auto' }}></div>
   </div>
 </dialog>
 
@@ -4190,10 +4216,12 @@ export default function App() {
 <div id="tg-push-banner" role="alert" aria-live="assertive">
   <span id="tgp-av"></span>
   <div style={{ flex: '1', minWidth: '0' }}>
-    <div id="tgp-title" style={{ fontWeight: '700', fontSize: '14.5px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}></div>
-    <div id="tgp-body" style={{ color: 'var(--muted)', fontSize: '13.5px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}></div>
+    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
+      <div id="tgp-title" style={{ fontWeight: '600', fontSize: '14px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}></div>
+      <span style={{ fontSize: '11.5px', color: 'var(--faint)', flex: 'none' }}>now</span>
+    </div>
+    <div id="tgp-body" style={{ color: 'var(--muted)', fontSize: '13px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', marginTop: '1px' }}></div>
   </div>
-  <span className="pbtn" style={{ height: '28px', padding: '0 12px', fontSize: '12px' }}>Reply</span>
 </div>
 <div id="picker" role="menu" hidden></div>
 <div id="toast" role="status" aria-live="polite"></div>
