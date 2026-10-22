@@ -620,25 +620,7 @@ html[data-theme="dark"][data-wp="normal"]{
   background-size: 100% 100%;
   overflow: hidden;
 }
-#conv::after{
-  content: "";
-  position: absolute;
-  left: 0; right: 0; bottom: 0;
-  height: 150px;
-  pointer-events: none;
-  z-index: 1;
-  opacity: 0;
-  background: radial-gradient(ellipse at 35% 100%, rgba(255, 184, 77, 0.55) 0%, rgba(214, 174, 248, 0.35) 48%, transparent 78%);
-  transition: opacity .35s ease;
-}
-#conv.is-typing::after{
-  opacity: 1;
-  animation: iosBottomGlow 2.2s ease-in-out infinite alternate;
-}
-@keyframes iosBottomGlow{
-  0%{transform: scale(1) translateY(0); filter: hue-rotate(0deg)}
-  100%{transform: scale(1.06) translateY(-6px); filter: hue-rotate(12deg)}
-}
+/* Removed bottom color glow on typing — clean typing bubble only */
 
 /* Center-Aligned Floating iOS 26 iMessage Header */
 .chat-bar{
@@ -648,16 +630,28 @@ html[data-theme="dark"][data-wp="normal"]{
   display: grid;
   grid-template-columns: 42px 1fr 42px;
   align-items: start;
-  padding: max(10px, env(safe-area-inset-top)) 14px 10px;
+  padding: max(10px, env(safe-area-inset-top)) 14px 14px;
   min-height: 96px;
-  background: linear-gradient(180deg, rgba(255,255,255,0.22) 0%, rgba(255,255,255,0.06) 68%, transparent 100%);
-  backdrop-filter: blur(18px) saturate(180%);
-  -webkit-backdrop-filter: blur(18px) saturate(180%);
+  background: transparent !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
   border-bottom: 0;
   pointer-events: none;
 }
-html[data-theme="dark"] .chat-bar{
-  background: linear-gradient(180deg, rgba(0,0,0,0.68) 0%, rgba(0,0,0,0.28) 68%, transparent 100%);
+.chat-bar::before{
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(180deg, rgba(255,255,255,0.18) 0%, rgba(255,255,255,0.04) 65%, transparent 100%);
+  backdrop-filter: blur(16px) saturate(180%);
+  -webkit-backdrop-filter: blur(16px) saturate(180%);
+  -webkit-mask-image: linear-gradient(180deg, #000 0%, #000 58%, transparent 100%);
+  mask-image: linear-gradient(180deg, #000 0%, #000 58%, transparent 100%);
+  pointer-events: none;
+}
+html[data-theme="dark"] .chat-bar::before{
+  background: linear-gradient(180deg, rgba(0,0,0,0.52) 0%, rgba(0,0,0,0.18) 65%, transparent 100%);
 }
 .chat-bar > *{ pointer-events: auto; }
 .chat-bar #c-back,
@@ -1199,10 +1193,16 @@ html[data-theme="light"][data-wp="normal"] .tdot{
   padding: 2.5px 8px;
 }
 
-/* 120Hz ProMotion Smoothness Across All Views */
+/* 120Hz ProMotion Smoothness Across All Views (instant scroll positioning on chat open) */
 .scroll{
   -webkit-overflow-scrolling: touch;
-  scroll-behavior: smooth;
+  scroll-behavior: auto;
+}
+.msg{
+  animation: none;
+}
+.msg.live-in{
+  animation: tgMsgIn .2s cubic-bezier(.22, 1, .36, 1);
 }
 #side, #chat, #nav::before, .msg, .bub, .row, dialog{
   backface-visibility: hidden;

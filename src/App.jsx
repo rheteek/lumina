@@ -2463,7 +2463,10 @@ $('#dlg-bg').addEventListener('close', showAdminList);
 /* ═══ Conversation ════════════════════════════════════════════ */
 const msgsEl = $('#msgs'), moreWrap = $('#more-wrap');
 const stuck = () => msgsEl.scrollHeight - msgsEl.scrollTop - msgsEl.clientHeight < 120;
-const toBottom = () => { msgsEl.scrollTop = msgsEl.scrollHeight; };
+const toBottom = () => {
+  msgsEl.style.scrollBehavior = 'auto';
+  msgsEl.scrollTop = msgsEl.scrollHeight;
+};
 function clearRows() { while (msgsEl.lastChild && msgsEl.lastChild !== moreWrap) msgsEl.lastChild.remove(); }
 
 function openChat(uid) {
@@ -2484,14 +2487,17 @@ function openChat(uid) {
 
   const on = (ref, evt, fn) => { ref.on(evt, fn, onDenied); c.offs.push(() => ref.off(evt, fn)); };
 
-  // messages — newest PAGE only; child events deliver each message once
+  // messages — newest PAGE only; hold initial render until batch is ready so chat opens directly at the bottom
+  msgsEl.style.opacity = '0';
   const q = db.ref(base + '/messages').orderByChild('timestamp').limitToLast(PAGE);
   on(q, 'child_added', s => {
     const m = s.val(); if (!m || c.keys.has(s.key)) return;
     c.keys.add(s.key); m.key = s.key;
     if (typeof m.timestamp !== 'number') m.timestamp = Date.now();
     if (expired(m.timestamp)) return;               // older than the limit: never shown (and deleted below)
-    c.queue.push(m); scheduleFlush();
+    m._live = c.ready;
+    c.queue.push(m);
+    if (c.ready) scheduleFlush();
   });
   on(q, 'child_changed', s => {
     const m = s.val(), old = c.msgs.find(x => x.key === s.key);
@@ -2519,10 +2525,15 @@ function openChat(uid) {
   q.once('value').then(s => {
     if (S.cur !== c) return;
     c.hasMore = s.numChildren() >= PAGE;
-    flush(); c.ready = true;
-    moreWrap.hidden = !c.hasMore; toBottom(); markRead();
+    moreWrap.hidden = !c.hasMore;
+    flush();
+    c.ready = true;
+    toBottom();
+    msgsEl.style.opacity = '1';
+    raf(() => { if (S.cur === c) toBottom(); });
+    markRead();
     purgeChat(c.base); scheduleHousekeeping();
-  }).catch(onDenied);
+  }).catch(e => { msgsEl.style.opacity = '1'; onDenied(e); });
 
   // reactions (per-message deltas + mutual heart-hold sync h_<key>), partner typing, partner read-time
   const rr = db.ref(base + '/reactions');
@@ -2620,14 +2631,11 @@ function closeChat() {
 
 function syncTypingRow() {
   const c = S.cur;
-  const convEl = $('#conv');
   let tr = $('#typing-row', msgsEl);
   if (!c || !c.typing) {
-    if (convEl) convEl.classList.remove('is-typing');
     if (tr) tr.remove();
     return;
   }
-  if (convEl) convEl.classList.add('is-typing');
   const nearBottom = stuck();
   if (!tr) {
     tr = document.createElement('div');
@@ -2745,7 +2753,7 @@ function build(m, prev, parent) {
   if (grp && !mine) watchUser(m.uid);
   const seq = !!prev && !prev.sys && sameDay && prev.uid === m.uid && m.timestamp - prev.timestamp < 180000;
   const row = document.createElement('div');
-  row.className = 'msg ' + (mine ? 'mine' : 'theirs') + (seq ? ' seq' : '');
+  row.className = 'msg ' + (mine ? 'mine' : 'theirs') + (seq ? ' seq' : '') + (m._live ? ' live-in' : '');
   row.dataset.key = m.key; row.dataset.ts = m.timestamp;
   const b = document.createElement('div'); b.className = 'bub';
   if (m.del) {                                      // deleted for everyone
