@@ -152,10 +152,8 @@ function syncModeButtons() {
 function applyFrostMode(on, silent) {
   store.set('cognito.frost', on ? 'frost' : 'normal');
   syncModeButtons();
-  if (typeof S !== 'undefined' && S.cur && S.cur.ready) {
-    rerender();
-  }
-  if (!silent && typeof toast === 'function') {
+  if (!silent) {
+    if (S && S.cur && S.cur.ready) rerender();
     toast(on ? '❄️ Frosted 5s Melt Mode enabled' : '💬 Switched to Normal message mode');
   }
 }
@@ -169,7 +167,7 @@ function applyWp(w, silent) {
   const cmWp = $('#cm-wp');
   if (cmWp) cmWp.textContent = mode === 'gradient' ? 'Mode: Presence & Frost ✨ (Change to Normal)' : 'Mode: Normal ⬜ (Switch to Presence & Frost)';
   syncModeButtons();
-  if (typeof S !== 'undefined' && S.cur) paintStatus();
+  if (!silent && S && S.cur) paintStatus();
 }
 applyTheme(currentTheme());
 applyWp(currentWp(), true);
@@ -194,10 +192,12 @@ if ($('#c-normal-btn')) {
     if (currentlyNormal) {
       applyWp('gradient', true);
       applyFrostMode(true, true);
+      if (S.cur) { paintStatus(); if (S.cur.ready) rerender(); }
       toast('❄️ Frosted 5s Melt & Living Presence Wallpaper active');
     } else {
       applyWp('normal', true);
       applyFrostMode(false, true);
+      if (S.cur) { paintStatus(); if (S.cur.ready) rerender(); }
       toast('⬜ Switched to Normal Mode (Normal messages & wallpaper)');
     }
   });
