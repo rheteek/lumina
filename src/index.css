@@ -534,10 +534,12 @@ dialog#dlg-grp-info,dialog#dlg-grp-create{width:min(460px,calc(100vw - 16px));ma
 
 /* ── Fix 10: iOS 26 iMessage Clone (Center Profile Header, Translucent Glass Composer, No Textbox Scrollbar, Bottom Typing Animation & iOS Liquid Glass Tab Transitions) ── */
 :root,html[data-theme="light"]{
-  --chat-wallpaper:
+  --chat-wallpaper-grad:
     radial-gradient(circle at 82% 16%, rgba(255, 198, 76, 0.78) 0%, rgba(255, 198, 76, 0) 46%),
     radial-gradient(circle at 24% 84%, rgba(255, 152, 82, 0.76) 0%, rgba(255, 152, 82, 0) 50%),
     linear-gradient(165deg, #f3c4d8 0%, #dcc5ec 45%, #e5cef5 72%, #f9c89b 100%);
+  --chat-wallpaper-normal: #f2f2f7;
+  --chat-wallpaper: var(--chat-wallpaper-grad);
   --bub-theirs-bg: rgba(106, 90, 108, 0.46);
   --bub-theirs-border: rgba(255, 255, 255, 0.32);
   --bub-theirs-text: #ffffff;
@@ -551,35 +553,65 @@ dialog#dlg-grp-info,dialog#dlg-grp-create{width:min(460px,calc(100vw - 16px));ma
   --hdr-pill-border: rgba(255, 255, 255, 0.64);
   --hdr-pill-text: #ffffff;
 }
+html[data-theme="light"][data-wp="normal"],:root:not([data-theme="dark"])[data-wp="normal"]{
+  --chat-wallpaper: var(--chat-wallpaper-normal);
+  --bub-theirs-bg: rgba(255, 255, 255, 0.86);
+  --bub-theirs-border: rgba(60, 60, 67, 0.12);
+  --bub-theirs-text: #1c1c1e;
+  --bub-theirs-meta: rgba(60, 60, 67, 0.6);
+  --composer-glass: rgba(255, 255, 255, 0.78);
+  --composer-border: rgba(60, 60, 67, 0.16);
+  --composer-text: #1c1c1e;
+  --composer-placeholder: #8e8e93;
+  --hdr-pill-bg: rgba(255, 255, 255, 0.76);
+  --hdr-pill-border: rgba(60, 60, 67, 0.14);
+  --hdr-pill-text: #1c1c1e;
+}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
-  --chat-wallpaper: #000000;
-  --bub-theirs-bg: rgba(44, 44, 48, 0.78);
-  --bub-theirs-border: rgba(255, 255, 255, 0.14);
+  --chat-wallpaper-grad:
+    radial-gradient(circle at 80% 16%, rgba(94, 92, 230, 0.50) 0%, rgba(94, 92, 230, 0) 48%),
+    radial-gradient(circle at 22% 84%, rgba(10, 132, 255, 0.42) 0%, rgba(10, 132, 255, 0) 52%),
+    radial-gradient(circle at 52% 48%, rgba(191, 90, 242, 0.28) 0%, rgba(191, 90, 242, 0) 55%),
+    linear-gradient(165deg, #0b0d1e 0%, #171130 46%, #0d1e38 74%, #090a14 100%);
+  --chat-wallpaper-normal: #000000;
+  --chat-wallpaper: var(--chat-wallpaper-grad);
+  --bub-theirs-bg: rgba(48, 44, 62, 0.62);
+  --bub-theirs-border: rgba(255, 255, 255, 0.18);
   --bub-theirs-text: #f2f2f7;
-  --bub-theirs-meta: rgba(235, 235, 245, 0.6);
+  --bub-theirs-meta: rgba(235, 235, 245, 0.65);
   --bub-mine-grad: linear-gradient(180deg, #19a2ff 0%, #0084ff 100%);
-  --composer-glass: rgba(38, 38, 42, 0.62);
-  --composer-border: rgba(255, 255, 255, 0.2);
+  --composer-glass: rgba(38, 38, 48, 0.52);
+  --composer-border: rgba(255, 255, 255, 0.24);
   --composer-text: #f2f2f7;
-  --composer-placeholder: rgba(235, 235, 245, 0.5);
-  --hdr-pill-bg: rgba(38, 38, 42, 0.66);
-  --hdr-pill-border: rgba(255, 255, 255, 0.2);
+  --composer-placeholder: rgba(235, 235, 245, 0.55);
+  --hdr-pill-bg: rgba(38, 38, 48, 0.56);
+  --hdr-pill-border: rgba(255, 255, 255, 0.24);
   --hdr-pill-text: #f2f2f7;
 }}
 html[data-theme="dark"]{
-  --chat-wallpaper: #000000;
-  --bub-theirs-bg: rgba(44, 44, 48, 0.78);
-  --bub-theirs-border: rgba(255, 255, 255, 0.14);
+  --chat-wallpaper-grad:
+    radial-gradient(circle at 80% 16%, rgba(94, 92, 230, 0.50) 0%, rgba(94, 92, 230, 0) 48%),
+    radial-gradient(circle at 22% 84%, rgba(10, 132, 255, 0.42) 0%, rgba(10, 132, 255, 0) 52%),
+    radial-gradient(circle at 52% 48%, rgba(191, 90, 242, 0.28) 0%, rgba(191, 90, 242, 0) 55%),
+    linear-gradient(165deg, #0b0d1e 0%, #171130 46%, #0d1e38 74%, #090a14 100%);
+  --chat-wallpaper-normal: #000000;
+  --chat-wallpaper: var(--chat-wallpaper-grad);
+  --bub-theirs-bg: rgba(48, 44, 62, 0.62);
+  --bub-theirs-border: rgba(255, 255, 255, 0.18);
   --bub-theirs-text: #f2f2f7;
-  --bub-theirs-meta: rgba(235, 235, 245, 0.6);
+  --bub-theirs-meta: rgba(235, 235, 245, 0.65);
   --bub-mine-grad: linear-gradient(180deg, #19a2ff 0%, #0084ff 100%);
-  --composer-glass: rgba(38, 38, 42, 0.62);
-  --composer-border: rgba(255, 255, 255, 0.2);
+  --composer-glass: rgba(38, 38, 48, 0.52);
+  --composer-border: rgba(255, 255, 255, 0.24);
   --composer-text: #f2f2f7;
-  --composer-placeholder: rgba(235, 235, 245, 0.5);
-  --hdr-pill-bg: rgba(38, 38, 42, 0.66);
-  --hdr-pill-border: rgba(255, 255, 255, 0.2);
+  --composer-placeholder: rgba(235, 235, 245, 0.55);
+  --hdr-pill-bg: rgba(38, 38, 48, 0.56);
+  --hdr-pill-border: rgba(255, 255, 255, 0.24);
   --hdr-pill-text: #f2f2f7;
+}
+html[data-theme="dark"][data-wp="normal"]{
+  --chat-wallpaper: var(--chat-wallpaper-normal);
+  --bub-theirs-bg: rgba(38, 38, 42, 0.85);
 }
 
 /* Light theme warm pastel iMessage mesh background + bottom typing glow */
@@ -947,6 +979,240 @@ html[data-theme="dark"] #nav{
     height: 100%;
     border-radius: 999px;
   }
+}
+
+
+/* ── Fix 11: Heart Hold 3x Vibration, Wallpaper Switcher, 24h Hovering Profile Status & 120Hz Smooth UI ── */
+html[data-theme="light"][data-wp="normal"] .msg-sender-top{
+  color: var(--muted);
+  text-shadow: none;
+}
+html[data-theme="light"][data-wp="normal"] .day,
+html[data-theme="light"][data-wp="normal"] #ttl-note{
+  background: rgba(255, 255, 255, 0.82);
+  color: var(--muted);
+  border-color: var(--line);
+}
+html[data-theme="light"][data-wp="normal"] .tdot{
+  background: var(--muted);
+}
+
+/* Wallpaper Toggle Pill & Segmented Chooser */
+.wp-toggle-pill{
+  height: 38px;
+  padding: 0 13px;
+  border-radius: 999px;
+  background: var(--raised);
+  border: 1px solid var(--line);
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  transition: transform .2s cubic-bezier(.22,1,.36,1), background .2s ease;
+}
+.wp-toggle-pill:hover{ background: var(--hover); }
+.wp-toggle-pill:active{ transform: scale(0.94); }
+.wp-seg{
+  display: inline-flex;
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  gap: 2px;
+}
+.wp-seg button{
+  height: 30px;
+  padding: 0 13px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted);
+  transition: all .22s cubic-bezier(.22,1,.36,1);
+}
+.wp-seg button.on{
+  background: var(--grad);
+  color: #fff;
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--accent) 28%, transparent);
+}
+
+/* Heart Emoji Message & Mutual Hold 3x Vibration Sync */
+.bub.heart-msg{
+  font-size: 38px;
+  line-height: 1.12;
+  padding: 10px 16px 8px;
+  position: relative;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  transition: transform .28s cubic-bezier(.22, 1.25, .36, 1), box-shadow .28s ease, filter .28s ease;
+}
+.bub.heart-msg .meta{
+  float: none;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  margin: 4px 0 -2px;
+  font-size: 10.5px;
+}
+.bub.heart-msg.heart-holding,
+.bub.heart-msg.heart-peer-holding{
+  transform: scale(1.12);
+  box-shadow: 0 0 24px rgba(255, 45, 85, 0.58), inset 0 1px 0 rgba(255, 255, 255, 0.5);
+  animation: heartHoldPulse .75s ease-in-out infinite alternate;
+}
+.bub.heart-msg.heart-sync-active{
+  animation: heartSyncVibrate3x .95s cubic-bezier(.22, 1.2, .36, 1);
+  box-shadow: 0 0 36px rgba(255, 45, 85, 0.88), 0 0 64px rgba(255, 45, 85, 0.45);
+}
+@keyframes heartHoldPulse{
+  0%{ transform: scale(1.08); filter: drop-shadow(0 0 6px rgba(255,45,85,.45)); }
+  100%{ transform: scale(1.18); filter: drop-shadow(0 0 16px rgba(255,45,85,.85)); }
+}
+@keyframes heartSyncVibrate3x{
+  0%{ transform: scale(1); }
+  14%{ transform: scale(1.34) rotate(-6deg); }
+  28%{ transform: scale(1.06) rotate(4deg); }
+  44%{ transform: scale(1.36) rotate(-5deg); }
+  58%{ transform: scale(1.06) rotate(4deg); }
+  74%{ transform: scale(1.40) rotate(-4deg); }
+  88%{ transform: scale(1.08) rotate(2deg); }
+  100%{ transform: scale(1); }
+}
+.heart-hold-pill{
+  position: absolute;
+  top: -26px;
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  background: rgba(255, 45, 85, 0.9);
+  color: #fff;
+  box-shadow: 0 4px 12px rgba(255, 45, 85, 0.4);
+  pointer-events: none;
+  z-index: 6;
+  animation: tgPopIn .18s cubic-bezier(.22, 1, .36, 1);
+}
+
+/* 24-Hour Hovering Profile Status Thought-Bubble (Instagram Notes / Liquid Glass Style) */
+#strip{
+  padding-top: 24px;
+  padding-bottom: 10px;
+}
+.story{
+  position: relative;
+  overflow: visible;
+}
+.prof-st-bubble{
+  position: absolute;
+  top: -20px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 6;
+  max-width: 96px;
+  padding: 4px 9px;
+  border-radius: 14px;
+  background: var(--glass-strong);
+  backdrop-filter: blur(22px) saturate(190%);
+  -webkit-backdrop-filter: blur(22px) saturate(190%);
+  border: 1px solid var(--glass-border);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.45);
+  color: var(--text);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: center;
+  pointer-events: auto;
+  cursor: pointer;
+  animation: floatNote 3.2s ease-in-out infinite alternate;
+}
+.prof-st-bubble.placeholder{
+  color: var(--muted);
+  font-weight: 500;
+  opacity: 0.9;
+}
+.prof-st-bubble::before{
+  content: "";
+  position: absolute;
+  bottom: -4px;
+  left: 50%;
+  transform: translateX(-4px);
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--glass-strong);
+  border: 1px solid var(--glass-border);
+}
+.prof-st-bubble::after{
+  content: "";
+  position: absolute;
+  bottom: -8px;
+  left: 50%;
+  transform: translateX(1px);
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--glass-strong);
+}
+@keyframes floatNote{
+  0%{ transform: translateX(-50%) translateY(0); }
+  100%{ transform: translateX(-50%) translateY(-3px); }
+}
+
+/* Large Hovering Status Bubble on Profile Hero (#v-profile) & Profile Card (#dlg-card) */
+.pf-card-hero{
+  padding-top: 38px;
+  position: relative;
+}
+.avbtn{
+  position: relative;
+  overflow: visible;
+}
+.pcard-av-wrap{
+  position: relative;
+  overflow: visible;
+}
+.prof-st-bubble.lg-bubble{
+  top: -26px;
+  max-width: 210px;
+  padding: 6px 14px;
+  border-radius: 18px;
+  font-size: 12.5px;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.55);
+}
+#c-av{
+  position: relative;
+  display: inline-flex;
+  justify-content: center;
+}
+#c-av .prof-st-bubble{
+  top: -14px;
+  max-width: 140px;
+  font-size: 10.5px;
+  padding: 2.5px 8px;
+}
+
+/* 120Hz ProMotion Smoothness Across All Views */
+.scroll{
+  -webkit-overflow-scrolling: touch;
+  scroll-behavior: smooth;
+}
+#side, #chat, #nav::before, .msg, .bub, .row, dialog{
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+.btn, .pbtn, .icon, .story{
+  transition: transform .2s cubic-bezier(.22, 1, .36, 1), background .18s ease, opacity .18s ease, box-shadow .18s ease;
+}
+.btn:active:not(:disabled), .pbtn:active:not(:disabled), .icon:active:not(:disabled), .story:active{
+  transform: scale(0.94);
 }
 
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}

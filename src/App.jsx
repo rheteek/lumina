@@ -122,11 +122,34 @@ function applyTheme(t) {
   if (btn) btn.title = t === 'dark' ? 'Switch to Bright theme' : 'Switch to Dark Black theme';
   $$('meta[name="theme-color"]').forEach(m => { m.content = t === 'dark' ? '#000000' : '#ffffff'; });
 }
+function currentWp() {
+  const saved = store.get('cognito.wp');
+  return saved === 'normal' ? 'normal' : 'gradient';
+}
+function applyWp(w) {
+  const mode = w === 'normal' ? 'normal' : 'gradient';
+  document.documentElement.dataset.wp = mode;
+  store.set('cognito.wp', mode);
+  const wpBtn = $('#wp-btn');
+  if (wpBtn) wpBtn.textContent = mode === 'gradient' ? '✨ Gradient' : '⬜ Normal';
+  $$('#pf-wp-seg button').forEach(b => b.classList.toggle('on', b.dataset.wp === mode));
+  const cmWp = $('#cm-wp');
+  if (cmWp) cmWp.textContent = mode === 'gradient' ? 'Wallpaper: Gradient ✨ (Switch to Normal)' : 'Wallpaper: Normal ⬜ (Switch to Gradient)';
+}
 applyTheme(currentTheme());
+applyWp(currentWp());
 $('#theme-btn').addEventListener('click', () => {
   if (navigator.vibrate) navigator.vibrate(8);
   applyTheme(currentTheme() === 'dark' ? 'light' : 'dark');
 });
+$('#wp-btn').addEventListener('click', () => {
+  if (navigator.vibrate) navigator.vibrate(8);
+  applyWp(currentWp() === 'gradient' ? 'normal' : 'gradient');
+});
+$$('#pf-wp-seg button').forEach(b => b.addEventListener('click', () => {
+  if (navigator.vibrate) navigator.vibrate(8);
+  applyWp(b.dataset.wp);
+}));
 
 /* ═══ State ═══════════════════════════════════════════════════ */
 const S = {
@@ -731,6 +754,9 @@ function watchStatus(uid) {
       if (!S.statuses.has(uid)) closeStatusView();
       else renderStatusSlide(uid);
     }
+    if (S.me && uid === S.me.uid) paintProfile();
+    if (S.cur && S.cur.uid === uid) paintHeader();
+    if ($('#dlg-card').open && $('#pcard').dataset.uid === uid) openCard(uid);
     schedule(); scheduleHousekeeping();
   };
   const metaFn = s => {
@@ -1117,6 +1143,11 @@ function activeFriendsWithStatus() {
       return (sb.ts || 0) - (sa.ts || 0);
     });
 }
+function activeStatusText(uid) {
+  const st = S.statuses.get(uid);
+  if (!st || !st.ts || expired(st.ts)) return '';
+  return st.type === 'image' ? '📷 Photo' : (st.text || '').trim();
+}
 function renderStrip() {
   if (!S.me) return;
   const strip = $('#strip');
@@ -1124,17 +1155,21 @@ function renderStrip() {
   strip.hidden = false;
   const mySt = S.statuses.get(S.me.uid);
   const hasMine = !!(mySt && mySt.ts && !expired(mySt.ts));
+  const myTxt = activeStatusText(S.me.uid);
   const friends = activeFriendsWithStatus();
-  const sig = (hasMine ? '1:' + mySt.ts : '0') + '|' +
-    friends.map(u => { const st = S.statuses.get(u); return u + ':' + st.ts + ':' + (isStSeen(u, st.ts) ? 1 : 0) + ':' + nameOf(u); }).join(',');
+  const sig = (hasMine ? '1:' + mySt.ts + ':' + myTxt : '0') + '|' +
+    friends.map(u => { const st = S.statuses.get(u); return u + ':' + st.ts + ':' + activeStatusText(u) + ':' + (isStSeen(u, st.ts) ? 1 : 0) + ':' + nameOf(u); }).join(',');
   if (sig === stripSig) return;
   stripSig = sig; strip.textContent = '';
 
-  // 1. My status item (always first so user can post or view their status)
+  // 1. My status item (with hovering 24h status thought-bubble)
   const meBtn = document.createElement('button');
   meBtn.type = 'button';
   meBtn.className = 'story ' + (hasMine ? 'has-status' : 'add-status');
   meBtn.dataset.uid = S.me.uid;
+  const meNote = document.createElement('span');
+  meNote.className = 'prof-st-bubble' + (hasMine ? '' : ' placeholder');
+  meNote.textContent = hasMine ? myTxt : 'Note…';
   const meAv = avw(S.me.uid, 52);
   if (!hasMine) {
     const plus = document.createElement('i');
@@ -1143,18 +1178,25 @@ function renderStrip() {
   }
   const meLbl = document.createElement('span');
   meLbl.textContent = hasMine ? 'My status' : 'Add status';
-  meBtn.append(meAv, meLbl);
+  meBtn.append(meNote, meAv, meLbl);
   strip.appendChild(meBtn);
 
-  // 2. Friends' active 24h statuses
+  // 2. Friends' active 24h statuses (with hovering 24h status thought-bubble)
   friends.forEach(u => {
     const st = S.statuses.get(u);
     const seen = isStSeen(u, st.ts);
+    const fTxt = activeStatusText(u);
     const b = document.createElement('button');
     b.type = 'button';
     b.className = 'story has-status' + (seen ? ' seen' : '');
     b.dataset.uid = u;
-    b.title = st.type === 'text' ? (st.text || 'Status') : '📷 Photo status';
+    b.title = fTxt || 'Status';
+    if (fTxt) {
+      const fNote = document.createElement('span');
+      fNote.className = 'prof-st-bubble';
+      fNote.textContent = fTxt;
+      b.appendChild(fNote);
+    }
     const n = document.createElement('span');
     n.textContent = firstName(nameOf(u));
     b.append(avw(u, 52), n);
@@ -2056,6 +2098,16 @@ function openCard(uid) {
   banner.appendChild(closeBtn);
 
   const avWrap = document.createElement('div'); avWrap.className = 'pcard-av-wrap';
+  const stTxt = activeStatusText(uid);
+  if (stTxt) {
+    const hb = document.createElement('button');
+    hb.type = 'button';
+    hb.className = 'prof-st-bubble lg-bubble';
+    hb.textContent = '💭 ' + stTxt;
+    hb.title = 'Tap to view 24h status';
+    hb.addEventListener('click', e => { e.stopPropagation(); $('#dlg-card').close(); openStatusView(uid); });
+    avWrap.appendChild(hb);
+  }
   avWrap.appendChild(avw(uid, 108));
 
   const nm = document.createElement('div'); nm.className = 'nm'; paintName(nm, uid);
@@ -2065,15 +2117,10 @@ function openCard(uid) {
   const st = document.createElement('span'); st.className = 'pcard-st'; st.id = 'card-st'; st.hidden = true;
   pills.append(un, st);
 
-  const bioBox = document.createElement('div');
-  const bioTxt = (u.bio || '').trim();
-  bioBox.className = 'pcard-bio' + (bioTxt ? '' : ' empty-bio');
-  bioBox.textContent = bioTxt || 'No bio added yet.';
-
   const act = document.createElement('div'); act.className = 'cardact pact'; act.dataset.uid = uid; act.dataset.big = '1';
   paintActions(act, uid, true);
 
-  card.append(banner, avWrap, nm, pills, bioBox, act);
+  card.append(banner, avWrap, nm, pills, act);
   ensureSent(uid);
   if (!$('#dlg-card').open) $('#dlg-card').showModal();
 
@@ -2093,7 +2140,7 @@ $('#dlg-card').addEventListener('click', e => { if (e.target.id === 'dlg-card') 
 function paintPeople() {
   if (!S.me) return;
   const q = (S.fq || '').trim().replace(/^@/, '').toLowerCase();
-  const match = u => !q || ((u.name || '') + ' ' + (u.username || '') + ' ' + (u.bio || '')).toLowerCase().includes(q);
+  const match = u => !q || ((u.name || '') + ' ' + (u.username || '') + ' ' + activeStatusText(u.uid)).toLowerCase().includes(q);
   const reqEntries = [...S.incoming.entries()]
     .map(([uid, meta]) => ({ u: S.users.get(uid) || { uid }, meta }))
     .filter(({ u }) => match(u))
@@ -2101,7 +2148,10 @@ function paintPeople() {
   $('#req-block').hidden = !reqEntries.length;
   $('#rq-n').textContent = reqEntries.length ? '(' + reqEntries.length + ')' : '';
   const rl = $('#req-list'); rl.textContent = '';
-  reqEntries.forEach(({ u }) => rl.appendChild(personRow(u, '@' + (u.username || 'unknown') + (u.bio ? ' · ' + u.bio : ''))));
+  reqEntries.forEach(({ u }) => {
+    const stTxt = activeStatusText(u.uid);
+    rl.appendChild(personRow(u, '@' + (u.username || 'unknown') + (stTxt ? ' · 💭 ' + stTxt : '')));
+  });
 
   const fl = $('#fr-list'); fl.textContent = '';
   const allFriends = [...S.contacts.keys()].map(id => S.users.get(id)).filter(u => u && !S.blocked.has(u.uid) && !S.disabled.has(u.uid));
@@ -2116,7 +2166,8 @@ function paintPeople() {
       : '<strong>No friends yet</strong>Search for a username on the Chats tab to send a request.';
   }
   friends.forEach(u => {
-    const sub = '@' + (u.username || '') + (isOnline(u.uid) ? ' · Online' : '') + (u.bio ? ' · ' + u.bio : '');
+    const stTxt = activeStatusText(u.uid);
+    const sub = '@' + (u.username || '') + (isOnline(u.uid) ? ' · Online' : '') + (stTxt ? ' · 💭 ' + stTxt : '');
     fl.appendChild(personRow(u, sub));
   });
   paintBadges();
@@ -2473,11 +2524,19 @@ function openChat(uid) {
     purgeChat(c.base); scheduleHousekeeping();
   }).catch(onDenied);
 
-  // reactions (per-message deltas), partner typing, partner read-time
+  // reactions (per-message deltas + mutual heart-hold sync h_<key>), partner typing, partner read-time
   const rr = db.ref(base + '/reactions');
-  const rset = s => { c.reacts[s.key] = s.val(); paintReacts(s.key); };
+  const rset = s => {
+    c.reacts[s.key] = s.val();
+    if (s.key.startsWith('h_')) syncHeartHoldState(s.key.slice(2));
+    else paintReacts(s.key);
+  };
   on(rr, 'child_added', rset); on(rr, 'child_changed', rset);
-  on(rr, 'child_removed', s => { delete c.reacts[s.key]; paintReacts(s.key); });
+  on(rr, 'child_removed', s => {
+    delete c.reacts[s.key];
+    if (s.key.startsWith('h_')) syncHeartHoldState(s.key.slice(2));
+    else paintReacts(s.key);
+  });
   on(db.ref(base + '/typing/' + uid), 'value', s => { c.typing = !!s.val(); paintStatus(); });
   on(db.ref(base + '/read/' + uid), 'value', s => {
     c.partnerRead = s.val() || 0;
@@ -2550,6 +2609,7 @@ function paintComposer() {
 
 function closeChat() {
   const c = S.cur; if (!c) return;
+  endHeartHold();
   stopTyping(c);
   c.offs.forEach(f => { try { f(); } catch {} });
   cancelAnimationFrame(c.raf);
@@ -2585,7 +2645,22 @@ function paintHeader() {
   const c = S.cur; if (!c) return;
   paintName($('#c-name'), c.uid);
   const slot = $('#c-av');
-  if (!slot.firstChild || slot.firstChild.dataset.uid !== c.uid) slot.replaceChildren(avw(c.uid, 50));
+  const curAv = slot.querySelector('.avw');
+  if (!curAv || curAv.dataset.uid !== c.uid) slot.replaceChildren(avw(c.uid, 50));
+  let hb = slot.querySelector('.prof-st-bubble');
+  const stTxt = !isGroup(c.uid) ? activeStatusText(c.uid) : '';
+  if (stTxt) {
+    if (!hb) {
+      hb = document.createElement('button');
+      hb.type = 'button';
+      hb.className = 'prof-st-bubble';
+      hb.addEventListener('click', e => { e.stopPropagation(); if (S.cur) openStatusView(S.cur.uid); });
+      slot.prepend(hb);
+    }
+    hb.textContent = stTxt;
+  } else if (hb) {
+    hb.remove();
+  }
   paintStatus();
 }
 function paintStatus() {
@@ -2691,7 +2766,13 @@ function build(m, prev, parent) {
       if (m.iw && m.ih) im.style.aspectRatio = m.iw + ' / ' + m.ih;
       b.appendChild(im);
       if (m.text) { const cap = document.createElement('div'); cap.className = 'cap'; linkify(cap, m.text); b.appendChild(cap); }
-    } else linkify(b, m.text || '');
+    } else {
+      if (isHeartEmojiMsg(m.text)) {
+        b.classList.add('heart-msg');
+        row.dataset.heart = '1';
+      }
+      linkify(b, m.text || '');
+    }
   }
   const meta = document.createElement('span'); meta.className = 'meta';
   if (m.edited && !m.del) { const ed = document.createElement('em'); ed.className = 'ed-tag'; ed.textContent = 'edited'; meta.appendChild(ed); }
@@ -2718,6 +2799,7 @@ function build(m, prev, parent) {
   parent.appendChild(row);
   c.els.set(m.key, row);
   tickState(row); paintReacts(m.key);
+  if (row.dataset.heart === '1') syncHeartHoldState(m.key);
 }
 function tickState(row) {
   const k = row.querySelector('.tick'), c = S.cur; if (!k || !c) return;
@@ -3095,14 +3177,118 @@ function openPicker(row) {
   p.style.left = x + 'px'; p.style.top = y + 'px';
 }
 function closePicker() { $('#picker').hidden = true; }
-let lp = null, swipe = null;
+const HEART_EMOJI_RE = /^(?:❤️|❤|♥️|♥|💖|💗|💓|💞|💕|💘|💝|🩷|🧡|💛|💚|💙|🩵|💜|🖤|🩶|🤍|🤎|❣️|🫶|🫀|\u2764|\u2665|\uFE0F|\s)+$/u;
+function isHeartEmojiMsg(txt) {
+  const s = String(txt || '').trim();
+  return s.length > 0 && s.length <= 24 && HEART_EMOJI_RE.test(s);
+}
+let activeHeartHold = null;
+const syncedHeartBursts = new Set();
+
+function vibrate3Times() {
+  try {
+    if (navigator.vibrate) navigator.vibrate([200, 110, 200, 110, 240]);
+  } catch {}
+  try {
+    if (window.CognitoAndroid && window.CognitoAndroid.vibrate) {
+      window.CognitoAndroid.vibrate(200);
+      setTimeout(() => { try { window.CognitoAndroid.vibrate(200); } catch {} }, 310);
+      setTimeout(() => { try { window.CognitoAndroid.vibrate(240); } catch {} }, 620);
+    }
+  } catch {}
+  // Subtle 3-beat heartbeat audio-haptic pulse
+  if (prefs.sound && ac) {
+    try {
+      ac.resume();
+      [0, 0.31, 0.62].forEach(offset => {
+        const t = ac.currentTime + offset, o = ac.createOscillator(), g = ac.createGain();
+        o.type = 'sine';
+        o.frequency.setValueAtTime(110, t);
+        o.frequency.exponentialRampToValueAtTime(55, t + 0.16);
+        g.gain.setValueAtTime(0.001, t);
+        g.gain.exponentialRampToValueAtTime(0.18, t + 0.03);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + 0.18);
+        o.connect(g); g.connect(ac.destination);
+        o.start(t); o.stop(t + 0.19);
+      });
+    } catch {}
+  }
+}
+
+function syncHeartHoldState(key) {
+  const c = S.cur; if (!c) return;
+  const row = c.els.get(key); if (!row) return;
+  const b = row.querySelector('.bub.heart-msg'); if (!b) return;
+  const holdersObj = c.reacts['h_' + key] || {};
+  const holderUids = Object.keys(holdersObj).filter(u => holdersObj[u]);
+  const iAmHolding = !!(S.me && holdersObj[S.me.uid]);
+  const peerHolding = holderUids.some(u => !S.me || u !== S.me.uid);
+  const bothHolding = iAmHolding && peerHolding;
+
+  b.classList.toggle('heart-holding', iAmHolding);
+  b.classList.toggle('heart-peer-holding', peerHolding);
+
+  let pill = b.querySelector('.heart-hold-pill');
+  if (holderUids.length > 0) {
+    if (!pill) {
+      pill = document.createElement('span');
+      pill.className = 'heart-hold-pill';
+      b.appendChild(pill);
+    }
+    pill.textContent = bothHolding ? '❤️ Connected ×3!' : (iAmHolding ? 'Holding ❤️…' : 'Hold ❤️ together!');
+  } else if (pill) {
+    pill.remove();
+  }
+
+  if (bothHolding) {
+    if (!syncedHeartBursts.has(key)) {
+      syncedHeartBursts.add(key);
+      b.classList.remove('heart-sync-active');
+      void b.offsetWidth;
+      b.classList.add('heart-sync-active');
+      vibrate3Times();
+      toast('❤️ Heart synced! Vibrating 3×');
+    }
+  } else {
+    syncedHeartBursts.delete(key);
+    b.classList.remove('heart-sync-active');
+  }
+}
+
+function startHeartHold(c, key) {
+  if (!c || !S.me || !key) return;
+  endHeartHold();
+  const ref = db.ref(c.base + '/reactions/h_' + key + '/' + S.me.uid);
+  activeHeartHold = { c, key, ref };
+  if (navigator.vibrate) navigator.vibrate(18);
+  ref.onDisconnect().remove().catch(() => {});
+  ref.set('1').catch(() => {});
+  c.reacts['h_' + key] = { ...(c.reacts['h_' + key] || {}), [S.me.uid]: '1' };
+  syncHeartHoldState(key);
+}
+
+function endHeartHold() {
+  if (!activeHeartHold) return;
+  const { c, key, ref } = activeHeartHold;
+  activeHeartHold = null;
+  ref.onDisconnect().cancel().catch(() => {});
+  ref.remove().catch(() => {});
+  if (c && c.reacts['h_' + key] && S.me) {
+    delete c.reacts['h_' + key][S.me.uid];
+    syncHeartHoldState(key);
+  }
+}
+
+let lp = null, swipe = null, lastHeartTap = { key: '', ts: 0 };
 const cancelLP = () => {
   if (lp) {
     if (lp.b) lp.b.classList.remove('holding');
     clearTimeout(lp.t); lp = null;
   }
+  endHeartHold();
 };
 const endSwipe = trigger => {
+  endHeartHold();
   if (!swipe) return;
   const { row, key, ready } = swipe;
   swipe = null;
@@ -3117,18 +3303,33 @@ function beginSlideGesture(target, cx, cy) {
   const b = target.closest('.bub'); if (!b) return;
   const row = b.closest('.msg');
   if (!row || row.classList.contains('gone')) return;
+  const key = row.dataset.key;
+  const isHeart = row.dataset.heart === '1';
+  if (isHeart) {
+    const now = Date.now();
+    if (lastHeartTap.key === key && now - lastHeartTap.ts < 320) {
+      lastHeartTap = { key: '', ts: 0 };
+      openPicker(row);
+      return;
+    }
+    lastHeartTap = { key, ts: now };
+  }
   b.classList.add('holding');
   cancelLP();
   lp = {
     x: cx, y: cy, b,
     t: setTimeout(() => {
-      b.classList.remove('holding');
       lp = null; swipe = null; lpAt = Date.now();
-      openPicker(row);
-      if (navigator.vibrate) navigator.vibrate(8);
-    }, 440),
+      if (isHeart && S.cur) {
+        startHeartHold(S.cur, key);
+      } else {
+        b.classList.remove('holding');
+        openPicker(row);
+        if (navigator.vibrate) navigator.vibrate(8);
+      }
+    }, isHeart ? 160 : 440),
   };
-  swipe = { row, key: row.dataset.key, x: cx, y: cy, active: false, ready: false };
+  swipe = { row, key, x: cx, y: cy, active: false, ready: false };
 }
 function moveSlideGesture(cx, cy, ev) {
   if (lp && Math.hypot(cx - lp.x, cy - lp.y) > 10) cancelLP();
@@ -3246,6 +3447,8 @@ $('#c-more').addEventListener('click', () => {
   const grp = isGroup(c.uid), ix = S.index.get(c.uid) || {};
   $('#cm-title').textContent = nameOf(c.uid);
   $('#cm-pin').textContent = ix.pinned ? 'Unpin chat' : 'Pin chat 📌';
+  const cmWp = $('#cm-wp');
+  if (cmWp) cmWp.textContent = currentWp() === 'gradient' ? 'Wallpaper: Gradient ✨ (Switch to Normal)' : 'Wallpaper: Normal ⬜ (Switch to Gradient)';
   $('#cm-profile').textContent = grp ? 'Group info & members' : 'View profile';
   const b = $('#cm-block');
   b.hidden = grp;
@@ -3264,6 +3467,10 @@ $('#c-more').addEventListener('click', () => {
 });
 $('#cm-x').addEventListener('click', () => $('#dlg-chat').close());
 $('#cm-pin').addEventListener('click', () => { const c = S.cur; $('#dlg-chat').close(); if (c) togglePinChat(c.uid); });
+$('#cm-wp').addEventListener('click', () => {
+  applyWp(currentWp() === 'gradient' ? 'normal' : 'gradient');
+  $('#dlg-chat').close();
+});
 $('#cm-profile').addEventListener('click', () => {
   const c = S.cur; $('#dlg-chat').close(); if (!c) return;
   if (isGroup(c.uid)) openGroupInfo(c.uid); else openCard(c.uid);
@@ -3441,9 +3648,10 @@ function updateSave() {
   if (!S.me) return;
   const v = $('#pf-name').value.trim();
   $('#pf-save').hidden = !v || v === S.me.name;
-  const rec = S.users.get(S.me.uid) || {};
-  const bv = $('#pf-bio').value.trim();
-  $('#pf-bio-save').hidden = bv === (rec.bio || '');
+  const curSt = activeStatusText(S.me.uid);
+  const sv = ($('#pf-st-note') ? $('#pf-st-note').value.trim() : '');
+  if ($('#pf-st-save')) $('#pf-st-save').hidden = !sv || sv === curSt;
+  if ($('#pf-st-clear')) $('#pf-st-clear').hidden = !curSt || (sv && sv !== curSt);
 }
 function paintProfile() {
   if (!S.me) return;
@@ -3456,9 +3664,14 @@ function paintProfile() {
   if (!nameDirty) $('#pf-name').value = S.me.name;
   $('#pf-email').textContent = S.me.email;
   const rec = S.users.get(S.me.uid) || {};
-  if (!bioDirty) $('#pf-bio').value = rec.bio || '';
-  const bioSub = $('#pf-bio-sub');
-  if (bioSub) { bioSub.textContent = rec.bio || ''; bioSub.hidden = !rec.bio; }
+  const myStTxt = activeStatusText(S.me.uid);
+  const stInp = $('#pf-st-note');
+  if (stInp && !bioDirty) stInp.value = myStTxt === '📷 Photo' ? '' : myStTxt;
+  const hoverSt = $('#pf-hover-st');
+  if (hoverSt) {
+    hoverSt.textContent = myStTxt ? ('💭 ' + myStTxt) : '💭 Add 24h status…';
+    hoverSt.classList.toggle('placeholder', !myStTxt);
+  }
   $('#pf-un').textContent = rec.username ? '@' + rec.username : 'Not set';
   $('#pf-remove').hidden = !S.photos.get(S.me.uid);
   updateSave();
@@ -3472,20 +3685,39 @@ function paintProfile() {
 }
 $('#pf-name').addEventListener('input', () => { nameDirty = true; updateSave(); });
 $('#pf-save').addEventListener('click', saveName);
-$('#pf-bio').addEventListener('input', () => { bioDirty = true; updateSave(); });
-$('#pf-bio-save').addEventListener('click', saveBio);
-$('#pf-bio').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); saveBio(); } });
-async function saveBio() {
+$('#pf-hover-st').addEventListener('click', () => {
+  const mySt = S.statuses.get(S.me.uid);
+  if (mySt && mySt.ts && !expired(mySt.ts)) openStatusView(S.me.uid);
+  else openStatusCreate();
+});
+$('#pf-st-note').addEventListener('input', () => { bioDirty = true; updateSave(); });
+$('#pf-st-save').addEventListener('click', saveStatusNote);
+$('#pf-st-note').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); saveStatusNote(); } });
+$('#pf-st-clear').addEventListener('click', async () => {
   if (!S.me) return;
-  const bio = $('#pf-bio').value.trim().slice(0, 160);
   try {
-    await db.ref('users/' + S.me.uid + '/bio').set(bio || null);
-    const rec = S.users.get(S.me.uid) || { uid: S.me.uid };
-    rec.bio = bio || undefined;
-    S.users.set(S.me.uid, rec);
+    const uid = S.me.uid;
+    await db.ref('statuses/' + uid).remove();
+    await db.ref('statusMeta/' + uid).remove().catch(() => {});
+    S.statuses.delete(uid); S.statusMeta.delete(uid);
     bioDirty = false;
-    paintProfile();
-  } catch (e) { onDenied(e); toast('Couldn’t save your bio.', true); }
+    if ($('#pf-st-note')) $('#pf-st-note').value = '';
+    paintProfile(); schedule();
+    toast('24h status cleared');
+  } catch (e) { onDenied(e); toast('Couldn’t clear status.', true); }
+});
+async function saveStatusNote() {
+  if (!S.me) return;
+  const txt = $('#pf-st-note').value.trim().slice(0, 60);
+  if (!txt) return;
+  const uid = S.me.uid;
+  try {
+    await db.ref('statusMeta/' + uid).remove().catch(() => {});
+    await db.ref('statuses/' + uid).set({ uid, ts: TS, type: 'text', text: txt, bg: '0' });
+    bioDirty = false;
+    paintProfile(); schedule();
+    toast('24h status posted — hovering on your profile!');
+  } catch (e) { onDenied(e); toast('Couldn’t post 24h status.', true); }
 }
 $('#pf-install').addEventListener('click', async () => {
   if ('Notification' in window && Notification.permission === 'default') {
@@ -3878,15 +4110,18 @@ export default function App() {
     <section id="v-profile" className="page" hidden>
       <header className="bar">
         <h1>Settings</h1>
+        <button className="wp-toggle-pill" id="wp-btn" type="button" title="Choose Gradient or Normal chat wallpaper">✨ Gradient</button>
         <button className="theme-toggle" id="theme-btn" type="button" title="Switch theme" aria-label="Toggle dark or light theme">
           <svg className="ic" id="theme-ic"><use href="#i-moon"/></svg>
         </button>
       </header>
       <div className="pad scroll">
         <div className="pf-card-hero">
-          <button className="avbtn" id="pf-av" aria-label="Change photo"><span className="cam"><svg className="ic"><use href="#i-cam"/></svg></span></button>
+          <div style={{ position: 'relative', display: 'inline-flex', justifyContent: 'center' }}>
+            <button type="button" className="prof-st-bubble lg-bubble placeholder" id="pf-hover-st">💭 Add 24h status…</button>
+            <button className="avbtn" id="pf-av" aria-label="Change photo"><span className="cam"><svg className="ic"><use href="#i-cam"/></svg></span></button>
+          </div>
           <div className="pf-name-big" id="pf-title"></div>
-          <div className="pf-bio-sub" id="pf-bio-sub" hidden></div>
           <div className="pf-actions">
             <button className="link" id="pf-change">Set new photo</button>
             <button className="link danger" id="pf-remove" hidden>Remove photo</button>
@@ -3894,12 +4129,23 @@ export default function App() {
           <input type="file" id="pf-file" accept="image/*" hidden />
         </div>
 
-        <div className="pf-sec-title">Account</div>
+        <div className="pf-sec-title">Account &amp; 24h Status</div>
         <div className="group">
           <label className="field"><span>Name</span><input id="pf-name" maxLength="40" autoComplete="name" placeholder="Your name" /><button className="btn primary" id="pf-save" type="button" hidden>Save</button></label>
-          <label className="field"><span>Bio</span><input id="pf-bio" maxLength="160" autoComplete="off" placeholder="Write a short bio…" /><button className="btn primary" id="pf-bio-save" type="button" hidden>Save</button></label>
+          <label className="field"><span>Status</span><input id="pf-st-note" maxLength="60" autoComplete="off" placeholder="Share a 24h status note…" /><button className="btn primary" id="pf-st-save" type="button" hidden>Post</button><button className="btn" id="pf-st-clear" type="button" hidden>Clear</button></label>
           <div className="field"><span>Username</span><div className="val" id="pf-un"></div><button className="btn" id="pf-un-btn" type="button">Change</button></div>
           <div className="field"><span>Email</span><div className="val" id="pf-email"></div><button className="btn" id="pf-em-btn" type="button">Change</button></div>
+        </div>
+
+        <div className="pf-sec-title">Appearance</div>
+        <div className="group">
+          <div className="field sel2">
+            <span>Chat wallpaper</span>
+            <div className="wp-seg" id="pf-wp-seg">
+              <button type="button" data-wp="gradient" className="on">Gradient</button>
+              <button type="button" data-wp="normal">Normal</button>
+            </div>
+          </div>
         </div>
 
         <div className="pf-sec-title">Privacy &amp; Security</div>
@@ -4048,6 +4294,7 @@ export default function App() {
   <div className="dlg-h"><h2 id="cm-title"></h2><button className="icon" id="cm-x" aria-label="Close"><svg className="ic"><use href="#i-x"/></svg></button></div>
   <div className="dlg-b">
     <button className="btn" id="cm-pin" type="button">Pin chat</button>
+    <button className="btn" id="cm-wp" type="button">Wallpaper: Gradient ✨</button>
     <button className="btn" id="cm-profile" type="button">View profile</button>
     <button className="btn warn" id="cm-del" type="button">Delete chat</button>
     <button className="btn warn" id="cm-block" type="button">Block</button>
