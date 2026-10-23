@@ -280,7 +280,10 @@ function paint(w) {
     const t = initials(nameOf(uid));
     if (av.textContent !== t || av.firstElementChild) av.textContent = t;
   }
-  w.classList.toggle('on', S.me && uid !== S.me.uid && isOnline(uid));
+  const on = S.me && uid !== S.me.uid && isOnline(uid);
+  const inDm = !!(S.me && uid !== S.me.uid && S.cur && S.cur.uid === uid && S.cur.partnerInChat);
+  w.classList.toggle('on', on);
+  w.classList.toggle('in-dm', inDm);
 }
 function refreshAvatars(uid) {
   $$('.avw').forEach(w => { if (!uid || w.dataset.uid === uid) paint(w); });
@@ -979,7 +982,7 @@ async function migrateLegacyPhoto() {
     const uid = S.me.uid;
     const d = (await db.ref('users/' + uid + '/photoURL').once('value')).val();
     if (d && typeof d === 'string') {
-      await db.ref().update({ ['photos/' + uid]: d, ['users/' + uid + '/pv']: Date.now(), ['users/' + uid + '/photoURL']: null });
+      await db.ref().update({ ['photos/' + uid]: d, ['users/' + uid + '/pv']: TS, ['users/' + uid + '/photoURL']: null });
     }
   } catch {}
 }
@@ -1518,7 +1521,7 @@ const cancelRowLP = () => {
 async function togglePinChat(uid) {
   if (!S.me || !uid) return;
   const ix = S.index.get(uid) || {};
-  const next = ix.pinned ? null : Date.now();
+  const next = ix.pinned ? null : TS;
   try {
     await db.ref('userChats/' + S.me.uid + '/' + uid + '/pinned').set(next);
     toast(next ? 'Chat pinned to top 📌' : 'Chat unpinned');
@@ -2136,10 +2139,15 @@ function openCard(uid) {
   if (typeof updateConvHeartDimState === 'function') updateConvHeartDimState();
 
   const applySt = p => {
-    const txt = seenLine(p);
+    const inDm = !!(S.cur && S.cur.uid === uid && (S.cur.partnerInChat || S.cur.typing));
+    const online = !!(inDm || (p && p.online));
+    const txt = inDm ? 'In chat' : seenLine(p);
     st.textContent = txt;
     st.hidden = !txt;
-    st.classList.toggle('online', !!(p && p.online));
+    st.classList.toggle('online', online);
+    st.classList.toggle('in-dm', inDm);
+    card.classList.toggle('indm-glow', inDm);
+    card.classList.toggle('online-glow', online && !inDm);
   };
   if (S.contacts.has(uid)) applySt(S.presence.get(uid));
   else db.ref('presencePub/' + uid).once('value').then(s => { if (card.dataset.uid === uid) applySt(s.val()); }).catch(() => {});
@@ -2487,10 +2495,15 @@ function openChat(uid) {
   const c = S.cur = {
     uid, base, msgs: [], keys: new Set(), els: new Map(), reacts: {}, queue: [], hidden: new Set(),
     pending: new Set(), failed: new Map(), ready: false, hasMore: false, loadingMore: false,
-    partnerRead: 0, lastReadKey: null, typing: false, typingSent: false, tt: 0, raf: 0, offs: [],
+    partnerRead: 0, partnerInChat: false, lastReadKey: null, typing: false, typingSent: false, tt: 0, raf: 0, offs: [],
     replyingTo: null, editingKey: null,
     tref: db.ref(base + '/typing/' + S.me.uid),
+    aref: db.ref(base + '/active/' + S.me.uid),
   };
+  if (!document.hidden) {
+    c.aref.onDisconnect().remove().catch(() => {});
+    c.aref.set(true).catch(() => {});
+  }
   $('#chat-empty').hidden = true; $('#conv').hidden = false;
   clearRows(); moreWrap.hidden = true; $('#jump').hidden = true; clearCtxBar();
   paintHeader();
@@ -2560,6 +2573,13 @@ function openChat(uid) {
     else paintReacts(s.key);
   });
   on(db.ref(base + '/typing/' + uid), 'value', s => { c.typing = !!s.val(); paintStatus(); });
+  if (!isGroup(uid)) {
+    on(db.ref(base + '/active/' + uid), 'value', s => {
+      c.partnerInChat = !!s.val();
+      refreshAvatars(uid);
+      paintStatus();
+    });
+  }
   on(db.ref(base + '/read/' + uid), 'value', s => {
     c.partnerRead = s.val() || 0;
     refreshAllDeliveryStates();
@@ -2631,13 +2651,19 @@ function paintComposer() {
 
 function closeChat() {
   const c = S.cur; if (!c) return;
+  const prevUid = c.uid;
   endHeartHold(true);
   const conv = $('#conv'); if (conv) conv.classList.remove('heart-dim-active', 'heart-sync-climax');
   stopTyping(c);
+  if (c.aref) {
+    c.aref.onDisconnect().cancel().catch(() => {});
+    c.aref.remove().catch(() => {});
+  }
   c.offs.forEach(f => { try { f(); } catch {} });
   cancelAnimationFrame(c.raf);
   S.cur = null;
   clearCtxBar(); clearRows(); $('#conv').hidden = true; $('#chat-empty').hidden = false;
+  refreshAvatars(prevUid);
   closePicker(); schedule();
 }
 
@@ -2652,7 +2678,6 @@ function syncTypingRow() {
   if (!tr) {
     tr = document.createElement('div');
     tr.id = 'typing-row';
-    tr.appendChild(avw(c.uid, 28));
     const tb = document.createElement('div');
     tb.className = 'typing-bub';
     tb.innerHTML = '<span class="tdot"></span><span class="tdot"></span><span class="tdot"></span>';
@@ -2687,19 +2712,34 @@ function paintStatus() {
   const c = S.cur; if (!c) return;
   const el = $('#c-status');
   syncTypingRow();
+  const cAv = $('#c-av');
   if (isGroup(c.uid)) {
     const g = S.groups.get(c.uid) || {};
     const cnt = Object.keys(g.members || {}).length;
-    el.textContent = c.typing ? 'typing…' : (cnt ? cnt + ' members' : '');
-    el.classList.toggle('acc', !!c.typing);
+    el.textContent = cnt ? cnt + ' members' : '';
+    el.classList.remove('acc', 'in-dm');
+    if (cAv) cAv.classList.remove('online-glow', 'indm-glow');
     return;
   }
   const p = S.presence.get(c.uid) || {};
+  const inDm = !!(c.partnerInChat || c.typing);
+  const online = !!(p.online || inDm);
   let t = '', acc = false;
-  if (c.typing)            { t = 'typing…'; acc = true; }
-  else if (p.online)       { t = 'Online';  acc = true; }
+  if (inDm)                { t = 'In chat'; acc = true; }
+  else if (online)         { t = 'Online';  acc = true; }
   else if (p.lastSeen)     { t = 'Last seen ' + seenText(p.lastSeen); }
-  el.textContent = t; el.classList.toggle('acc', acc);
+  el.textContent = t;
+  el.classList.toggle('acc', acc);
+  el.classList.toggle('in-dm', inDm);
+  if (cAv) {
+    cAv.classList.toggle('indm-glow', inDm);
+    cAv.classList.toggle('online-glow', online && !inDm);
+  }
+  const pcard = $('#pcard');
+  if (pcard && pcard.dataset.uid === c.uid) {
+    pcard.classList.toggle('indm-glow', inDm);
+    pcard.classList.toggle('online-glow', online && !inDm);
+  }
 }
 
 /* ── rendering messages ── */
@@ -2800,18 +2840,14 @@ function build(m, prev, parent) {
   b.appendChild(meta);
   const rc = document.createElement('div'); rc.className = 'reacts'; rc.hidden = true;
   if (!mine) {
-    const wrap = document.createElement('div'); wrap.className = 'msg-row-wrap';
-    const av = avw(m.uid, 28);
-    av.addEventListener('click', () => openCard(m.uid));
     const col = document.createElement('div'); col.className = 'msg-col-wrap';
-    if (!seq) {
+    if (grp && !seq) {
       const sn = document.createElement('span'); sn.className = 'msg-sender-top';
       sn.textContent = nameOf(m.uid);
       col.appendChild(sn);
     }
     col.appendChild(b);
-    wrap.append(av, col);
-    row.append(wrap, rc);
+    row.append(col, rc);
   } else {
     const k = document.createElement('div'); k.className = 'tick apple-delivery';
     row.append(b, rc, k);
@@ -2840,7 +2876,11 @@ function tickState(row, isLatestMine) {
   else if (c.pending.has(key)) st = 'pend';
   else if (c.partnerRead && +row.dataset.ts <= c.partnerRead) st = 'seen';
   const showLabel = st === 'fail' || st === 'pend' || isLatestMine;
-  const label = st === 'fail' ? 'Not Delivered · Tap to retry' : st === 'pend' ? 'Sending…' : (isLatestMine ? 'Delivered' : '');
+  const label = st === 'fail'
+    ? 'Not Delivered · Tap to retry'
+    : st === 'pend'
+      ? 'Sending…'
+      : (isLatestMine ? (st === 'seen' ? 'Seen' : 'Delivered') : '');
   const stateSig = st + '|' + (showLabel ? '1' : '0') + '|' + label;
   if (k.dataset.sig !== stateSig) {
     k.dataset.sig = stateSig;
@@ -3245,41 +3285,43 @@ const ROMANTIC_PARTICLES = ['❤️', '💖', '💗', '💘', '💕', '💞', '�
 
 function vibrate3Times() {
   try {
-    if (navigator.vibrate) navigator.vibrate([220, 115, 220, 115, 290]);
+    if (navigator.vibrate) navigator.vibrate([180, 90, 140, 220, 180, 90, 140, 220, 210, 90, 160]);
   } catch {}
   try {
     if (window.CognitoAndroid && window.CognitoAndroid.vibrate) {
-      window.CognitoAndroid.vibrate(220);
-      setTimeout(() => { try { window.CognitoAndroid.vibrate(220); } catch {} }, 335);
-      setTimeout(() => { try { window.CognitoAndroid.vibrate(290); } catch {} }, 670);
+      window.CognitoAndroid.vibrate(200);
+      setTimeout(() => { try { window.CognitoAndroid.vibrate(200); } catch {} }, 335);
+      setTimeout(() => { try { window.CognitoAndroid.vibrate(260); } catch {} }, 670);
     }
   } catch {}
-  // Warm 3-beat romantic lub-dub + harmonic shimmer
+  // Pure realistic lub-dub heartbeat thump (no musical chime)
   if (prefs.sound && ac) {
     try {
       ac.resume();
-      [0, 0.335, 0.67].forEach((offset, idx) => {
+      [0, 0.36, 0.72].forEach(offset => {
         const t = ac.currentTime + offset;
-        const o = ac.createOscillator(), g = ac.createGain();
-        o.type = 'sine';
-        o.frequency.setValueAtTime(idx === 2 ? 128 : 112, t);
-        o.frequency.exponentialRampToValueAtTime(56, t + 0.19);
-        g.gain.setValueAtTime(0.001, t);
-        g.gain.exponentialRampToValueAtTime(0.22, t + 0.03);
-        g.gain.exponentialRampToValueAtTime(0.0001, t + 0.21);
-        o.connect(g); g.connect(ac.destination);
-        o.start(t); o.stop(t + 0.22);
+        // Lub (deep ventricular thump)
+        const o1 = ac.createOscillator(), g1 = ac.createGain();
+        o1.type = 'sine';
+        o1.frequency.setValueAtTime(86, t);
+        o1.frequency.exponentialRampToValueAtTime(38, t + 0.11);
+        g1.gain.setValueAtTime(0.001, t);
+        g1.gain.exponentialRampToValueAtTime(0.28, t + 0.018);
+        g1.gain.exponentialRampToValueAtTime(0.0001, t + 0.12);
+        o1.connect(g1); g1.connect(ac.destination);
+        o1.start(t); o1.stop(t + 0.13);
 
-        // Soft romantic chime overtone
+        // Dub (second heartbeat valve closure)
+        const t2 = t + 0.115;
         const o2 = ac.createOscillator(), g2 = ac.createGain();
-        o2.type = 'triangle';
-        const notes = [523.25, 659.25, 783.99];
-        o2.frequency.setValueAtTime(notes[idx] || 523.25, t + 0.02);
-        g2.gain.setValueAtTime(0.0001, t + 0.02);
-        g2.gain.exponentialRampToValueAtTime(0.045, t + 0.05);
-        g2.gain.exponentialRampToValueAtTime(0.0001, t + 0.28);
+        o2.type = 'sine';
+        o2.frequency.setValueAtTime(74, t2);
+        o2.frequency.exponentialRampToValueAtTime(34, t2 + 0.095);
+        g2.gain.setValueAtTime(0.001, t2);
+        g2.gain.exponentialRampToValueAtTime(0.20, t2 + 0.015);
+        g2.gain.exponentialRampToValueAtTime(0.0001, t2 + 0.105);
         o2.connect(g2); g2.connect(ac.destination);
-        o2.start(t + 0.02); o2.stop(t + 0.29);
+        o2.start(t2); o2.stop(t2 + 0.11);
       });
     } catch {}
   }
@@ -3836,11 +3878,22 @@ function paintTitle() {
 /* Presence follows visibility — no timers, no polling. */
 document.addEventListener('visibilitychange', () => {
   if (!S.me) return;
-  if (document.hidden) { setPresence(false); stopTyping(S.cur); clearTimeout(hkT); }
-  else { if (presenceOn) setPresence(true); markRead(); housekeeping(false); }
+  if (document.hidden) {
+    setPresence(false); stopTyping(S.cur); clearTimeout(hkT);
+    if (S.cur && S.cur.aref) S.cur.aref.remove().catch(() => {});
+  } else {
+    if (presenceOn) setPresence(true);
+    if (S.cur && S.cur.aref) { S.cur.aref.onDisconnect().remove().catch(() => {}); S.cur.aref.set(true).catch(() => {}); }
+    markRead(); housekeeping(false);
+  }
   paintTitle();
 });
-addEventListener('pagehide', () => { if (S.me) setPresence(false); });
+addEventListener('pagehide', () => {
+  if (S.me) {
+    setPresence(false);
+    if (S.cur && S.cur.aref) S.cur.aref.remove().catch(() => {});
+  }
+});
 
 /* ═══ Profile ═════════════════════════════════════════════════ */
 let nameDirty = false, bioDirty = false, deferredPrompt = null;
@@ -4052,7 +4105,7 @@ $('#pf-notif').addEventListener('change', async e => {
 });
 async function setSetting(key, v, el, prev) {
   const up = {}; up['settings/' + S.me.uid + '/' + key] = v;
-  if (key === 'photo' && S.photos.get(S.me.uid)) up['users/' + S.me.uid + '/pv'] = Date.now();   // viewers re-check whether they may still see it
+  if (key === 'photo' && S.photos.get(S.me.uid)) up['users/' + S.me.uid + '/pv'] = TS;   // viewers re-check whether they may still see it
   try { await db.ref().update(up); } catch (e) { onDenied(e); el.value = prev; toast('Couldn’t change that setting.', true); }
 }
 $('#pf-seen').addEventListener('change', e => setSetting('seen', e.target.value, e.target, S.seen));

@@ -1653,3 +1653,49 @@ html[data-theme="dark"][data-wp="normal"] #side{
   background: var(--chat-wallpaper);
   background-size: 100% 100%;
 }
+
+
+/* ── Fix 13: Blue Online Profile Border Glow, Warm Red In-DM Border Glow, Hide Avatar Dot When Border Glows & Clean Typing Bubble ── */
+
+/* 1. Blue Glow Border on Profile Avatars When Online (.avw.on) */
+.avw.on .dot{
+  display: none !important;
+}
+.avw.on .av{
+  border: 2px solid #0a84ff !important;
+  box-shadow:
+    0 0 0 2px rgba(10, 132, 255, 0.28),
+    0 0 14px rgba(10, 132, 255, 0.72),
+    0 0 26px rgba(10, 132, 255, 0.36) !important;
+}
+#c-av.online-glow .avw .av,
+#c-av .avw.on .av,
+#pcard.online-glow .pcard-av-wrap .avw .av{
+  border: 2px solid #19a2ff !important;
+  box-shadow:
+    0 0 0 2.5px rgba(25, 162, 255, 0.34),
+    0 0 18px rgba(10, 132, 255, 0.85),
+    0 0 36px rgba(10, 132, 255, 0.45) !important;
+}
+
+/* 2. Warm Red Glow Border When Partner is Actively in DM (.avw.in-dm / #c-av.indm-glow / #pcard.indm-glow) */
+.avw.in-dm .av,
+#c-av.indm-glow .avw .av,
+#pcard.indm-glow .pcard-av-wrap .avw .av{
+  border: 2px solid #ff453a !important;
+  box-shadow:
+    0 0 0 2.5px rgba(255, 69, 58, 0.36),
+    0 0 20px rgba(255, 59, 48, 0.92),
+    0 0 42px rgba(255, 94, 58, 0.58) !important;
+}
+#c-status.in-dm{
+  color: #ff6961 !important;
+  font-weight: 600;
+}
+.pcard-st.in-dm{
+  color: #ff453a !important;
+  background: color-mix(in srgb, #ff453a 14%, var(--raised)) !important;
+}
+.pcard-st.in-dm::before{
+  background: #ff453a !important;
+}
