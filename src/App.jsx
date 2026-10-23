@@ -1032,6 +1032,18 @@ function fillRow(el, r) {
     const gt = document.createElement('span'); gt.className = 'grp-tag'; gt.textContent = 'Group';
     rn.appendChild(gt);
   }
+  const stTxt = !grp ? activeStatusText(r.uid) : '';
+  let rnNote = el.querySelector('.row-hover-note');
+  if (stTxt && stTxt !== '📷 Photo') {
+    if (!rnNote) {
+      rnNote = document.createElement('span');
+      rnNote.className = 'row-hover-note';
+      el.querySelector('.rbody').prepend(rnNote);
+    }
+    if (rnNote.textContent !== '💭 ' + stTxt) rnNote.textContent = '💭 ' + stTxt;
+  } else if (rnNote) {
+    rnNote.remove();
+  }
   const t = el.querySelector('.rtime');
   const timeTxt = r.ts && !stale ? listTime(r.ts) : '';
   t.textContent = '';
@@ -1149,10 +1161,9 @@ function activeStatusText(uid) {
   return st.type === 'image' ? '📷 Photo' : (st.text || '').trim();
 }
 function renderStrip() {
-  if (!S.me) return;
   const strip = $('#strip');
-  if (S.q.trim().length > 0) { strip.hidden = true; return; }
-  strip.hidden = false;
+  if (strip) { strip.hidden = true; strip.textContent = ''; }
+  return;
   const mySt = S.statuses.get(S.me.uid);
   const hasMine = !!(mySt && mySt.ts && !expired(mySt.ts));
   const myTxt = activeStatusText(S.me.uid);
@@ -2104,8 +2115,7 @@ function openCard(uid) {
     hb.type = 'button';
     hb.className = 'prof-st-bubble lg-bubble';
     hb.textContent = '💭 ' + stTxt;
-    hb.title = 'Tap to view 24h status';
-    hb.addEventListener('click', e => { e.stopPropagation(); $('#dlg-card').close(); openStatusView(uid); });
+    hb.title = stTxt;
     avWrap.appendChild(hb);
   }
   avWrap.appendChild(avw(uid, 108));
@@ -2123,6 +2133,7 @@ function openCard(uid) {
   card.append(banner, avWrap, nm, pills, act);
   ensureSent(uid);
   if (!$('#dlg-card').open) $('#dlg-card').showModal();
+  if (typeof updateConvHeartDimState === 'function') updateConvHeartDimState();
 
   const applySt = p => {
     const txt = seenLine(p);
@@ -2551,7 +2562,7 @@ function openChat(uid) {
   on(db.ref(base + '/typing/' + uid), 'value', s => { c.typing = !!s.val(); paintStatus(); });
   on(db.ref(base + '/read/' + uid), 'value', s => {
     c.partnerRead = s.val() || 0;
-    $$('.msg.mine', msgsEl).forEach(tickState);
+    refreshAllDeliveryStates();
   });
 
   // "delete for me": messages I've hidden in this chat
@@ -2663,7 +2674,7 @@ function paintHeader() {
       hb = document.createElement('button');
       hb.type = 'button';
       hb.className = 'prof-st-bubble';
-      hb.addEventListener('click', e => { e.stopPropagation(); if (S.cur) openStatusView(S.cur.uid); });
+      hb.addEventListener('click', e => { e.stopPropagation(); if (S.cur) { if (isGroup(S.cur.uid)) openGroupInfo(S.cur.uid); else openCard(S.cur.uid); } });
       slot.prepend(hb);
     }
     hb.textContent = stTxt;
@@ -2786,7 +2797,6 @@ function build(m, prev, parent) {
   const meta = document.createElement('span'); meta.className = 'meta';
   if (m.edited && !m.del) { const ed = document.createElement('em'); ed.className = 'ed-tag'; ed.textContent = 'edited'; meta.appendChild(ed); }
   const t = document.createElement('time'); t.textContent = fmtTime(m.timestamp); meta.appendChild(t);
-  if (mine) { const k = document.createElement('span'); k.className = 'tick'; meta.appendChild(k); }
   b.appendChild(meta);
   const rc = document.createElement('div'); rc.className = 'reacts'; rc.hidden = true;
   if (!mine) {
@@ -2803,24 +2813,58 @@ function build(m, prev, parent) {
     wrap.append(av, col);
     row.append(wrap, rc);
   } else {
-    row.append(b, rc);
+    const k = document.createElement('div'); k.className = 'tick apple-delivery';
+    row.append(b, rc, k);
   }
   parent.appendChild(row);
   c.els.set(m.key, row);
-  tickState(row); paintReacts(m.key);
+  refreshAllDeliveryStates(); paintReacts(m.key);
   if (row.dataset.heart === '1') syncHeartHoldState(m.key);
 }
-function tickState(row) {
+function tickState(row, isLatestMine) {
   const k = row.querySelector('.tick'), c = S.cur; if (!k || !c) return;
   const key = row.dataset.key;
+  if (isLatestMine === undefined) {
+    let lastMineKey = null;
+    for (let i = c.msgs.length - 1; i >= 0; i--) {
+      const m = c.msgs[i];
+      if (!c.hidden.has(m.key) && !m.sys && !m.del && m.uid === S.me.uid) {
+        lastMineKey = m.key;
+        break;
+      }
+    }
+    isLatestMine = (key === lastMineKey);
+  }
   let st = 'sent';
   if (c.failed.has(key)) st = 'fail';
   else if (c.pending.has(key)) st = 'pend';
   else if (c.partnerRead && +row.dataset.ts <= c.partnerRead) st = 'seen';
-  if (k.dataset.s !== st) {
-    k.dataset.s = st; k.textContent = st === 'seen' ? '✓✓' : st === 'fail' ? '!' : '✓';
-    k.title = st === 'fail' ? 'Not sent — tap to retry' : '';
+  const showLabel = st === 'fail' || st === 'pend' || isLatestMine;
+  const label = st === 'fail' ? 'Not Delivered · Tap to retry' : st === 'pend' ? 'Sending…' : (isLatestMine ? 'Delivered' : '');
+  const stateSig = st + '|' + (showLabel ? '1' : '0') + '|' + label;
+  if (k.dataset.sig !== stateSig) {
+    k.dataset.sig = stateSig;
+    k.dataset.s = st;
+    k.textContent = label;
+    k.hidden = !showLabel;
+    k.title = st === 'fail' ? 'Not Delivered — tap to retry' : '';
   }
+}
+function refreshAllDeliveryStates() {
+  const c = S.cur; if (!c || !S.me) return;
+  let lastMineKey = null;
+  for (let i = c.msgs.length - 1; i >= 0; i--) {
+    const m = c.msgs[i];
+    if (!c.hidden.has(m.key) && !m.sys && !m.del && m.uid === S.me.uid) {
+      lastMineKey = m.key;
+      break;
+    }
+  }
+  c.els.forEach((row, key) => {
+    if (row.classList && row.classList.contains('mine')) {
+      tickState(row, key === lastMineKey);
+    }
+  });
 }
 function paintReacts(key) {
   const c = S.cur; if (!c) return;
@@ -3243,42 +3287,44 @@ function vibrate3Times() {
 
 function spawnHeartParticle(b, burstMode) {
   if (!b || !b.isConnected) return;
+  const activeCount = b.querySelectorAll('.heart-float-p').length;
+  if (activeCount >= (burstMode ? 14 : 6)) return;
   const p = document.createElement('span');
   p.className = 'heart-float-p';
   p.textContent = ROMANTIC_PARTICLES[Math.floor(Math.random() * ROMANTIC_PARTICLES.length)];
   const angle = burstMode
     ? (Math.random() * Math.PI * 2)
-    : (-Math.PI / 2 + (Math.random() - 0.5) * 1.45);
-  const dist = burstMode ? (58 + Math.random() * 96) : (48 + Math.random() * 58);
+    : (-Math.PI / 2 + (Math.random() - 0.5) * 1.35);
+  const dist = burstMode ? (52 + Math.random() * 78) : (42 + Math.random() * 48);
   const dx = Math.round(Math.cos(angle) * dist);
-  const dy = Math.round(Math.sin(angle) * dist - (burstMode ? 24 : 38));
-  const sz = burstMode ? Math.round(16 + Math.random() * 18) : Math.round(14 + Math.random() * 11);
-  const dur = (burstMode ? (1.15 + Math.random() * 0.65) : (1.1 + Math.random() * 0.45)).toFixed(2) + 's';
-  const rot = Math.round((Math.random() - 0.5) * 70) + 'deg';
+  const dy = Math.round(Math.sin(angle) * dist - (burstMode ? 20 : 34));
+  const sz = burstMode ? Math.round(16 + Math.random() * 14) : Math.round(14 + Math.random() * 9);
+  const dur = (burstMode ? (0.95 + Math.random() * 0.45) : (0.95 + Math.random() * 0.35)).toFixed(2) + 's';
+  const rot = Math.round((Math.random() - 0.5) * 60) + 'deg';
   p.style.setProperty('--dx', dx + 'px');
   p.style.setProperty('--dy', dy + 'px');
   p.style.setProperty('--sz', sz + 'px');
   p.style.setProperty('--dur', dur);
   p.style.setProperty('--rot', rot);
   b.appendChild(p);
-  setTimeout(() => p.remove(), 1850);
+  setTimeout(() => p.remove(), 1450);
 }
 
 function triggerRomanticClimaxBurst(b) {
   if (!b || !b.isConnected) return;
-  // 3 staggered neon shockwaves matching the 3 vibrations
+  // 3 staggered neon shockwaves matching the 3 vibrations (GPU-composited)
   [0, 335, 670].forEach(delay => {
     setTimeout(() => {
       if (!b.isConnected) return;
       const sw = document.createElement('span');
       sw.className = 'heart-shockwave';
       b.appendChild(sw);
-      setTimeout(() => sw.remove(), 920);
+      setTimeout(() => sw.remove(), 860);
     }, delay);
   });
-  // 24-particle romantic heart & sparkle fountain
-  for (let i = 0; i < 24; i++) {
-    setTimeout(() => spawnHeartParticle(b, true), Math.min(680, i * 28));
+  // Smooth 10-particle burst (60/120fps zero-lag budget)
+  for (let i = 0; i < 10; i++) {
+    setTimeout(() => spawnHeartParticle(b, true), i * 48);
   }
 }
 
@@ -3288,6 +3334,26 @@ function updateConvHeartDimState() {
   const anySync = !!msgsEl.querySelector('.bub.heart-msg.heart-sync-active');
   conv.classList.toggle('heart-dim-active', anySpot);
   conv.classList.toggle('heart-sync-climax', anySync);
+  const cStack = $('.chat-center-stack', conv);
+  if (cStack) {
+    cStack.classList.toggle('heart-glow-active', anySpot);
+    cStack.classList.toggle('heart-glow-climax', anySync);
+  }
+  const pcard = $('#pcard');
+  const dlgCard = $('#dlg-card');
+  if (pcard) {
+    pcard.classList.toggle('heart-glow-active', anySpot);
+    pcard.classList.toggle('heart-glow-climax', anySync);
+  }
+  if (dlgCard) {
+    dlgCard.classList.toggle('heart-glow-active', anySpot);
+    dlgCard.classList.toggle('heart-glow-climax', anySync);
+  }
+  const pfHero = $('.pf-card-hero');
+  if (pfHero) {
+    pfHero.classList.toggle('heart-glow-active', anySpot);
+    pfHero.classList.toggle('heart-glow-climax', anySync);
+  }
 }
 
 function syncHeartHoldState(key) {
@@ -3319,14 +3385,14 @@ function syncHeartHoldState(key) {
     pill.remove();
   }
 
-  // Manage continuous floating mini-hearts while held
+  // Manage continuous floating mini-hearts while held (smooth 320ms cadence)
   if (anyHolding && !heartFloatInterval) {
     spawnHeartParticle(b, false);
     heartFloatInterval = setInterval(() => {
       const activeBub = msgsEl.querySelector('.bub.heart-msg.heart-holding, .bub.heart-msg.heart-peer-holding');
       if (activeBub) spawnHeartParticle(activeBub, false);
       else { clearInterval(heartFloatInterval); heartFloatInterval = 0; }
-    }, 210);
+    }, 320);
   } else if (!anyHolding && heartFloatInterval) {
     clearInterval(heartFloatInterval);
     heartFloatInterval = 0;
@@ -3336,8 +3402,6 @@ function syncHeartHoldState(key) {
     clearTimeout(heartClimaxCleanupTimer);
     if (!syncedHeartBursts.has(key)) {
       syncedHeartBursts.add(key);
-      b.classList.remove('heart-sync-active');
-      void b.offsetWidth;
       b.classList.add('heart-sync-active');
       vibrate3Times();
       triggerRomanticClimaxBurst(b);
@@ -3817,7 +3881,7 @@ function paintProfile() {
   if (stInp && !bioDirty) stInp.value = myStTxt === '📷 Photo' ? '' : myStTxt;
   const hoverSt = $('#pf-hover-st');
   if (hoverSt) {
-    hoverSt.textContent = myStTxt ? ('💭 ' + myStTxt) : '💭 Add 24h status…';
+    hoverSt.textContent = myStTxt ? ('💭 ' + myStTxt) : '💭 Add a note…';
     hoverSt.classList.toggle('placeholder', !myStTxt);
   }
   $('#pf-un').textContent = rec.username ? '@' + rec.username : 'Not set';
@@ -3834,9 +3898,8 @@ function paintProfile() {
 $('#pf-name').addEventListener('input', () => { nameDirty = true; updateSave(); });
 $('#pf-save').addEventListener('click', saveName);
 $('#pf-hover-st').addEventListener('click', () => {
-  const mySt = S.statuses.get(S.me.uid);
-  if (mySt && mySt.ts && !expired(mySt.ts)) openStatusView(S.me.uid);
-  else openStatusCreate();
+  const inp = $('#pf-st-note');
+  if (inp) { inp.focus(); inp.select(); }
 });
 $('#pf-st-note').addEventListener('input', () => { bioDirty = true; updateSave(); });
 $('#pf-st-save').addEventListener('click', saveStatusNote);
@@ -3851,8 +3914,8 @@ $('#pf-st-clear').addEventListener('click', async () => {
     bioDirty = false;
     if ($('#pf-st-note')) $('#pf-st-note').value = '';
     paintProfile(); schedule();
-    toast('24h status cleared');
-  } catch (e) { onDenied(e); toast('Couldn’t clear status.', true); }
+    toast('Hovering note cleared');
+  } catch (e) { onDenied(e); toast('Couldn’t clear note.', true); }
 });
 async function saveStatusNote() {
   if (!S.me) return;
@@ -3864,8 +3927,8 @@ async function saveStatusNote() {
     await db.ref('statuses/' + uid).set({ uid, ts: TS, type: 'text', text: txt, bg: '0' });
     bioDirty = false;
     paintProfile(); schedule();
-    toast('24h status posted — hovering on your profile!');
-  } catch (e) { onDenied(e); toast('Couldn’t post 24h status.', true); }
+    toast('Note posted — hovering above your name!');
+  } catch (e) { onDenied(e); toast('Couldn’t post note.', true); }
 }
 $('#pf-install').addEventListener('click', async () => {
   if ('Notification' in window && Notification.permission === 'default') {
@@ -4230,7 +4293,7 @@ export default function App() {
         <button className="pbtn" id="notif-prompt-btn" type="button">Enable</button>
       </div>
       <div id="searchrow"><svg className="ic"><use href="#i-search"/></svg><input id="q" type="search" placeholder="Search chats and People" autoComplete="off" autoCapitalize="off" spellCheck="false" aria-label="Search chats, or enter an exact username" /></div>
-      <div id="strip" aria-label="Status updates"></div>
+      <div id="strip" aria-label="Status updates" hidden></div>
       <div className="chips">
         <button data-f="all" className="on">All</button>
         <button data-f="unread">Unread</button>
@@ -4266,7 +4329,7 @@ export default function App() {
       <div className="pad scroll">
         <div className="pf-card-hero">
           <div style={{ position: 'relative', display: 'inline-flex', justifyContent: 'center' }}>
-            <button type="button" className="prof-st-bubble lg-bubble placeholder" id="pf-hover-st">💭 Add 24h status…</button>
+            <button type="button" className="prof-st-bubble lg-bubble placeholder" id="pf-hover-st">💭 Add a note…</button>
             <button className="avbtn" id="pf-av" aria-label="Change photo"><span className="cam"><svg className="ic"><use href="#i-cam"/></svg></span></button>
           </div>
           <div className="pf-name-big" id="pf-title"></div>
@@ -4277,10 +4340,10 @@ export default function App() {
           <input type="file" id="pf-file" accept="image/*" hidden />
         </div>
 
-        <div className="pf-sec-title">Account &amp; 24h Status</div>
+        <div className="pf-sec-title">Account</div>
         <div className="group">
           <label className="field"><span>Name</span><input id="pf-name" maxLength="40" autoComplete="name" placeholder="Your name" /><button className="btn primary" id="pf-save" type="button" hidden>Save</button></label>
-          <label className="field"><span>Status</span><input id="pf-st-note" maxLength="60" autoComplete="off" placeholder="Share a 24h status note…" /><button className="btn primary" id="pf-st-save" type="button" hidden>Post</button><button className="btn" id="pf-st-clear" type="button" hidden>Clear</button></label>
+          <label className="field"><span>Note</span><input id="pf-st-note" maxLength="60" autoComplete="off" placeholder="Hovering text above your name…" /><button className="btn primary" id="pf-st-save" type="button" hidden>Save</button><button className="btn" id="pf-st-clear" type="button" hidden>Clear</button></label>
           <div className="field"><span>Username</span><div className="val" id="pf-un"></div><button className="btn" id="pf-un-btn" type="button">Change</button></div>
           <div className="field"><span>Email</span><div className="val" id="pf-email"></div><button className="btn" id="pf-em-btn" type="button">Change</button></div>
         </div>
@@ -4375,7 +4438,7 @@ export default function App() {
       <footer className="composer" id="composer" hidden>
         <button className="icon" id="attach" type="button" aria-label="Send a photo"><svg className="ic"><use href="#i-plus"/></svg></button>
         <input type="file" id="img-file" accept="image/*" hidden />
-        <textarea id="in" rows="1" placeholder="iMessage" maxLength="4000" aria-label="iMessage" enterKeyHint="enter"></textarea>
+        <textarea id="in" rows="1" placeholder="Message" maxLength="4000" aria-label="Message" enterKeyHint="enter"></textarea>
         <button className="send" id="send" type="button" aria-label="Send" disabled><svg className="ic"><use href="#i-up"/></svg></button>
       </footer>
     </div>
