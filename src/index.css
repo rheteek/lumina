@@ -1187,14 +1187,14 @@ html[data-theme="light"][data-wp="normal"] .tdot{
   }
 }
 @keyframes heartSyncVibrate3x{
-  0%{ transform: scale(1.12); }
-  14%{ transform: scale(1.44) rotate(-7deg); }
-  28%{ transform: scale(1.12) rotate(5deg); }
-  44%{ transform: scale(1.48) rotate(-6deg); }
-  58%{ transform: scale(1.14) rotate(5deg); }
-  74%{ transform: scale(1.52) rotate(-4deg); }
-  88%{ transform: scale(1.16) rotate(2deg); }
-  100%{ transform: scale(1.18); }
+  0%{ transform: translateZ(0) scale(1.12); }
+  12%{ transform: translateZ(0) scale(1.32) rotate(-3deg); }
+  28%{ transform: translateZ(0) scale(1.14) rotate(2deg); }
+  42%{ transform: translateZ(0) scale(1.36) rotate(-3deg); }
+  58%{ transform: translateZ(0) scale(1.15) rotate(2deg); }
+  72%{ transform: translateZ(0) scale(1.40) rotate(-2deg); }
+  88%{ transform: translateZ(0) scale(1.17) rotate(1deg); }
+  100%{ transform: translateZ(0) scale(1.18); }
 }
 .heart-hold-pill{
   position: absolute;

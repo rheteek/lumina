@@ -3283,47 +3283,84 @@ let heartClimaxCleanupTimer = 0;
 const syncedHeartBursts = new Set();
 const ROMANTIC_PARTICLES = ['❤️', '💖', '💗', '💘', '💕', '💞', '✨', '🌸'];
 
-function vibrate3Times() {
+let hapticsSwitchLbl = null;
+function triggerSingleTouchHaptic(ms) {
   try {
-    if (navigator.vibrate) navigator.vibrate([180, 90, 140, 220, 180, 90, 140, 220, 210, 90, 160]);
+    if (navigator.vibrate) navigator.vibrate(ms);
   } catch {}
   try {
     if (window.CognitoAndroid && window.CognitoAndroid.vibrate) {
-      window.CognitoAndroid.vibrate(200);
-      setTimeout(() => { try { window.CognitoAndroid.vibrate(200); } catch {} }, 335);
-      setTimeout(() => { try { window.CognitoAndroid.vibrate(260); } catch {} }, 670);
+      window.CognitoAndroid.vibrate(ms);
     }
   } catch {}
-  // Pure realistic lub-dub heartbeat thump (no musical chime)
-  if (prefs.sound && ac) {
-    try {
-      ac.resume();
-      [0, 0.36, 0.72].forEach(offset => {
-        const t = ac.currentTime + offset;
-        // Lub (deep ventricular thump)
-        const o1 = ac.createOscillator(), g1 = ac.createGain();
-        o1.type = 'sine';
-        o1.frequency.setValueAtTime(86, t);
-        o1.frequency.exponentialRampToValueAtTime(38, t + 0.11);
-        g1.gain.setValueAtTime(0.001, t);
-        g1.gain.exponentialRampToValueAtTime(0.28, t + 0.018);
-        g1.gain.exponentialRampToValueAtTime(0.0001, t + 0.12);
-        o1.connect(g1); g1.connect(ac.destination);
-        o1.start(t); o1.stop(t + 0.13);
+  // Safari iOS 18+ Taptic Engine switch fallback
+  try {
+    if (!navigator.vibrate) {
+      if (!hapticsSwitchLbl) {
+        hapticsSwitchLbl = document.createElement('label');
+        hapticsSwitchLbl.style.cssText = 'position:fixed;opacity:0;pointer-events:none;left:-9999px;top:-9999px';
+        const cb = document.createElement('input');
+        cb.type = 'checkbox';
+        cb.setAttribute('switch', '');
+        hapticsSwitchLbl.appendChild(cb);
+        document.body.appendChild(hapticsSwitchLbl);
+      }
+      hapticsSwitchLbl.click();
+    }
+  } catch {}
+}
 
-        // Dub (second heartbeat valve closure)
-        const t2 = t + 0.115;
-        const o2 = ac.createOscillator(), g2 = ac.createGain();
-        o2.type = 'sine';
-        o2.frequency.setValueAtTime(74, t2);
-        o2.frequency.exponentialRampToValueAtTime(34, t2 + 0.095);
-        g2.gain.setValueAtTime(0.001, t2);
-        g2.gain.exponentialRampToValueAtTime(0.20, t2 + 0.015);
-        g2.gain.exponentialRampToValueAtTime(0.0001, t2 + 0.105);
-        o2.connect(g2); g2.connect(ac.destination);
-        o2.start(t2); o2.stop(t2 + 0.11);
-      });
-    } catch {}
+function vibrate3Times() {
+  // Smooth, intimate 3-touch minimal haptic pattern (like two fingertips gently touching 3 times)
+  try {
+    if (navigator.vibrate) {
+      navigator.vibrate([58, 175, 58, 175, 72]);
+    }
+  } catch {}
+  [0, 233, 466].forEach((delay, idx) => {
+    setTimeout(() => {
+      try {
+        if (window.CognitoAndroid && window.CognitoAndroid.vibrate) {
+          window.CognitoAndroid.vibrate(idx === 2 ? 72 : 58);
+        } else if (!navigator.vibrate) {
+          triggerSingleTouchHaptic(idx === 2 ? 72 : 58);
+        }
+      } catch {}
+    }, delay);
+  });
+  // Soft, intimate low-frequency heartbeat pulse (zero music/chime)
+  if (prefs.sound) {
+    unlockAudio();
+    if (ac) {
+      try {
+        ac.resume();
+        [0, 0.233, 0.466].forEach((offset, idx) => {
+          const t = ac.currentTime + offset;
+          // Lub (warm soft pulse)
+          const o1 = ac.createOscillator(), g1 = ac.createGain();
+          o1.type = 'sine';
+          o1.frequency.setValueAtTime(idx === 2 ? 92 : 84, t);
+          o1.frequency.exponentialRampToValueAtTime(42, t + 0.095);
+          g1.gain.setValueAtTime(0.001, t);
+          g1.gain.exponentialRampToValueAtTime(0.24, t + 0.016);
+          g1.gain.exponentialRampToValueAtTime(0.0001, t + 0.105);
+          o1.connect(g1); g1.connect(ac.destination);
+          o1.start(t); o1.stop(t + 0.11);
+
+          // Dub (gentle secondary touch)
+          const t2 = t + 0.085;
+          const o2 = ac.createOscillator(), g2 = ac.createGain();
+          o2.type = 'sine';
+          o2.frequency.setValueAtTime(72, t2);
+          o2.frequency.exponentialRampToValueAtTime(36, t2 + 0.08);
+          g2.gain.setValueAtTime(0.001, t2);
+          g2.gain.exponentialRampToValueAtTime(0.16, t2 + 0.014);
+          g2.gain.exponentialRampToValueAtTime(0.0001, t2 + 0.09);
+          o2.connect(g2); g2.connect(ac.destination);
+          o2.start(t2); o2.stop(t2 + 0.095);
+        });
+      } catch {}
+    }
   }
 }
 
@@ -3354,8 +3391,8 @@ function spawnHeartParticle(b, burstMode) {
 
 function triggerRomanticClimaxBurst(b) {
   if (!b || !b.isConnected) return;
-  // 3 staggered neon shockwaves matching the 3 vibrations (GPU-composited)
-  [0, 335, 670].forEach(delay => {
+  // 3 staggered neon shockwaves matching the 3 smooth haptic touches (GPU-composited)
+  [0, 233, 466].forEach(delay => {
     setTimeout(() => {
       if (!b.isConnected) return;
       const sw = document.createElement('span');
@@ -3491,9 +3528,10 @@ function startHeartHold(c, key) {
     return;
   }
   endHeartHold(true);
+  unlockAudio();
   const ref = db.ref(c.base + '/reactions/h_' + key + '/' + S.me.uid);
   activeHeartHold = { c, key, ref, startedAt: Date.now(), fingerDown: true };
-  try { if (navigator.vibrate) navigator.vibrate(24); } catch {}
+  triggerSingleTouchHaptic(22);
   ref.onDisconnect().remove().catch(() => {});
   ref.set('1').catch(() => {});
   c.reacts['h_' + key] = { ...(c.reacts['h_' + key] || {}), [S.me.uid]: '1' };
@@ -3602,13 +3640,8 @@ function moveSlideGesture(cx, cy, ev) {
 }
 msgsEl.addEventListener('touchstart', e => {
   if (e.touches.length !== 1) return;
-  const heartBub = e.target.closest('.bub.heart-msg');
-  if (heartBub && e.cancelable) {
-    // Prevent Android Chrome native Copy callout & contextmenu popup on heart messages
-    e.preventDefault();
-  }
   beginSlideGesture(e.target, e.touches[0].clientX, e.touches[0].clientY);
-}, { passive: false });
+}, { passive: true });
 msgsEl.addEventListener('touchmove', e => {
   if (!e.touches.length) return;
   moveSlideGesture(e.touches[0].clientX, e.touches[0].clientY, e);
