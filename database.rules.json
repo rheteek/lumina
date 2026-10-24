@@ -445,6 +445,31 @@
           ".validate": false
         }
       }
+    },
+    "appUpdate": {
+      ".read": "auth != null && root.child('disabled').child(auth.uid).val() !== true",
+      ".write": "auth != null && root.child('disabled').child(auth.uid).val() !== true && root.child('admins').child(auth.uid).val() === true",
+      "versionCode": {
+        ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 100000"
+      },
+      "versionName": {
+        ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 32"
+      },
+      "apkUrl": {
+        ".validate": "newData.isString() && newData.val().beginsWith('https://') && newData.val().length <= 500"
+      },
+      "notes": {
+        ".validate": "newData.isString() && newData.val().length <= 600"
+      },
+      "force": {
+        ".validate": "newData.isBoolean()"
+      },
+      "updatedAt": {
+        ".validate": "newData.isNumber() && newData.val() === now"
+      },
+      "$other": {
+        ".validate": false
+      }
     }
   }
 }

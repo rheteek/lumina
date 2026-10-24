@@ -1699,3 +1699,75 @@ html[data-theme="dark"][data-wp="normal"] #side{
 .pcard-st.in-dm::before{
   background: #ff453a !important;
 }
+
+
+/* ── Fix 14: In-Built App Update Banner, Download Progress Bar & Admin OTA Modal ── */
+.app-update-banner{
+  margin: 0 16px 10px;
+  padding: 11px 14px;
+  border-radius: 18px;
+  background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 18%, var(--glass-strong)) 0%, var(--glass-strong) 100%);
+  border: 1px solid color-mix(in srgb, var(--accent) 42%, var(--glass-border));
+  box-shadow: 0 6px 20px rgba(0, 122, 255, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.55);
+  backdrop-filter: blur(22px) saturate(190%);
+  -webkit-backdrop-filter: blur(22px) saturate(190%);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  animation: tgPopIn .24s cubic-bezier(.22, 1, .36, 1);
+}
+.aub-body{
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.aub-body strong{
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--text);
+}
+.aub-body span{
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.au-badge{
+  align-self: flex-start;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 16%, var(--raised));
+  color: var(--accent-text);
+  font-size: 12.5px;
+  font-weight: 700;
+}
+.au-prog-wrap{
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 4px;
+}
+.au-prog-bar{
+  width: 100%;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--raised);
+  overflow: hidden;
+  border: 1px solid var(--line);
+}
+.au-prog-fill{
+  width: 0%;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--grad);
+  transition: width .22s ease;
+}
+.au-prog-lbl{
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--accent-text);
+  text-align: center;
+}

@@ -66,6 +66,12 @@ const TS   = firebase.database.ServerValue.TIMESTAMP;
 const PAGE = 40;                       // messages loaded per page
 const LOGO = ($('link[rel="icon"]') && $('link[rel="icon"]').href) || LOGO_DATA_URI;
 const APP_NAME = 'Cognito';                    // the app's name — change it here (and in <title>)
+const APP_VERSION_CODE = (window.CognitoAndroid && typeof window.CognitoAndroid.getVersionCode === 'function')
+  ? (Number(window.CognitoAndroid.getVersionCode()) || 1)
+  : 1;
+const APP_VERSION_NAME = (window.CognitoAndroid && typeof window.CognitoAndroid.getVersionName === 'function')
+  ? (String(window.CognitoAndroid.getVersionName() || '2.0.0'))
+  : '2.0.0';
 $$('[data-app]').forEach(e => { e.textContent = APP_NAME; });
 
 const UN_RE = /^[a-z0-9_.]{3,20}$/;
@@ -161,6 +167,7 @@ const S = {
   seenSt: new Set(),     // 'uid|ts' of viewed statuses
   groups: new Map(),     // gid → { gid, name, bio, photo, owner, createdAt, members: { uid: 'admin'|'member' } }
   userMeta: new Map(),   // uid → { loc, ip, tz, dev, ts } (admin login location view)
+  appUpdate: null,       // { versionCode, versionName, apkUrl, notes, force, updatedAt }
   index: new Map(),      // otherUidOrGid → { last, ts, from, unread, pinned?, senderName? }
   contacts: new Map(),   // uid → timestamp          (accepted friends)
   incoming: new Map(),   // uid → { ts, status }     (pending requests sent to me)
@@ -919,6 +926,12 @@ function start(user) {
   recordLoginLocation(me0);
   syncFcmToken();
 
+  listen(db.ref('appUpdate'), 'value', s => {
+    S.appUpdate = s.val() || null;
+    syncAppUpdateUI(false);
+    paintProfile();
+  });
+
   listen(db.ref('.info/serverTimeOffset'), 'value', s => { serverOffset = s.val() || 0; });
   listen(db.ref('admins/' + S.me.uid), 'value', s => {
     const was = S.isAdmin; S.isAdmin = s.val() === true;
@@ -972,7 +985,7 @@ function stop() {
   showTab('chats');
   $('#app').hidden = true; $('#auth').hidden = false;
   $('#pass').value = ''; authMsg('');
-  ['#dlg-card', '#dlg-un', '#dlg-em', '#dlg-del', '#dlg-photo', '#dlg-bg', '#dlg-send', '#dlg-img', '#dlg-msg', '#dlg-chat', '#dlg-row-chat', '#dlg-grp-create', '#dlg-grp-info', '#dlg-grp-add', '#dlg-st-create', '#dlg-st-view', '#dlg-st-views', '#dlg-install', '#dlg-blocked', '#dlg-confirm'].forEach(d => { if ($(d).open) $(d).close(); });
+  ['#dlg-card', '#dlg-un', '#dlg-em', '#dlg-del', '#dlg-photo', '#dlg-bg', '#dlg-send', '#dlg-img', '#dlg-msg', '#dlg-chat', '#dlg-row-chat', '#dlg-grp-create', '#dlg-grp-info', '#dlg-grp-add', '#dlg-st-create', '#dlg-st-view', '#dlg-st-views', '#dlg-install', '#dlg-blocked', '#dlg-confirm', '#dlg-app-update', '#dlg-admin-update'].forEach(d => { if ($(d).open) $(d).close(); });
   document.title = APP_NAME;
 }
 
@@ -1066,7 +1079,14 @@ function renderList() {
   if (!S.me) return;
   const promptBar = $('#notif-prompt-bar');
   if (promptBar) {
-    promptBar.hidden = !('Notification' in window) || Notification.permission !== 'default';
+    if (window.CognitoAndroid) {
+      const granted = typeof window.CognitoAndroid.hasNotificationPermission === 'function'
+        ? !!window.CognitoAndroid.hasNotificationPermission()
+        : true;
+      promptBar.hidden = granted;
+    } else {
+      promptBar.hidden = !('Notification' in window) || Notification.permission !== 'default';
+    }
   }
   const searching = S.q.trim().length > 0;
   $('#list').hidden = searching; $('#results').hidden = !searching; $('.chips').hidden = searching;
@@ -2203,7 +2223,12 @@ function paintBadges() {
   set('#tb-chats', n); set('#tb-people', S.incoming.size);
 }
 function incomingReq(uid) {
-  if (document.hidden) notifyRaw(nameOf(uid), 'Sent you a friend request', 'cognito-r-' + uid, null); else chime();
+  chime();
+  if (document.hidden || !document.hasFocus()) {
+    notifyRaw(nameOf(uid), 'Sent you a friend request', 'cognito-r-' + uid, null);
+  } else {
+    showInAppBanner(uid, nameOf(uid), 'Sent you a friend request 👋');
+  }
 }
 
 /* ═══ Profile photo viewer ═══════════════════════════════════ */
@@ -3312,22 +3337,31 @@ function triggerSingleTouchHaptic(ms) {
 
 function vibrate3Times() {
   // Smooth, intimate 3-touch minimal haptic pattern (like two fingertips gently touching 3 times)
+  let nativeHandled = false;
   try {
-    if (navigator.vibrate) {
-      navigator.vibrate([58, 175, 58, 175, 72]);
+    if (window.CognitoAndroid && typeof window.CognitoAndroid.vibratePattern === 'function') {
+      window.CognitoAndroid.vibratePattern('0,58,175,58,175,72');
+      nativeHandled = true;
     }
   } catch {}
-  [0, 233, 466].forEach((delay, idx) => {
-    setTimeout(() => {
-      try {
-        if (window.CognitoAndroid && window.CognitoAndroid.vibrate) {
-          window.CognitoAndroid.vibrate(idx === 2 ? 72 : 58);
-        } else if (!navigator.vibrate) {
-          triggerSingleTouchHaptic(idx === 2 ? 72 : 58);
-        }
-      } catch {}
-    }, delay);
-  });
+  if (!nativeHandled) {
+    try {
+      if (navigator.vibrate) {
+        navigator.vibrate([58, 175, 58, 175, 72]);
+      }
+    } catch {}
+    [0, 233, 466].forEach((delay, idx) => {
+      setTimeout(() => {
+        try {
+          if (window.CognitoAndroid && window.CognitoAndroid.vibrate) {
+            window.CognitoAndroid.vibrate(idx === 2 ? 72 : 58);
+          } else if (!navigator.vibrate) {
+            triggerSingleTouchHaptic(idx === 2 ? 72 : 58);
+          }
+        } catch {}
+      }, delay);
+    });
+  }
   // Soft, intimate low-frequency heartbeat pulse (zero music/chime)
   if (prefs.sound) {
     unlockAudio();
@@ -3838,8 +3872,19 @@ function incoming(uid, v) {
   }
 }
 async function notifyRaw(title, body, tag, uid) {
-  if (!prefs.notif || !('Notification' in window)) return;
-  if (Notification.permission !== 'granted') return;
+  if (!prefs.notif) return;
+  if (window.CognitoAndroid) {
+    try {
+      if (typeof window.CognitoAndroid.postNotification === 'function') {
+        window.CognitoAndroid.postNotification(String(title || APP_NAME), String(body || 'New message'), String(uid || ''));
+        return;
+      } else if (typeof window.CognitoAndroid.testNativeNotification === 'function') {
+        window.CognitoAndroid.testNativeNotification(String(title || APP_NAME), String(body || 'New message'));
+        return;
+      }
+    } catch {}
+  }
+  if (!('Notification' in window) || Notification.permission !== 'granted') return;
   const iconUrl = './logo.png';
   const opts = {
     body,
@@ -3869,6 +3914,19 @@ async function notifyRaw(title, body, tag, uid) {
 }
 function notify(uid, v) { notifyRaw(nameOf(uid), v.last || 'New message', 'cognito-' + uid, uid); }
 $('#notif-prompt-btn').addEventListener('click', async () => {
+  if (window.CognitoAndroid) {
+    try {
+      if (typeof window.CognitoAndroid.requestNotificationPermission === 'function') {
+        window.CognitoAndroid.requestNotificationPermission();
+      }
+      prefs.notif = true;
+      savePrefs(); paintProfile(); renderList();
+      if (auth.currentUser) syncBgPushSession(auth.currentUser);
+      await notifyRaw('Cognito Notifications Active', 'You will now receive instant alerts for new messages.', 'cognito-test', null);
+      toast('Push notifications enabled!');
+    } catch {}
+    return;
+  }
   if (!('Notification' in window)) return;
   try {
     const perm = await Notification.requestPermission();
@@ -3884,6 +3942,19 @@ $('#notif-prompt-btn').addEventListener('click', async () => {
   } catch {}
 });
 $('#pf-test-notif').addEventListener('click', async () => {
+  if (window.CognitoAndroid) {
+    try {
+      if (typeof window.CognitoAndroid.requestNotificationPermission === 'function') {
+        window.CognitoAndroid.requestNotificationPermission();
+      }
+    } catch {}
+    prefs.notif = true; savePrefs(); paintProfile();
+    if (auth.currentUser) syncBgPushSession(auth.currentUser);
+    unlockAudio(); chime();
+    await notifyRaw('Cognito Push Test', 'Push notifications are working smoothly on your device! 🚀', 'cognito-test-' + Date.now(), S.me && S.me.uid);
+    showInAppBanner(S.me && S.me.uid, 'Cognito Push Test', 'Push notifications and in-app banners are active! 🚀');
+    return;
+  }
   if (!('Notification' in window)) { toast('Notifications are not supported in this browser.', true); return; }
   let perm = Notification.permission;
   if (perm === 'default') perm = await Notification.requestPermission();
@@ -3893,11 +3964,6 @@ $('#pf-test-notif').addEventListener('click', async () => {
   }
   prefs.notif = true; savePrefs(); paintProfile();
   unlockAudio(); chime();
-  try {
-    if (window.CognitoAndroid && window.CognitoAndroid.testNativeNotification) {
-      window.CognitoAndroid.testNativeNotification('Cognito Native Push', 'Background notification service is active even when Cognito is closed! 🚀');
-    }
-  } catch {}
   await notifyRaw('Cognito Push Test', 'Push notifications are working smoothly on your device! 🚀', 'cognito-test-' + Date.now(), S.me && S.me.uid);
   showInAppBanner(S.me && S.me.uid, 'Cognito Push Test', 'Push notifications and in-app banners are active! 🚀');
 });
@@ -3973,13 +4039,25 @@ function paintProfile() {
   $('#pf-un').textContent = rec.username ? '@' + rec.username : 'Not set';
   $('#pf-remove').hidden = !S.photos.get(S.me.uid);
   updateSave();
-  const supported = 'Notification' in window;
+  const isAndroidApp = !!window.CognitoAndroid;
+  const supported = isAndroidApp || ('Notification' in window);
   const n = $('#pf-notif'); n.disabled = !supported;
-  n.checked = supported && prefs.notif && Notification.permission === 'granted';
+  if (isAndroidApp) {
+    const androidGranted = typeof window.CognitoAndroid.hasNotificationPermission === 'function'
+      ? !!window.CognitoAndroid.hasNotificationPermission()
+      : true;
+    n.checked = !!prefs.notif && androidGranted;
+  } else {
+    n.checked = supported && !!prefs.notif && Notification.permission === 'granted';
+  }
   $('#pf-sound').checked = !!prefs.sound;
-  const isStandalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
-  const sub = $('#pf-install-sub');
-  if (sub) sub.textContent = isStandalone ? 'Installed ✓' : (deferredPrompt ? 'Ready to install' : 'Install app');
+  const upSub = $('#pf-update-sub');
+  if (upSub) {
+    const u = S.appUpdate;
+    const hasNew = !!(u && u.versionCode && u.versionCode > APP_VERSION_CODE && u.apkUrl);
+    upSub.textContent = hasNew ? ('Update available: v' + u.versionName + ' 🚀') : ('v' + APP_VERSION_NAME + ' (Up to date ✓)');
+    upSub.style.color = hasNew ? 'var(--accent-text)' : '';
+  }
 }
 $('#pf-name').addEventListener('input', () => { nameDirty = true; updateSave(); });
 $('#pf-save').addEventListener('click', saveName);
@@ -4016,28 +4094,9 @@ async function saveStatusNote() {
     toast('Note posted — hovering above your name!');
   } catch (e) { onDenied(e); toast('Couldn’t post note.', true); }
 }
-$('#pf-install').addEventListener('click', async () => {
-  if ('Notification' in window && Notification.permission === 'default') {
-    try {
-      const perm = await Notification.requestPermission();
-      if (perm === 'granted') { prefs.notif = true; savePrefs(); paintProfile(); }
-    } catch {}
-  }
-  if (deferredPrompt) {
-    try {
-      deferredPrompt.prompt();
-      await deferredPrompt.userChoice;
-      deferredPrompt = null;
-      paintProfile();
-    } catch {}
-    return;
-  }
-  if (matchMedia('(display-mode: standalone)').matches || navigator.standalone === true) {
-    toast('Cognito is already installed on your Home screen!');
-    return;
-  }
-  $('#dlg-install').showModal();
-});
+if ($('#pf-install')) {
+  $('#pf-install').addEventListener('click', () => {});
+}
 $('#inst-x').addEventListener('click', () => $('#dlg-install').close());
 $('#inst-ok').addEventListener('click', () => $('#dlg-install').close());
 /* email: Firebase confirms the new address by link before switching */
@@ -4127,6 +4186,22 @@ $('#pf-remove').addEventListener('click', async () => {
 });
 
 $('#pf-notif').addEventListener('change', async e => {
+  if (window.CognitoAndroid) {
+    if (e.target.checked) {
+      try {
+        if (typeof window.CognitoAndroid.requestNotificationPermission === 'function') {
+          window.CognitoAndroid.requestNotificationPermission();
+        }
+      } catch {}
+      prefs.notif = true;
+      toast('Push notifications enabled!');
+    } else {
+      prefs.notif = false;
+    }
+    savePrefs(); paintProfile();
+    if (auth.currentUser) syncBgPushSession(auth.currentUser);
+    return;
+  }
   if (e.target.checked) {
     let perm = Notification.permission;
     if (perm === 'default') perm = await Notification.requestPermission();
@@ -4241,6 +4316,143 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden && auth.currentUser) syncBgPushSession(auth.currentUser);
 });
 window.addEventListener('hashchange', syncAndroidActiveState);
+
+/* ═══ In-Built App Updater (Firebase /appUpdate + Native Kotlin APK Installer) ═══ */
+let dismissedUpdateCode = 0;
+function hasNewAppUpdate() {
+  const u = S.appUpdate;
+  return !!(u && typeof u.versionCode === 'number' && u.versionCode > APP_VERSION_CODE && u.apkUrl);
+}
+function syncAppUpdateUI(forceOpenModal) {
+  const bar = $('#app-update-bar');
+  const u = S.appUpdate;
+  const avail = hasNewAppUpdate();
+  if (bar) {
+    bar.hidden = !avail;
+    if (avail) {
+      $('#aub-title').textContent = 'Cognito v' + (u.versionName || u.versionCode) + ' is available!';
+      $('#aub-sub').textContent = u.notes ? u.notes : 'Tap Update for the latest features and smoothness.';
+    }
+  }
+  if (avail && (forceOpenModal || u.force || dismissedUpdateCode !== u.versionCode)) {
+    openAppUpdateModal();
+  }
+}
+function openAppUpdateModal() {
+  const u = S.appUpdate;
+  if (!u || !u.apkUrl) {
+    toast('You are running the latest version (v' + APP_VERSION_NAME + ') ✓');
+    return;
+  }
+  $('#au-ver').textContent = 'Version ' + (u.versionName || u.versionCode) + ' (Build ' + u.versionCode + ')';
+  $('#au-notes').textContent = u.notes || 'Bug fixes, 120Hz UI smoothness improvements, and security updates.';
+  $('#au-later').hidden = !!u.force;
+  $('#au-x').hidden = !!u.force;
+  $('#au-prog-wrap').hidden = true;
+  $('#au-go').disabled = false;
+  $('#au-go').textContent = window.CognitoAndroid ? 'Update Now (In-App)' : 'Download APK Update';
+  if (!$('#dlg-app-update').open) $('#dlg-app-update').showModal();
+}
+window.__onCognitoUpdateProgress = (pct, statusText) => {
+  const wrap = $('#au-prog-wrap'), fill = $('#au-prog-fill'), lbl = $('#au-prog-lbl'), btn = $('#au-go');
+  if (wrap) wrap.hidden = false;
+  if (fill) fill.style.width = Math.max(0, Math.min(100, pct)) + '%';
+  if (lbl) lbl.textContent = statusText || ('Downloading update… ' + pct + '%');
+  if (btn) {
+    if (pct >= 100) {
+      btn.disabled = false;
+      btn.textContent = 'Installing APK…';
+    } else if (pct < 0) {
+      btn.disabled = false;
+      btn.textContent = 'Retry Update';
+    } else {
+      btn.disabled = true;
+      btn.textContent = 'Downloading ' + pct + '%…';
+    }
+  }
+};
+$('#aub-btn').addEventListener('click', () => openAppUpdateModal());
+$('#au-later').addEventListener('click', () => {
+  if (S.appUpdate && S.appUpdate.versionCode) dismissedUpdateCode = S.appUpdate.versionCode;
+  $('#dlg-app-update').close();
+});
+$('#au-x').addEventListener('click', () => {
+  if (S.appUpdate && S.appUpdate.versionCode) dismissedUpdateCode = S.appUpdate.versionCode;
+  $('#dlg-app-update').close();
+});
+$('#au-go').addEventListener('click', () => {
+  const u = S.appUpdate;
+  if (!u || !u.apkUrl) return;
+  if (window.CognitoAndroid && typeof window.CognitoAndroid.downloadAndInstallUpdate === 'function') {
+    window.__onCognitoUpdateProgress(2, 'Starting in-app APK download…');
+    window.CognitoAndroid.downloadAndInstallUpdate(u.apkUrl, String(u.versionName || u.versionCode));
+  } else {
+    window.open(u.apkUrl, '_blank', 'noopener,noreferrer');
+  }
+});
+$('#pf-check-update').addEventListener('click', async () => {
+  try {
+    const snap = await db.ref('appUpdate').once('value');
+    S.appUpdate = snap.val() || null;
+    paintProfile();
+    if (hasNewAppUpdate()) {
+      openAppUpdateModal();
+    } else {
+      toast('You’re on the latest version (v' + APP_VERSION_NAME + ') ✓');
+    }
+  } catch (e) {
+    onDenied(e);
+    toast('Couldn’t check for updates.', true);
+  }
+});
+$('#pf-admin-update').addEventListener('click', () => {
+  const cur = S.appUpdate || {};
+  $('#adu-code').value = cur.versionCode ? String(cur.versionCode + 1) : String(APP_VERSION_CODE + 1);
+  $('#adu-name').value = cur.versionName || '2.1.0';
+  $('#adu-url').value = cur.apkUrl || '';
+  $('#adu-notes').value = cur.notes || '';
+  $('#adu-force').checked = !!cur.force;
+  setMsg('#adu-err', '');
+  $('#dlg-admin-update').showModal();
+});
+$('#adu-x').addEventListener('click', () => $('#dlg-admin-update').close());
+$('#adu-no').addEventListener('click', () => $('#dlg-admin-update').close());
+$('#adu-clear').addEventListener('click', async () => {
+  if (!(await ask('Remove active update prompt?', 'Users will no longer see an update banner until you publish a new version.', 'Remove'))) return;
+  try {
+    await db.ref('appUpdate').remove();
+    $('#dlg-admin-update').close();
+    toast('Active app update cleared.');
+  } catch (e) { onDenied(e); toast('Couldn’t clear update.', true); }
+});
+$('#adu-go').addEventListener('click', async () => {
+  const versionCode = parseInt($('#adu-code').value.trim(), 10);
+  const versionName = $('#adu-name').value.trim();
+  const apkUrl = $('#adu-url').value.trim();
+  const notes = $('#adu-notes').value.trim().slice(0, 600);
+  const force = !!$('#adu-force').checked;
+  if (!versionCode || versionCode < 1) { setMsg('#adu-err', 'Enter a valid build number (e.g. 2, 3, 4).', 'bad'); return; }
+  if (!versionName) { setMsg('#adu-err', 'Enter a version name (e.g. 2.1.0).', 'bad'); return; }
+  if (!/^https:\/\//i.test(apkUrl)) { setMsg('#adu-err', 'APK URL must start with https:// (e.g. GitHub Release or direct link).', 'bad'); return; }
+  const btn = $('#adu-go'); btn.disabled = true; setMsg('#adu-err', '');
+  try {
+    await db.ref('appUpdate').set({
+      versionCode,
+      versionName,
+      apkUrl,
+      notes,
+      force,
+      updatedAt: TS,
+    });
+    $('#dlg-admin-update').close();
+    toast('App update v' + versionName + ' pushed live to all users! 🚀');
+  } catch (e) {
+    onDenied(e);
+    setMsg('#adu-err', 'Couldn’t publish update. Ensure latest database.rules.json is published.', 'bad');
+  } finally {
+    btn.disabled = false;
+  }
+});
 
 /* ═══ Boot ════════════════════════════════════════════════════ */
 let bootResolved = false;
@@ -4373,6 +4585,13 @@ export default function App() {
 
     <section id="v-list" className="page">
       <header className="bar"><h1 data-app="">Cognito</h1></header>
+      <div id="app-update-bar" className="app-update-banner" hidden>
+        <div className="aub-body">
+          <strong id="aub-title">Cognito Update Available</strong>
+          <span id="aub-sub">Tap Update to install the latest version</span>
+        </div>
+        <button className="pbtn" id="aub-btn" type="button">Update</button>
+      </div>
       <div id="notif-prompt-bar" hidden>
         <svg className="ic" style={{ color: 'var(--accent-text)' }}><use href="#i-bell"/></svg>
         <span>Enable push notifications for instant message alerts</span>
@@ -4458,12 +4677,13 @@ export default function App() {
           <label className="toggle"><span>Push notifications<small id="pf-notif-sub">Alert me when new messages arrive</small></span><input type="checkbox" id="pf-notif" /><i></i></label>
           <label className="toggle"><span>Message sound<small>Play a short tone for incoming messages</small></span><input type="checkbox" id="pf-sound" /><i></i></label>
           <button className="row-btn" id="pf-test-notif" type="button"><span>Send test notification</span><small>Verify push</small></button>
-          <button className="row-btn install-btn" id="pf-install" type="button"><span>Add shortcut to Home screen</span><small id="pf-install-sub">Install app</small></button>
+          <button className="row-btn" id="pf-check-update" type="button"><span>Check for app updates</span><small id="pf-update-sub">v2.0.0</small></button>
         </div>
 
         <div className="pf-sec-title" id="pf-admin-hdr" hidden>Administration</div>
         <div className="group" id="pf-admin" hidden>
           <button className="row-btn" id="pf-bg" type="button"><span>Manage users &amp; badges</span><small>Admin</small></button>
+          <button className="row-btn" id="pf-admin-update" type="button"><span>Push app update (APK)</span><small>OTA Updater</small></button>
         </div>
 
         <div className="pf-sec-title">Session</div>
@@ -4785,6 +5005,47 @@ export default function App() {
     <div className="dlg-act">
       <button className="btn" id="del-no" type="button">Cancel</button>
       <button className="btn warn" id="del-go" type="button" disabled>Delete account</button>
+    </div>
+  </div>
+</dialog>
+
+<dialog id="dlg-app-update" aria-label="App Update">
+  <div className="dlg-h"><h2>Update Available 🚀</h2><button className="icon" id="au-x" type="button" aria-label="Close"><svg className="ic"><use href="#i-x"/></svg></button></div>
+  <div className="dlg-b">
+    <div className="au-badge" id="au-ver">Version 2.1.0</div>
+    <p id="au-notes" style={{ whiteSpace: 'pre-wrap', color: 'var(--text)', fontSize: '14px', lineHeight: '1.45' }}></p>
+    <div id="au-prog-wrap" className="au-prog-wrap" hidden>
+      <div className="au-prog-bar"><div className="au-prog-fill" id="au-prog-fill"></div></div>
+      <div className="au-prog-lbl" id="au-prog-lbl">Downloading… 0%</div>
+    </div>
+    <div className="dlg-act">
+      <button className="btn" id="au-later" type="button">Later</button>
+      <button className="btn primary" id="au-go" type="button">Update Now</button>
+    </div>
+  </div>
+</dialog>
+
+<dialog id="dlg-admin-update" aria-label="Push App Update">
+  <div className="dlg-h"><h2>Push App Update (APK)</h2><button className="icon" id="adu-x" type="button" aria-label="Close"><svg className="ic"><use href="#i-x"/></svg></button></div>
+  <div className="dlg-b scroll">
+    <p>Publish a new APK version to all Android users. Their app will automatically prompt them and install the update in-app.</p>
+    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
+      <input id="adu-code" type="number" min="1" placeholder="Build # (e.g. 2)" />
+      <input id="adu-name" placeholder="Version (e.g. 2.1.0)" />
+    </div>
+    <input id="adu-url" type="url" placeholder="Direct HTTPS APK URL (e.g. GitHub Release .apk)" />
+    <input id="adu-notes" maxLength="500" placeholder="What’s new in this update? (Release notes)" />
+    <label className="toggle" style={{ padding: '6px 4px' }}>
+      <span>Force mandatory update<small>Require users to update before chatting</small></span>
+      <input type="checkbox" id="adu-force" /><i></i>
+    </label>
+    <p className="status bad" id="adu-err" role="alert"></p>
+    <div className="dlg-act" style={{ justifyContent: 'space-between' }}>
+      <button className="btn warn" id="adu-clear" type="button">Clear active</button>
+      <div style={{ display: 'flex', gap: '8px' }}>
+        <button className="btn" id="adu-no" type="button">Cancel</button>
+        <button className="btn primary" id="adu-go" type="button">Publish Update</button>
+      </div>
     </div>
   </div>
 </dialog>
