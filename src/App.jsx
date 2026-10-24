@@ -970,6 +970,8 @@ function start(user) {
 
   $('#b-me').replaceChildren(avw(S.me.uid, 34));
   paintProfile(); renderList(); route();
+  syncBgPushSession(user);
+  syncAndroidActiveState();
 }
 
 function stop() {
