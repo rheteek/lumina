@@ -1771,3 +1771,60 @@ html[data-theme="dark"][data-wp="normal"] #side{
   color: var(--accent-text);
   text-align: center;
 }
+
+
+/* ── Fix 15: Soft Low-Brightness Light Gradient & South Pole Aurora (Aurora Australis) Dark Theme ── */
+:root, html[data-theme="light"]{
+  --bg: #e6e7ee;
+  --chatbg: #e6e7ee;
+  --panel: rgba(242, 243, 248, 0.82);
+  --raised: #dcdde6;
+  --hover: #d0d2dd;
+  --glass: rgba(240, 241, 247, 0.72);
+  --glass-strong: rgba(245, 246, 250, 0.86);
+  --glass-border: rgba(255, 255, 255, 0.55);
+  --chat-wallpaper-grad:
+    radial-gradient(ellipse 90% 55% at 78% 18%, rgba(168, 182, 214, 0.48) 0%, rgba(168, 182, 214, 0) 60%),
+    radial-gradient(ellipse 85% 55% at 22% 82%, rgba(186, 172, 206, 0.45) 0%, rgba(186, 172, 206, 0) 62%),
+    radial-gradient(circle at 50% 48%, rgba(164, 196, 192, 0.32) 0%, rgba(164, 196, 192, 0) 65%),
+    linear-gradient(165deg, #d8dce8 0%, #d4d7e6 42%, #ddd8e6 74%, #d5dce4 100%);
+  --chat-wallpaper-normal: #e4e5ec;
+  --chat-wallpaper: var(--chat-wallpaper-grad);
+  --bub-theirs-bg: rgba(82, 86, 104, 0.68);
+  --bub-theirs-border: rgba(255, 255, 255, 0.28);
+  --bub-theirs-text: #ffffff;
+  --bub-theirs-meta: rgba(255, 255, 255, 0.78);
+  --composer-glass: rgba(72, 76, 94, 0.54);
+  --composer-border: rgba(255, 255, 255, 0.38);
+  --composer-text: #ffffff;
+  --composer-placeholder: rgba(255, 255, 255, 0.78);
+  --hdr-pill-bg: rgba(72, 76, 94, 0.52);
+  --hdr-pill-border: rgba(255, 255, 255, 0.36);
+  --hdr-pill-text: #ffffff;
+}
+
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --chat-wallpaper-grad:
+    radial-gradient(ellipse 115% 42% at 50% 8%, rgba(0, 230, 168, 0.28) 0%, rgba(0, 196, 180, 0.12) 42%, rgba(0, 0, 0, 0) 74%),
+    radial-gradient(ellipse 95% 48% at 18% 36%, rgba(16, 185, 129, 0.22) 0%, rgba(6, 182, 212, 0.10) 48%, rgba(0, 0, 0, 0) 76%),
+    radial-gradient(ellipse 105% 52% at 84% 68%, rgba(168, 85, 247, 0.26) 0%, rgba(236, 72, 153, 0.12) 45%, rgba(0, 0, 0, 0) 75%),
+    radial-gradient(circle at 32% 88%, rgba(14, 165, 233, 0.22) 0%, rgba(0, 0, 0, 0) 58%),
+    linear-gradient(170deg, #030914 0%, #061524 32%, #0b132b 64%, #050711 100%);
+  --chat-wallpaper-normal: #000000;
+  --chat-wallpaper: var(--chat-wallpaper-grad);
+  --bub-theirs-bg: rgba(24, 36, 52, 0.68);
+  --bub-theirs-border: rgba(94, 234, 212, 0.22);
+}}
+
+html[data-theme="dark"]{
+  --chat-wallpaper-grad:
+    radial-gradient(ellipse 115% 42% at 50% 8%, rgba(0, 230, 168, 0.28) 0%, rgba(0, 196, 180, 0.12) 42%, rgba(0, 0, 0, 0) 74%),
+    radial-gradient(ellipse 95% 48% at 18% 36%, rgba(16, 185, 129, 0.22) 0%, rgba(6, 182, 212, 0.10) 48%, rgba(0, 0, 0, 0) 76%),
+    radial-gradient(ellipse 105% 52% at 84% 68%, rgba(168, 85, 247, 0.26) 0%, rgba(236, 72, 153, 0.12) 45%, rgba(0, 0, 0, 0) 75%),
+    radial-gradient(circle at 32% 88%, rgba(14, 165, 233, 0.22) 0%, rgba(0, 0, 0, 0) 58%),
+    linear-gradient(170deg, #030914 0%, #061524 32%, #0b132b 64%, #050711 100%);
+  --chat-wallpaper-normal: #000000;
+  --chat-wallpaper: var(--chat-wallpaper-grad);
+  --bub-theirs-bg: rgba(24, 36, 52, 0.68);
+  --bub-theirs-border: rgba(94, 234, 212, 0.22);
+}
