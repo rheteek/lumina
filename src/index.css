@@ -1828,7 +1828,6 @@ html[data-theme="dark"]{
   --bub-theirs-bg: rgba(24, 36, 52, 0.68);
   --bub-theirs-border: rgba(94, 234, 212, 0.22);
 }
-<<<<<<< HEAD
 
 
 /* ═══════════════════════════════════════════════════════════════════════════
@@ -2324,5 +2323,14 @@ dialog#dlg-send {
   width: 18px;
   height: 18px;
 }
-=======
->>>>>>> c6818a0b37c7440852f11b3f0351f38236f96b3d
+
+/* Ensure Aurora Gradient background & theme variables win under all media queries */
+@media (prefers-color-scheme: light), (prefers-color-scheme: dark) {
+  :root, html, body, #app, #side, #conv, #auth, #chat-empty {
+    color-scheme: dark !important;
+  }
+  #app, #side, #conv, #auth, #chat-empty {
+    background: var(--chat-wallpaper-grad) !important;
+    background-size: 100% 100% !important;
+  }
+}

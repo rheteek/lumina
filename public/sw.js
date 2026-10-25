@@ -21,8 +21,8 @@ try {
     const uid = (payload && payload.data && payload.data.uid) || null;
     self.registration.showNotification(title, {
       body,
-      icon: '/logo.png',
-      badge: '/logo.png',
+      icon: '/logo.png?v=2.2',
+      badge: '/logo.png?v=2.2',
       vibrate: [200, 100, 200],
       renotify: true,
       tag: uid ? 'cognito-' + uid : 'cognito-fcm',
@@ -116,8 +116,8 @@ async function checkFirebaseUnreadInBackground() {
       const bodyTxt = (peerId.startsWith('g_') && c.senderName ? c.senderName + ': ' : '') + (c.last || 'New message');
       await self.registration.showNotification('Cognito', {
         body: bodyTxt,
-        icon: '/logo.png',
-        badge: '/logo.png',
+        icon: '/logo.png?v=2.2',
+        badge: '/logo.png?v=2.2',
         vibrate: [200, 100, 200],
         renotify: true,
         tag: 'cognito-' + peerId,
@@ -149,8 +149,8 @@ self.addEventListener('push', e => {
   e.waitUntil(
     self.registration.showNotification(payload.title || 'Cognito', {
       body: payload.body || 'New message',
-      icon: '/logo.png',
-      badge: '/logo.png',
+      icon: '/logo.png?v=2.2',
+      badge: '/logo.png?v=2.2',
       vibrate: [200, 100, 200],
       renotify: true,
       tag: payload.uid ? 'cognito-' + payload.uid : 'cognito-push',

@@ -1,7 +1,7 @@
 import React, { useEffect } from 'react';
 import './firebaseConfig.js';
 
-const LOGO_DATA_URI = "/logo.png";
+const LOGO_DATA_URI = "/logo.png?v=2.2";
 
 function loadSingleScript(src, isReadyFn) {
   if (isReadyFn && isReadyFn()) return Promise.resolve();
@@ -84,7 +84,9 @@ const TTL = MESSAGE_TTL_HOURS * 3600e3;
 const FCM_VAPID_KEY = 'BIOqqE0yZo2WTR9QaUGWwPSTwndwomIKuxezVGHVvmHcj63eUII9W8cthXUZvE5CK8hZRrzvHho1aXwJ0Q1g_38';
 const chatTtlModes = new Map();             // cid -> 'permanent' (default) | '24h'
 function syncTtlBannerText(cid) {
-  const mode = (cid && chatTtlModes.get(cid)) || (S.cur && S.cur.ttlMode) || 'permanent';
+  let curTtl = null;
+  try { if (S && S.cur) curTtl = S.cur.ttlMode; } catch {}
+  const mode = (cid && chatTtlModes.get(cid)) || curTtl || 'permanent';
   const noteEl = $('#ttl-note');
   if (noteEl) {
     noteEl.textContent = mode === '24h'
@@ -104,7 +106,9 @@ let serverOffset = 0;                       // corrects for a wrong clock on thi
 const nowMs = () => Date.now() + serverOffset;
 const expiredStatus = ts => !!ts && nowMs() - ts >= TTL;
 const isChat24h = cid => {
-  if (!cid && S.cur) cid = S.cur.cid;
+  if (!cid) {
+    try { if (S && S.cur) cid = S.cur.cid; } catch {}
+  }
   return cid ? chatTtlModes.get(cid) === '24h' : false;
 };
 const expired = (ts, cid) => !!ts && isChat24h(cid) && (nowMs() - ts >= TTL);
@@ -979,7 +983,7 @@ function stop() {
   showTab('chats');
   $('#app').hidden = true; $('#auth').hidden = false;
   $('#pass').value = ''; authMsg('');
-  ['#dlg-card', '#dlg-un', '#dlg-em', '#dlg-del', '#dlg-photo', '#dlg-bg', '#dlg-send', '#dlg-img', '#dlg-msg', '#dlg-chat', '#dlg-row-chat', '#dlg-grp-create', '#dlg-grp-info', '#dlg-grp-add', '#dlg-st-create', '#dlg-st-view', '#dlg-st-views', '#dlg-install', '#dlg-blocked', '#dlg-confirm', '#dlg-app-update', '#dlg-admin-update'].forEach(d => { if ($(d).open) $(d).close(); });
+  ['#dlg-card', '#dlg-un', '#dlg-em', '#dlg-del', '#dlg-photo', '#dlg-bg', '#dlg-send', '#dlg-img', '#dlg-msg', '#dlg-row-chat', '#dlg-grp-create', '#dlg-grp-info', '#dlg-grp-add', '#dlg-st-create', '#dlg-st-view', '#dlg-st-views', '#dlg-install', '#dlg-blocked', '#dlg-confirm', '#dlg-app-update', '#dlg-admin-update'].forEach(d => { const el = $(d); if (el && el.open) el.close(); }); closeChatDropdown();
   document.title = APP_NAME;
 }
 
@@ -4071,7 +4075,7 @@ async function notifyRaw(title, body, tag, uid) {
     } catch {}
   }
   if (!('Notification' in window) || Notification.permission !== 'granted') return;
-  const iconUrl = './logo.png';
+  const iconUrl = '/logo.png?v=2.2';
   const opts = {
     body,
     tag: tag || 'cognito-msg',
@@ -4642,13 +4646,13 @@ export default function App() {
   <symbol id="i-trash" viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></symbol>
 </defs></svg>
 
-<div id="boot"><img className="mark" alt="" src="/logo.png" /></div>
+<div id="boot"><img className="mark" alt="" src="/logo.png?v=2.2" /></div>
 
 
 <main id="auth" hidden>
   <div id="auth-box">
     <div className="auth-brand">
-      <img className="mark" alt="" src="/logo.png" />
+      <img className="mark" alt="" src="/logo.png?v=2.2" />
       <h1 data-app="">Cognito</h1>
       <p>Fast, private, ephemeral messaging</p>
     </div>
@@ -4810,7 +4814,7 @@ export default function App() {
 
   <section id="chat">
     <div id="chat-empty">
-      <img className="mark" alt="" src="/logo.png" />
+      <img className="mark" alt="" src="/logo.png?v=2.2" />
       <strong data-app="">Cognito</strong>
       <span>Select a chat to start messaging.</span>
       <span className="sec-note-pill">🔒 Your messages &amp; photos are private and secured</span>
@@ -4921,16 +4925,7 @@ export default function App() {
   </div>
 </dialog>
 
-<dialog id="dlg-chat" aria-label="Chat options">
-  <div className="dlg-h"><h2 id="cm-title"></h2><button className="icon" id="cm-x" aria-label="Close"><svg className="ic"><use href="#i-x"/></svg></button></div>
-  <div className="dlg-b">
-    <button className="btn" id="cm-pin" type="button">Pin chat</button>
-    <button className="btn" id="cm-wp" type="button">Wallpaper: Gradient ✨</button>
-    <button className="btn" id="cm-profile" type="button">View profile</button>
-    <button className="btn warn" id="cm-del" type="button">Delete chat</button>
-    <button className="btn warn" id="cm-block" type="button">Block</button>
-  </div>
-</dialog>
+
 
 <dialog id="dlg-row-chat" aria-label="Chat actions">
   <div className="dlg-h"><h2 id="rc-title"></h2><button className="icon" id="rc-x" type="button" aria-label="Close"><svg className="ic"><use href="#i-x"/></svg></button></div>
