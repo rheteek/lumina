@@ -90,18 +90,18 @@ function syncTtlBannerText(cid) {
   const noteEl = $('#ttl-note');
   if (noteEl) {
     noteEl.textContent = mode === '24h'
-      ? '⏱️ Disappearing messages ON · Disappear after 24h (Tap to switch)'
-      : '🔒 Messages are permanent ∞ · End-to-end secured (Tap for 24h timer)';
+      ? '⏱️ Disappearing messages: 24 hr · Messages disappear after 24h'
+      : '🔒 Disappearing messages: Off · Tap for 24 hr';
   }
   const cmTtl = $('#cm-ttl');
   if (cmTtl) {
     cmTtl.innerHTML = mode === '24h'
-      ? '<span>Messages: 24 Hours</span><span class="dd-ic">⏱️</span>'
-      : '<span>Messages: Permanent</span><span class="dd-ic">∞</span>';
+      ? '<span>Disappearing messages: 24 hr</span><span class="dd-ic">24h</span>'
+      : '<span>Disappearing messages: Off</span><span class="dd-ic">Off</span>';
   }
 }
 syncTtlBannerText(null);
-if ($('#pf-ttl')) $('#pf-ttl').textContent = '🔒 Messages are permanent by default (24h disappearing timer optional per chat)';
+if ($('#pf-ttl')) $('#pf-ttl').textContent = '🔒 Disappearing messages: Off by default (24 hr option per chat)';
 let serverOffset = 0;                       // corrects for a wrong clock on this device
 const nowMs = () => Date.now() + serverOffset;
 const expiredStatus = ts => !!ts && nowMs() - ts >= TTL;
@@ -133,19 +133,30 @@ const prefs = { notif: true, sound: true };
 try { Object.assign(prefs, JSON.parse(store.get('cognito.prefs') || '{}')); } catch {}
 const savePrefs = () => store.set('cognito.prefs', JSON.stringify(prefs));
 
-/* ── Signature Aurora Gradient Theme (Locked as Default) ── */
+/* ── Aurora Gradient Theme (Dark Gradient default + Light Gradient option) ── */
 prefs.notif = true;
-function currentTheme() { return 'dark'; }
+function currentTheme() {
+  const saved = store.get('cognito.theme');
+  return saved === 'light' ? 'light' : 'dark';
+}
 function currentWp() { return 'gradient'; }
-function applyTheme() {
-  document.documentElement.dataset.theme = 'dark';
+function applyTheme(t = currentTheme()) {
+  const mode = t === 'light' ? 'light' : 'dark';
+  document.documentElement.dataset.theme = mode;
   document.documentElement.dataset.wp = 'gradient';
-  store.set('cognito.theme', 'dark');
+  store.set('cognito.theme', mode);
   store.set('cognito.wp', 'gradient');
-  $$('meta[name="theme-color"]').forEach(m => { m.content = '#030914'; });
+  const ic = $('#theme-ic');
+  if (ic) ic.innerHTML = `<use href="#i-${mode === 'dark' ? 'sun' : 'moon'}"/>`;
+  $$('meta[name="theme-color"]').forEach(m => { m.content = mode === 'dark' ? '#030914' : '#e6e8f0'; });
 }
 function applyWp() { applyTheme(); }
 applyTheme();
+if ($('#theme-btn')) {
+  $('#theme-btn').addEventListener('click', () => {
+    applyTheme(currentTheme() === 'dark' ? 'light' : 'dark');
+  });
+}
 
 /* ═══ State ═══════════════════════════════════════════════════ */
 const S = {
@@ -1388,7 +1399,7 @@ function paintStatusFooter(uid) {
   const lCount = Object.keys(likesObj).filter(k => k !== uid && likesObj[k]).length;
 
   const vBtn = $('#stv-viewers-btn'), peerReplyWrap = $('#stv-peer-bar'), likeBtn = $('#stv-like');
-  if (vBtn) vBtn.hidden = !mine;
+  if (vBtn) vBtn.hidden = true;
   if (peerReplyWrap) peerReplyWrap.hidden = mine;
   if (mine) {
     $('#stv-viewers-cnt').textContent = lCount + (lCount === 1 ? ' like ❤️' : ' likes ❤️') + ' · ' + vCount + (vCount === 1 ? ' view' : ' views');
@@ -3946,7 +3957,7 @@ async function toggleChatTtlMode() {
     c.ttlMode = next;
     chatTtlModes.set(c.cid, next);
     syncTtlBannerText(c.cid);
-    toast(next === '24h' ? 'Disappearing messages (24h) enabled ⏱️' : 'Messages set to Permanent ∞');
+    toast(next === '24h' ? 'Disappearing messages: 24 hr ⏱️' : 'Disappearing messages: Off');
   } catch (e) {
     onDenied(e);
     toast('Couldn’t change message timer. Publish latest database.rules.json.', true);
@@ -4177,13 +4188,7 @@ function paintProfile() {
   $('#pf-remove').hidden = !S.photos.get(S.me.uid);
   updateSave();
   const likesBtn = $('#pf-st-likes-btn');
-  if (likesBtn) {
-    const meta = S.statusMeta.get(S.me.uid) || { views: {}, likes: {} };
-    const lCnt = Object.keys(meta.likes || {}).filter(k => k !== S.me.uid && meta.likes[k]).length;
-    const vCnt = new Set([...Object.keys(meta.views || {}), ...Object.keys(meta.likes || {})].filter(k => k !== S.me.uid)).size;
-    likesBtn.hidden = !myStTxt && !lCnt && !vCnt;
-    likesBtn.textContent = '❤️ Thought likes & views (' + lCnt + ' ❤️ · ' + vCnt + ' 👁️)';
-  }
+  if (likesBtn) likesBtn.hidden = true;
   if ($('#pf-sound')) $('#pf-sound').checked = !!prefs.sound;
   const upSub = $('#pf-update-sub');
   if (upSub) {
@@ -4196,12 +4201,6 @@ function paintProfile() {
 $('#pf-name').addEventListener('input', () => { nameDirty = true; updateSave(); });
 $('#pf-save').addEventListener('click', saveName);
 $('#pf-hover-st').addEventListener('click', () => {
-  if (S.me && activeStatusText(S.me.uid)) {
-    stViewUid = S.me.uid;
-    renderStatusViewers(S.me.uid);
-    $('#dlg-st-views').showModal();
-    return;
-  }
   const inp = $('#pf-st-note');
   if (inp) { inp.focus(); inp.select(); }
 });
@@ -4752,6 +4751,7 @@ export default function App() {
     <section id="v-profile" className="page" hidden>
       <header className="bar">
         <h1>Settings</h1>
+        <button className="theme-toggle" id="theme-btn" type="button" title="Switch theme" aria-label="Toggle dark or light gradient theme"><svg className="ic" id="theme-ic"><use href="#i-sun"/></svg></button>
       </header>
       <div className="pad scroll">
         <div className="pf-card-hero">
@@ -4831,7 +4831,7 @@ export default function App() {
       </header>
       <div id="chat-dropdown" className="app-dropdown" role="menu" hidden>
         <button className="dd-item" id="cm-pin" type="button"><span>Pin chat</span><svg className="ic"><use href="#i-pin"/></svg></button>
-        <button className="dd-item" id="cm-ttl" type="button"><span>Messages: Permanent</span><span className="dd-ic">∞</span></button>
+        <button className="dd-item" id="cm-ttl" type="button"><span>Disappearing messages: Off</span><span className="dd-ic">Off</span></button>
         <button className="dd-item" id="cm-profile" type="button"><span>View profile</span><svg className="ic"><use href="#i-user"/></svg></button>
         <div className="dd-sep"></div>
         <button className="dd-item danger" id="cm-del" type="button"><span>Delete chat</span><svg className="ic"><use href="#i-trash"/></svg></button>
