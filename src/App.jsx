@@ -82,11 +82,32 @@ const UN_COOLDOWN = 15 * 864e5;            // a username can change once every 1
 const MESSAGE_TTL_HOURS = 24;
 const TTL = MESSAGE_TTL_HOURS * 3600e3;
 const FCM_VAPID_KEY = 'BIOqqE0yZo2WTR9QaUGWwPSTwndwomIKuxezVGHVvmHcj63eUII9W8cthXUZvE5CK8hZRrzvHho1aXwJ0Q1g_38';
-$('#ttl-note').textContent = '🔒 Messages and photos in this chat are secured and disappear after ' + MESSAGE_TTL_HOURS + ' hours';
-$('#pf-ttl').textContent = '🔒 Your messages are secured and disappear automatically after ' + MESSAGE_TTL_HOURS + ' hours';
+const chatTtlModes = new Map();             // cid -> 'permanent' (default) | '24h'
+function syncTtlBannerText(cid) {
+  const mode = (cid && chatTtlModes.get(cid)) || (S.cur && S.cur.ttlMode) || 'permanent';
+  const noteEl = $('#ttl-note');
+  if (noteEl) {
+    noteEl.textContent = mode === '24h'
+      ? '⏱️ Disappearing messages ON · Disappear after 24h (Tap to switch)'
+      : '🔒 Messages are permanent ∞ · End-to-end secured (Tap for 24h timer)';
+  }
+  const cmTtl = $('#cm-ttl');
+  if (cmTtl) {
+    cmTtl.innerHTML = mode === '24h'
+      ? '<span>Messages: 24 Hours</span><span class="dd-ic">⏱️</span>'
+      : '<span>Messages: Permanent</span><span class="dd-ic">∞</span>';
+  }
+}
+syncTtlBannerText(null);
+if ($('#pf-ttl')) $('#pf-ttl').textContent = '🔒 Messages are permanent by default (24h disappearing timer optional per chat)';
 let serverOffset = 0;                       // corrects for a wrong clock on this device
 const nowMs = () => Date.now() + serverOffset;
-const expired = ts => !!ts && nowMs() - ts >= TTL;
+const expiredStatus = ts => !!ts && nowMs() - ts >= TTL;
+const isChat24h = cid => {
+  if (!cid && S.cur) cid = S.cur.cid;
+  return cid ? chatTtlModes.get(cid) === '24h' : false;
+};
+const expired = (ts, cid) => !!ts && isChat24h(cid) && (nowMs() - ts >= TTL);
 const PURGE_MARGIN = 5000;                  // database deletes wait this long past expiry (the clock is already corrected by serverOffset)
 
 let swReg = null;                      // service worker (Android Chrome needs it for notifications)
@@ -108,54 +129,19 @@ const prefs = { notif: true, sound: true };
 try { Object.assign(prefs, JSON.parse(store.get('cognito.prefs') || '{}')); } catch {}
 const savePrefs = () => store.set('cognito.prefs', JSON.stringify(prefs));
 
-/* ── Telegram-Style Theme Switcher (AMOLED Dark Black ↔ Bright Light) ── */
-function currentTheme() {
-  const saved = store.get('cognito.theme');
-  if (saved === 'dark' || saved === 'light') return saved;
-  return matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+/* ── Signature Aurora Gradient Theme (Locked as Default) ── */
+prefs.notif = true;
+function currentTheme() { return 'dark'; }
+function currentWp() { return 'gradient'; }
+function applyTheme() {
+  document.documentElement.dataset.theme = 'dark';
+  document.documentElement.dataset.wp = 'gradient';
+  store.set('cognito.theme', 'dark');
+  store.set('cognito.wp', 'gradient');
+  $$('meta[name="theme-color"]').forEach(m => { m.content = '#030914'; });
 }
-function applyTheme(t) {
-  document.documentElement.dataset.theme = t;
-  store.set('cognito.theme', t);
-  const ic = $('#theme-ic');
-  if (ic) {
-    ic.innerHTML = '<use href="' + (t === 'dark' ? '#i-sun' : '#i-moon') + '"/>';
-    ic.style.animation = 'none';
-    void ic.offsetWidth;
-    ic.style.animation = '';
-  }
-  const btn = $('#theme-btn');
-  if (btn) btn.title = t === 'dark' ? 'Switch to Bright theme' : 'Switch to Dark Black theme';
-  $$('meta[name="theme-color"]').forEach(m => { m.content = t === 'dark' ? '#000000' : '#ffffff'; });
-}
-function currentWp() {
-  const saved = store.get('cognito.wp');
-  return saved === 'normal' ? 'normal' : 'gradient';
-}
-function applyWp(w) {
-  const mode = w === 'normal' ? 'normal' : 'gradient';
-  document.documentElement.dataset.wp = mode;
-  store.set('cognito.wp', mode);
-  const wpBtn = $('#wp-btn');
-  if (wpBtn) wpBtn.textContent = mode === 'gradient' ? '✨ Gradient' : '⬜ Normal';
-  $$('#pf-wp-seg button').forEach(b => b.classList.toggle('on', b.dataset.wp === mode));
-  const cmWp = $('#cm-wp');
-  if (cmWp) cmWp.textContent = mode === 'gradient' ? 'Wallpaper: Gradient ✨ (Switch to Normal)' : 'Wallpaper: Normal ⬜ (Switch to Gradient)';
-}
-applyTheme(currentTheme());
-applyWp(currentWp());
-$('#theme-btn').addEventListener('click', () => {
-  if (navigator.vibrate) navigator.vibrate(8);
-  applyTheme(currentTheme() === 'dark' ? 'light' : 'dark');
-});
-$('#wp-btn').addEventListener('click', () => {
-  if (navigator.vibrate) navigator.vibrate(8);
-  applyWp(currentWp() === 'gradient' ? 'normal' : 'gradient');
-});
-$$('#pf-wp-seg button').forEach(b => b.addEventListener('click', () => {
-  if (navigator.vibrate) navigator.vibrate(8);
-  applyWp(b.dataset.wp);
-}));
+function applyWp() { applyTheme(); }
+applyTheme();
 
 /* ═══ State ═══════════════════════════════════════════════════ */
 const S = {
@@ -609,8 +595,14 @@ async function signOut() {
 /* ═══ Auto-delete: messages expire after MESSAGE_TTL_HOURS ═════ */
 const purged = new Map();
 let hkT = 0;
-async function purgeChat(base, force) {         // delete expired messages (+ their photos, reactions, my hidden-markers)
+async function purgeChat(base, force) {         // delete expired messages ONLY when chat ttlMode === '24h'
   if (!S.me) return;
+  const cid = String(base || '').replace(/^chats\//, '');
+  let mode = chatTtlModes.get(cid);
+  if (!mode) {
+    try { mode = (await db.ref(base + '/ttlMode').once('value')).val() || 'permanent'; chatTtlModes.set(cid, mode); } catch { mode = 'permanent'; }
+  }
+  if (mode !== '24h') return;
   const t = Date.now();
   if (!force && (purged.get(base) || 0) > t - 6e5) return;      // at most every 10 minutes per chat
   purged.set(base, t);
@@ -632,16 +624,17 @@ async function purgeChat(base, force) {         // delete expired messages (+ th
     }
   } catch (e) { console.warn('[' + APP_NAME + '] cleanup skipped:', e && (e.code || e.message)); }
 }
-function cleanIndex() {                         // blank the preview / unread count of chats whose messages have all expired
+function cleanIndex() {                         // blank the preview / unread count of chats in 24h mode whose messages expired
   if (!S.me) return;
   S.index.forEach((v, other) => {
-    if (v.ts && expired(v.ts) && (v.last || v.unread)) db.ref('userChats/' + S.me.uid + '/' + other).update({ last: '', unread: 0 }).catch(() => {});
+    const cid = chatId(S.me.uid, other);
+    if (v.ts && expired(v.ts, cid) && (v.last || v.unread)) db.ref('userChats/' + S.me.uid + '/' + other).update({ last: '', unread: 0 }).catch(() => {});
   });
 }
-function dropExpired() {                        // remove rows that just reached the limit
-  const c = S.cur; if (!c) return;
+function dropExpired() {                        // remove rows that just reached the 24h limit when in 24h mode
+  const c = S.cur; if (!c || c.ttlMode !== '24h') return;
   const n = c.msgs.length;
-  c.msgs = c.msgs.filter(m => !expired(m.timestamp));
+  c.msgs = c.msgs.filter(m => !expired(m.timestamp, c.cid));
   if (c.msgs.length !== n) {
     rerender();
     setTimeout(() => { if (S.cur === c) purgeChat(c.base, true); }, PURGE_MARGIN + 1000);   // then delete them for real
@@ -651,7 +644,7 @@ function purgeStatuses() {                      // delete expired statuses (>24h
   if (!S.me) return;
   let changed = false;
   S.statuses.forEach((st, uid) => {
-    if (!st || !st.ts || expired(st.ts)) {
+    if (!st || !st.ts || expiredStatus(st.ts)) {
       S.statuses.delete(uid); S.statusMeta.delete(uid); changed = true;
       const delay = st && st.ts ? Math.max(0, (st.ts + TTL + PURGE_MARGIN) - nowMs() + 300) : 0;
       setTimeout(() => {
@@ -671,9 +664,8 @@ function scheduleHousekeeping() {               // ONE timer aimed at the next e
   clearTimeout(hkT);
   if (!S.me || document.hidden) return;
   let next = Infinity;
-  S.index.forEach(v => { if (v.ts && !expired(v.ts)) next = Math.min(next, v.ts + TTL); });
-  S.statuses.forEach(st => { if (st && st.ts && !expired(st.ts)) next = Math.min(next, st.ts + TTL); });
-  if (S.cur) S.cur.msgs.forEach(m => { if (!expired(m.timestamp)) next = Math.min(next, m.timestamp + TTL); });
+  S.statuses.forEach(st => { if (st && st.ts && !expiredStatus(st.ts)) next = Math.min(next, st.ts + TTL); });
+  if (S.cur && S.cur.ttlMode === '24h') S.cur.msgs.forEach(m => { if (!expired(m.timestamp, S.cur.cid)) next = Math.min(next, m.timestamp + TTL); });
   if (next === Infinity) return;
   hkT = setTimeout(() => housekeeping(true), Math.min(Math.max(next - nowMs() + 500, 1000), 2147e6));
 }
@@ -745,7 +737,7 @@ function watchStatus(uid) {
   const fn = s => {
     const v = s.val();
     if (v && typeof v.ts === 'number') {
-      if (expired(v.ts)) {
+      if (expiredStatus(v.ts)) {
         S.statuses.delete(uid); S.statusMeta.delete(uid);
         const delay = Math.max(0, (v.ts + TTL + PURGE_MARGIN) - nowMs() + 300);
         setTimeout(() => {
@@ -1056,6 +1048,11 @@ function fillRow(el, r) {
     if (!rnNote) {
       rnNote = document.createElement('span');
       rnNote.className = 'row-hover-note';
+      rnNote.title = 'Tap to view or like thought';
+      rnNote.addEventListener('click', ev => {
+        ev.stopPropagation();
+        openStatusView(r.uid);
+      });
       el.querySelector('.rbody').prepend(rnNote);
     }
     if (rnNote.textContent !== '💭 ' + stTxt) rnNote.textContent = '💭 ' + stTxt;
@@ -1171,7 +1168,7 @@ function activeFriendsWithStatus() {
     .filter(u => {
       if (u === S.me.uid || S.blocked.has(u) || S.disabled.has(u)) return false;
       const st = S.statuses.get(u);
-      return !!(st && st.ts && !expired(st.ts));
+      return !!(st && st.ts && !expiredStatus(st.ts));
     })
     .sort((a, b) => {
       const sa = S.statuses.get(a), sb = S.statuses.get(b);
@@ -1182,7 +1179,7 @@ function activeFriendsWithStatus() {
 }
 function activeStatusText(uid) {
   const st = S.statuses.get(uid);
-  if (!st || !st.ts || expired(st.ts)) return '';
+  if (!st || !st.ts || expiredStatus(st.ts)) return '';
   return st.type === 'image' ? '📷 Photo' : (st.text || '').trim();
 }
 function renderStrip() {
@@ -1190,7 +1187,7 @@ function renderStrip() {
   if (strip) { strip.hidden = true; strip.textContent = ''; }
   return;
   const mySt = S.statuses.get(S.me.uid);
-  const hasMine = !!(mySt && mySt.ts && !expired(mySt.ts));
+  const hasMine = !!(mySt && mySt.ts && !expiredStatus(mySt.ts));
   const myTxt = activeStatusText(S.me.uid);
   const friends = activeFriendsWithStatus();
   const sig = (hasMine ? '1:' + mySt.ts + ':' + myTxt : '0') + '|' +
@@ -1339,6 +1336,43 @@ function stepStTimer(now) {
   stLastTick = now;
   stRaf = raf(stepStTimer);
 }
+async function sendDirectMessageToUser(targetUid, rawText, thoughtOwnerUid) {
+  if (!S.me || !targetUid) return false;
+  const text = String(rawText || '').trim();
+  if (!text) return false;
+  const me = S.me.uid, cid = chatId(me, targetUid), base = 'chats/' + cid;
+  const key = db.ref(base + '/messages').push().key;
+  const stObj = S.statuses.get(thoughtOwnerUid || targetUid);
+  const stPreview = stObj ? (stObj.type === 'image' ? '📷 Thought photo' : ('💭 ' + (stObj.text || 'Thought')).slice(0, 140)) : '';
+  const msg = { uid: me, timestamp: TS, text };
+  if (stPreview) {
+    msg.replyTo = {
+      key: 'thought_' + ((stObj && stObj.ts) || Date.now()),
+      uid: thoughtOwnerUid || targetUid,
+      text: stPreview,
+    };
+  }
+  const preview = ('💭 ' + text).slice(0, 120);
+  const up = {};
+  up[base + '/messages/' + key] = msg;
+  up['userChats/' + me + '/' + targetUid + '/last'] = preview;
+  up['userChats/' + me + '/' + targetUid + '/ts'] = TS;
+  up['userChats/' + me + '/' + targetUid + '/from'] = me;
+  up['userChats/' + me + '/' + targetUid + '/unread'] = 0;
+  up['userChats/' + targetUid + '/' + me + '/last'] = preview;
+  up['userChats/' + targetUid + '/' + me + '/ts'] = TS;
+  up['userChats/' + targetUid + '/' + me + '/from'] = me;
+  up['userChats/' + targetUid + '/' + me + '/unread'] = firebase.database.ServerValue.increment(1);
+  try {
+    await db.ref().update(up);
+    toast('Message sent to ' + firstName(nameOf(targetUid)) + '’s DM 💬');
+    return true;
+  } catch (e) {
+    onDenied(e);
+    toast('Couldn’t send message to DM.', true);
+    return false;
+  }
+}
 function paintStatusFooter(uid) {
   if (!S.me) return;
   const mine = uid === S.me.uid;
@@ -1349,13 +1383,12 @@ function paintStatusFooter(uid) {
   const vCount = vUids.size;
   const lCount = Object.keys(likesObj).filter(k => k !== uid && likesObj[k]).length;
 
-  const vBtn = $('#stv-viewers-btn'), likeBtn = $('#stv-like'), hint = $('#stv-hint');
-  vBtn.hidden = !mine;
-  likeBtn.hidden = mine;
-  hint.hidden = mine;
+  const vBtn = $('#stv-viewers-btn'), peerReplyWrap = $('#stv-peer-bar'), likeBtn = $('#stv-like');
+  if (vBtn) vBtn.hidden = !mine;
+  if (peerReplyWrap) peerReplyWrap.hidden = mine;
   if (mine) {
-    $('#stv-viewers-cnt').textContent = vCount + (vCount === 1 ? ' view' : ' views') + (lCount ? ' · ❤️ ' + lCount : '');
-  } else {
+    $('#stv-viewers-cnt').textContent = lCount + (lCount === 1 ? ' like ❤️' : ' likes ❤️') + ' · ' + vCount + (vCount === 1 ? ' view' : ' views');
+  } else if (likeBtn) {
     const liked = !!likesObj[S.me.uid];
     likeBtn.classList.toggle('liked', liked);
     $('#stv-like-lbl').textContent = liked ? 'Liked' : 'Like';
@@ -1365,38 +1398,78 @@ function renderStatusViewers(uid) {
   const meta = S.statusMeta.get(uid) || { views: {}, likes: {} };
   const viewsObj = meta.views || {}, likesObj = meta.likes || {};
   const allUids = [...new Set([...Object.keys(viewsObj), ...Object.keys(likesObj)])].filter(u => u !== uid);
-  allUids.sort((a, b) => (viewsObj[b] || 0) - (viewsObj[a] || 0));
+  allUids.sort((a, b) => {
+    const la = likesObj[a] ? 1 : 0, lb = likesObj[b] ? 1 : 0;
+    if (la !== lb) return lb - la;
+    return (viewsObj[b] || 0) - (viewsObj[a] || 0);
+  });
   const lCount = allUids.filter(u => likesObj[u]).length;
-  $('#stvv-title').textContent = 'Viewed by (' + allUids.length + ')' + (lCount ? ' · ❤️ ' + lCount : '');
+  $('#stvv-title').textContent = 'Thought Likes & Views (' + lCount + ' ❤️ · ' + allUids.length + ' 👁️)';
   const list = $('#stv-v-list'); list.textContent = '';
   if (!allUids.length) {
     const d = document.createElement('div'); d.className = 'empty';
-    d.innerHTML = '<strong>No views yet</strong>Friends who view or like your status will appear here.';
+    d.innerHTML = '<strong>No likes or views yet</strong>Friends who like or view your thought will show up here so you can message them directly.';
     list.appendChild(d);
     return;
   }
   allUids.forEach(vUid => {
     watchUser(vUid);
-    const r = document.createElement('div'); r.className = 'row'; r.dataset.uid = vUid;
+    const wrap = document.createElement('div'); wrap.className = 'thought-liker-card'; wrap.dataset.uid = vUid;
+    const topRow = document.createElement('div'); topRow.className = 'row'; topRow.dataset.uid = vUid;
     const body = document.createElement('span'); body.className = 'rbody';
     const n = document.createElement('span'); n.className = 'rname'; paintName(n, vUid);
     const s = document.createElement('span'); s.className = 'rprev';
     const vTs = viewsObj[vUid];
-    s.textContent = vTs ? 'Viewed ' + seenText(vTs) : 'Liked your status';
+    const isLiker = !!likesObj[vUid];
+    s.textContent = (isLiker ? '❤️ Liked your thought' : 'Viewed') + (vTs ? ' · ' + seenText(vTs) : '');
+    if (isLiker) s.style.color = '#fb7185';
     body.append(n, s);
-    r.append(avw(vUid, 44), body);
-    if (likesObj[vUid]) {
-      const heart = document.createElement('span');
-      heart.className = 'stv-like-badge'; heart.textContent = '❤️';
-      heart.title = 'Liked your status';
-      r.appendChild(heart);
-    }
-    list.appendChild(r);
+    const openDmBtn = document.createElement('button');
+    openDmBtn.type = 'button';
+    openDmBtn.className = 'pbtn';
+    openDmBtn.textContent = 'Open DM';
+    openDmBtn.addEventListener('click', ev => {
+      ev.stopPropagation();
+      $('#dlg-st-views').close();
+      closeStatusView();
+      nav('#/u/' + encodeURIComponent(vUid));
+    });
+    topRow.append(avw(vUid, 44), body, openDmBtn);
+
+    const dmRow = document.createElement('div'); dmRow.className = 'thought-dm-inline';
+    const dmIn = document.createElement('input');
+    dmIn.type = 'text';
+    dmIn.className = 'thought-dm-inp';
+    dmIn.placeholder = 'Send direct message to ' + firstName(nameOf(vUid)) + '…';
+    dmIn.maxLength = 500;
+    const dmSend = document.createElement('button');
+    dmSend.type = 'button';
+    dmSend.className = 'thought-dm-send';
+    dmSend.innerHTML = '<svg class="ic"><use href="#i-up"/></svg>';
+    const submitInlineDm = async () => {
+      const txt = dmIn.value.trim();
+      if (!txt) return;
+      dmSend.disabled = true;
+      const ok = await sendDirectMessageToUser(vUid, txt, uid);
+      dmSend.disabled = false;
+      if (ok) {
+        dmIn.value = '';
+        $('#dlg-st-views').close();
+        closeStatusView();
+        nav('#/u/' + encodeURIComponent(vUid));
+      }
+    };
+    dmSend.addEventListener('click', ev => { ev.stopPropagation(); submitInlineDm(); });
+    dmIn.addEventListener('keydown', ev => { if (ev.key === 'Enter') { ev.preventDefault(); submitInlineDm(); } });
+    dmIn.addEventListener('click', ev => ev.stopPropagation());
+    dmRow.append(dmIn, dmSend);
+    wrap.append(topRow, dmRow);
+    list.appendChild(wrap);
   });
 }
 function renderStatusSlide(uid) {
   const st = S.statuses.get(uid);
-  if (!st || expired(st.ts)) { nextStatusSlide(); return; }
+  if (!st || expiredStatus(st.ts)) { nextStatusSlide(); return; }
   stViewUid = uid;
   markStSeen(uid, st.ts);
   if (S.me && uid !== S.me.uid) {
@@ -1441,7 +1514,7 @@ function renderStatusSlide(uid) {
 function openStatusView(uid) {
   const friends = activeFriendsWithStatus();
   const mySt = S.statuses.get(S.me.uid);
-  const hasMine = !!(mySt && mySt.ts && !expired(mySt.ts));
+  const hasMine = !!(mySt && mySt.ts && !expiredStatus(mySt.ts));
   if (uid === S.me.uid) {
     if (!hasMine) { openStatusCreate(); return; }
     stQueue = [S.me.uid];
@@ -1515,6 +1588,29 @@ $('#stv-viewers-btn').addEventListener('click', e => {
   renderStatusViewers(stViewUid);
   $('#dlg-st-views').showModal();
 });
+const stvDmIn = $('#stv-dm-in'), stvDmSend = $('#stv-dm-send');
+if (stvDmIn && stvDmSend) {
+  stvDmIn.addEventListener('focus', () => { stPaused = true; });
+  stvDmIn.addEventListener('blur', () => { stPaused = false; stLastTick = performance.now(); });
+  const sendPeerThoughtReply = async () => {
+    if (!stViewUid || stViewUid === (S.me && S.me.uid)) return;
+    const txt = stvDmIn.value.trim();
+    if (!txt) return;
+    const target = stViewUid;
+    stvDmSend.disabled = true;
+    const ok = await sendDirectMessageToUser(target, txt, target);
+    stvDmSend.disabled = false;
+    if (ok) {
+      stvDmIn.value = '';
+      closeStatusView();
+      nav('#/u/' + encodeURIComponent(target));
+    }
+  };
+  stvDmSend.addEventListener('click', e => { e.stopPropagation(); sendPeerThoughtReply(); });
+  stvDmIn.addEventListener('keydown', e => {
+    if (e.key === 'Enter') { e.preventDefault(); sendPeerThoughtReply(); }
+  });
+}
 $('#stvv-x').addEventListener('click', () => $('#dlg-st-views').close());
 $('#dlg-st-views').addEventListener('close', () => { stPaused = false; stLastTick = performance.now(); });
 $('#stv-v-list').addEventListener('click', e => {
@@ -1711,7 +1807,26 @@ $('#strip').addEventListener('click', e => {
 $$('#v-list .chips button').forEach(b => b.addEventListener('click', () => {
   S.filter = b.dataset.f; $$('#v-list .chips button').forEach(x => x.classList.toggle('on', x === b)); renderList();
 }));
-$('#q').addEventListener('input', e => { S.q = e.target.value; lookupUser(); renderList(); renderStrip(); });
+$('#q').addEventListener('input', e => {
+  S.q = e.target.value;
+  if ($('#q-clear')) $('#q-clear').hidden = !S.q.length;
+  lookupUser(); renderList(); renderStrip();
+});
+if ($('#q-clear')) {
+  $('#q-clear').addEventListener('click', () => {
+    $('#q').value = ''; S.q = ''; $('#q-clear').hidden = true;
+    lookupUser(); renderList(); renderStrip();
+  });
+}
+if ($('#fr-q-clear')) {
+  $('#fr-q').addEventListener('input', e => {
+    if ($('#fr-q-clear')) $('#fr-q-clear').hidden = !e.target.value.length;
+  });
+  $('#fr-q-clear').addEventListener('click', () => {
+    $('#fr-q').value = ''; S.fq = ''; $('#fr-q-clear').hidden = true;
+    paintPeople();
+  });
+}
 $('#results').addEventListener('click', e => {
   if (Date.now() - rowLpAt < 700 || e.target.closest('.pact')) return;
   const r = e.target.closest('.row'); if (!r) return;
@@ -2140,7 +2255,12 @@ function openCard(uid) {
     hb.type = 'button';
     hb.className = 'prof-st-bubble lg-bubble';
     hb.textContent = '💭 ' + stTxt;
-    hb.title = stTxt;
+    hb.title = 'Tap to view or like thought';
+    hb.addEventListener('click', ev => {
+      ev.stopPropagation();
+      $('#dlg-card').close();
+      openStatusView(uid);
+    });
     avWrap.appendChild(hb);
   }
   avWrap.appendChild(avw(uid, 108));
@@ -2518,9 +2638,10 @@ function clearRows() { while (msgsEl.lastChild && msgsEl.lastChild !== moreWrap)
 function openChat(uid) {
   if (S.cur && S.cur.uid === uid) { markRead(); return; }
   closeChat();
-  const base = 'chats/' + chatId(S.me.uid, uid);
+  const cid = chatId(S.me.uid, uid);
+  const base = 'chats/' + cid;
   const c = S.cur = {
-    uid, base, msgs: [], keys: new Set(), els: new Map(), reacts: {}, queue: [], hidden: new Set(),
+    uid, cid, base, ttlMode: chatTtlModes.get(cid) || 'permanent', msgs: [], keys: new Set(), els: new Map(), reacts: {}, queue: [], hidden: new Set(),
     pending: new Set(), failed: new Map(), ready: false, hasMore: false, loadingMore: false,
     partnerRead: 0, partnerInChat: false, lastReadKey: null, typing: false, typingSent: false, tt: 0, raf: 0, offs: [],
     replyingTo: null, editingKey: null,
@@ -2614,6 +2735,16 @@ function openChat(uid) {
 
   // "delete for me": messages I've hidden in this chat
   on(db.ref(base + '/hidden/' + S.me.uid), 'child_added', s => { if (c.hidden.has(s.key)) return; c.hidden.add(s.key); if (c.ready) rerender(); });
+
+  // Per-chat disappearing mode ('permanent' default vs '24h')
+  syncTtlBannerText(cid);
+  on(db.ref(base + '/ttlMode'), 'value', s => {
+    const mode = s.val() === '24h' ? '24h' : 'permanent';
+    c.ttlMode = mode;
+    chatTtlModes.set(cid, mode);
+    syncTtlBannerText(cid);
+    if (mode === '24h') { dropExpired(); purgeChat(c.base, false); scheduleHousekeeping(); }
+  });
 
   // Pinned message inside chat
   on(db.ref(base + '/pinned'), 'value', s => {
@@ -2726,7 +2857,7 @@ function paintHeader() {
       hb = document.createElement('button');
       hb.type = 'button';
       hb.className = 'prof-st-bubble';
-      hb.addEventListener('click', e => { e.stopPropagation(); if (S.cur) { if (isGroup(S.cur.uid)) openGroupInfo(S.cur.uid); else openCard(S.cur.uid); } });
+      hb.addEventListener('click', e => { e.stopPropagation(); if (S.cur) { if (isGroup(S.cur.uid)) openGroupInfo(S.cur.uid); else if (S.statuses.has(S.cur.uid)) openStatusView(S.cur.uid); else openCard(S.cur.uid); } });
       slot.prepend(hb);
     }
     hb.textContent = stTxt;
@@ -3254,49 +3385,83 @@ function toggleReact(key, emoji) {
 function openPicker(row) {
   closePicker();
   if (!row || row.classList.contains('gone') || row.dataset.heart === '1' || activeHeartHold) return;
-  const c = S.cur, key = row.dataset.key, p = $('#picker');
+  const c = S.cur, key = row.dataset.key, p = $('#picker'), bd = $('#picker-backdrop');
   const mine = (c.reacts[key] || {})[S.me.uid];
+  const isMineMsg = row.classList.contains('mine');
+  row.classList.add('ctx-focus');
+  if (bd) bd.hidden = false;
   p.textContent = '';
-  const emo = document.createElement('div'); emo.className = 'emo';
+  p.className = isMineMsg ? 'imsg-picker mine-align' : 'imsg-picker theirs-align';
+
+  // 1. Apple iMessage Floating Emoji Tapback Capsule Bar
+  const emo = document.createElement('div'); emo.className = 'emo imsg-emo-bar';
   EMOJI.forEach(e => {
     const b = document.createElement('button'); b.type = 'button'; b.textContent = e; if (e === mine) b.className = 'on';
     b.addEventListener('click', () => { toggleReact(key, e); closePicker(); }); emo.appendChild(b);
   });
-  const acts = document.createElement('div'); acts.className = 'acts';
+
+  // 2. iOS Frosted Glass Vertical Action Menu next to / below the message
+  const acts = document.createElement('div'); acts.className = 'acts imsg-ctx-menu';
+  const mkAct = (label, iconHref, isDanger, fn) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    if (isDanger) b.className = 'del';
+    b.innerHTML = '<span>' + label + '</span><svg class="ic"><use href="' + iconHref + '"/></svg>';
+    b.addEventListener('click', fn);
+    return b;
+  };
   const msgObj = c.msgs.find(x => x.key === key);
   if (msgObj && !msgObj.del) {
+    acts.appendChild(mkAct('Reply', '#i-reply', false, () => { closePicker(); startReply(msgObj); }));
     const isPinned = c.pinnedMsg && c.pinnedMsg.key === key;
-    const pn = document.createElement('button'); pn.type = 'button'; pn.textContent = isPinned ? 'Unpin' : 'Pin';
-    pn.addEventListener('click', () => {
+    acts.appendChild(mkAct(isPinned ? 'Unpin' : 'Pin', '#i-pin', false, () => {
       closePicker();
       if (isPinned) db.ref(c.base + '/pinned').remove().catch(onDenied);
       else db.ref(c.base + '/pinned').set({ key, uid: msgObj.uid, by: S.me.uid, ts: TS, text: (msgObj.text || (msgObj.th ? '📷 Photo' : 'Message')).slice(0, 200) }).catch(onDenied);
-    });
-    acts.appendChild(pn);
+    }));
   }
   if (msgObj && msgObj.uid === S.me.uid && !msgObj.del && !c.pending.has(key) && !c.failed.has(key)) {
-    const ed = document.createElement('button'); ed.type = 'button'; ed.textContent = 'Edit';
-    ed.addEventListener('click', () => { closePicker(); startEdit(msgObj); });
-    acts.appendChild(ed);
+    acts.appendChild(mkAct('Edit', '#i-edit', false, () => { closePicker(); startEdit(msgObj); }));
   }
   if (msgObj && msgObj.text) {
-    const cp = document.createElement('button'); cp.type = 'button'; cp.textContent = 'Copy';
-    cp.addEventListener('click', () => {
+    acts.appendChild(mkAct('Copy', '#i-chat', false, () => {
       if (navigator.clipboard) navigator.clipboard.writeText(msgObj.text).catch(() => {});
+      toast('Copied to clipboard');
       closePicker();
-    });
-    acts.appendChild(cp);
+    }));
   }
-  const del = document.createElement('button'); del.type = 'button'; del.className = 'del'; del.textContent = 'Delete';
-  del.addEventListener('click', () => { closePicker(); openDelete(key); }); acts.appendChild(del);
+  acts.appendChild(mkAct('Delete', '#i-trash', true, () => { closePicker(); openDelete(key); }));
+
   p.append(emo, acts); p.hidden = false;
-  const r = row.querySelector('.bub').getBoundingClientRect(), pw = p.offsetWidth, ph = p.offsetHeight;
-  let x = row.classList.contains('mine') ? r.right - pw : r.left;
-  x = Math.max(8, Math.min(x, innerWidth - pw - 8));
-  let y = r.top - ph - 6; if (y < 8) y = r.bottom + 6;
-  p.style.left = x + 'px'; p.style.top = y + 'px';
+  const bub = row.querySelector('.bub');
+  const r = bub.getBoundingClientRect();
+  const emoW = emo.offsetWidth || 268, emoH = emo.offsetHeight || 48;
+  const menuW = acts.offsetWidth || 200, menuH = acts.offsetHeight || 180;
+
+  // Position Emoji Bar right above the message bubble
+  let emoLeft = isMineMsg ? (r.right - emoW) : r.left;
+  emoLeft = Math.max(10, Math.min(emoLeft, innerWidth - emoW - 10));
+  let emoTop = r.top - emoH - 8;
+  if (emoTop < 12) emoTop = Math.min(innerHeight - emoH - menuH - 20, r.top + 8);
+  emo.style.left = emoLeft + 'px';
+  emo.style.top = emoTop + 'px';
+
+  // Position Context Menu right below / beside the message bubble
+  let menuLeft = isMineMsg ? (r.right - menuW) : r.left;
+  menuLeft = Math.max(10, Math.min(menuLeft, innerWidth - menuW - 10));
+  let menuTop = r.bottom + 8;
+  if (menuTop + menuH > innerHeight - 12) {
+    menuTop = Math.max(emoTop + emoH + 8, innerHeight - menuH - 12);
+  }
+  acts.style.left = menuLeft + 'px';
+  acts.style.top = menuTop + 'px';
 }
-function closePicker() { $('#picker').hidden = true; }
+function closePicker() {
+  const p = $('#picker'), bd = $('#picker-backdrop');
+  if (p) p.hidden = true;
+  if (bd) bd.hidden = true;
+  $$('.msg.ctx-focus').forEach(el => el.classList.remove('ctx-focus'));
+}
 const HEART_EMOJI_RE = /^(?:❤️|❤|♥️|♥|💖|💗|💓|💞|💕|💘|💝|🩷|🧡|💛|💚|💙|🩵|💜|🖤|🩶|🤍|🤎|❣️|🫶|🫀|\u2764|\u2665|\uFE0F|\s)+$/u;
 function isHeartEmojiMsg(txt) {
   const s = String(txt || '').trim();
@@ -3765,48 +3930,67 @@ async function unblockUser(uid) {
   catch (e) { onDenied(e); toast('Couldn’t unblock them.', true); }
   refreshActions();
 }
-$('#c-more').addEventListener('click', () => {
+function closeChatDropdown() {
+  const dd = $('#chat-dropdown');
+  if (dd) dd.hidden = true;
+}
+async function toggleChatTtlMode() {
   const c = S.cur; if (!c) return;
+  const next = c.ttlMode === '24h' ? 'permanent' : '24h';
+  try {
+    await db.ref(c.base + '/ttlMode').set(next);
+    c.ttlMode = next;
+    chatTtlModes.set(c.cid, next);
+    syncTtlBannerText(c.cid);
+    toast(next === '24h' ? 'Disappearing messages (24h) enabled ⏱️' : 'Messages set to Permanent ∞');
+  } catch (e) {
+    onDenied(e);
+    toast('Couldn’t change message timer. Publish latest database.rules.json.', true);
+  }
+}
+$('#ttl-note').addEventListener('click', () => {
+  if (navigator.vibrate) navigator.vibrate(8);
+  toggleChatTtlMode();
+});
+$('#c-more').addEventListener('click', e => {
+  e.stopPropagation();
+  const c = S.cur; if (!c) return;
+  const dd = $('#chat-dropdown');
+  if (!dd.hidden) { dd.hidden = true; return; }
   const grp = isGroup(c.uid), ix = S.index.get(c.uid) || {};
-  $('#cm-title').textContent = nameOf(c.uid);
-  $('#cm-pin').textContent = ix.pinned ? 'Unpin chat' : 'Pin chat 📌';
-  const cmWp = $('#cm-wp');
-  if (cmWp) cmWp.textContent = currentWp() === 'gradient' ? 'Wallpaper: Gradient ✨ (Switch to Normal)' : 'Wallpaper: Normal ⬜ (Switch to Gradient)';
-  $('#cm-profile').textContent = grp ? 'Group info & members' : 'View profile';
+  $('#cm-pin').innerHTML = '<span>' + (ix.pinned ? 'Unpin chat' : 'Pin chat') + '</span><svg class="ic"><use href="#i-pin"/></svg>';
+  syncTtlBannerText(c.cid);
+  $('#cm-profile').innerHTML = '<span>' + (grp ? 'Group info & members' : 'View profile') + '</span><svg class="ic"><use href="#i-user"/></svg>';
   const b = $('#cm-block');
   b.hidden = grp;
   if (!grp) {
     const blocked = S.blocked.has(c.uid);
-    b.textContent = (blocked ? 'Unblock ' : 'Block ') + firstName(nameOf(c.uid));
-    b.className = 'btn ' + (blocked ? 'primary' : 'warn');
+    b.innerHTML = '<span>' + (blocked ? 'Unblock ' : 'Block ') + firstName(nameOf(c.uid)) + '</span><svg class="ic"><use href="#i-shield"/></svg>';
+    b.className = 'dd-item ' + (blocked ? '' : 'danger');
   }
   const delBtn = $('#cm-del');
-  if (grp) {
-    delBtn.textContent = isGroupAdmin(c.uid) ? 'Delete group' : 'Leave group';
-  } else {
-    delBtn.textContent = 'Delete chat';
-  }
-  $('#dlg-chat').showModal();
+  const delLbl = grp ? (isGroupAdmin(c.uid) ? 'Delete group' : 'Leave group') : 'Delete chat';
+  delBtn.innerHTML = '<span>' + delLbl + '</span><svg class="ic"><use href="#i-trash"/></svg>';
+  dd.hidden = false;
 });
-$('#cm-x').addEventListener('click', () => $('#dlg-chat').close());
-$('#cm-pin').addEventListener('click', () => { const c = S.cur; $('#dlg-chat').close(); if (c) togglePinChat(c.uid); });
-$('#cm-wp').addEventListener('click', () => {
-  applyWp(currentWp() === 'gradient' ? 'normal' : 'gradient');
-  $('#dlg-chat').close();
-});
+document.addEventListener('pointerdown', e => {
+  if (!e.target.closest('#chat-dropdown') && !e.target.closest('#c-more')) closeChatDropdown();
+}, true);
+$('#cm-pin').addEventListener('click', () => { const c = S.cur; closeChatDropdown(); if (c) togglePinChat(c.uid); });
+$('#cm-ttl').addEventListener('click', () => { closeChatDropdown(); toggleChatTtlMode(); });
 $('#cm-profile').addEventListener('click', () => {
-  const c = S.cur; $('#dlg-chat').close(); if (!c) return;
+  const c = S.cur; closeChatDropdown(); if (!c) return;
   if (isGroup(c.uid)) openGroupInfo(c.uid); else openCard(c.uid);
 });
 $('#cm-del').addEventListener('click', async () => {
-  const c = S.cur; $('#dlg-chat').close(); if (!c) return;
+  const c = S.cur; closeChatDropdown(); if (!c) return;
   if (isGroup(c.uid)) { handleGroupLeaveOrDelete(c.uid); return; }
   if (await ask('Delete chat with ' + nameOf(c.uid) + '?', 'This will permanently clear all messages in this chat for both you and ' + firstName(nameOf(c.uid)) + '.', 'Delete chat')) {
     deleteChatForBoth(c.uid);
   }
 });
 $('#cm-block').addEventListener('click', async () => {
-  const c = S.cur; $('#dlg-chat').close(); if (!c) return;
+  const c = S.cur; closeChatDropdown(); if (!c) return;
   if (S.blocked.has(c.uid)) return unblockUser(c.uid);
   if (await ask('Block ' + nameOf(c.uid) + '?', 'They won’t be able to message you or send you requests, and they won’t see your photo, last seen or online status. They aren’t told that you blocked them.', 'Block')) blockUser(c.uid);
 });
@@ -3915,60 +4099,7 @@ async function notifyRaw(title, body, tag, uid) {
   }
 }
 function notify(uid, v) { notifyRaw(nameOf(uid), v.last || 'New message', 'cognito-' + uid, uid); }
-$('#notif-prompt-btn').addEventListener('click', async () => {
-  if (window.CognitoAndroid) {
-    try {
-      if (typeof window.CognitoAndroid.requestNotificationPermission === 'function') {
-        window.CognitoAndroid.requestNotificationPermission();
-      }
-      prefs.notif = true;
-      savePrefs(); paintProfile(); renderList();
-      if (auth.currentUser) syncBgPushSession(auth.currentUser);
-      await notifyRaw('Cognito Notifications Active', 'You will now receive instant alerts for new messages.', 'cognito-test', null);
-      toast('Push notifications enabled!');
-    } catch {}
-    return;
-  }
-  if (!('Notification' in window)) return;
-  try {
-    const perm = await Notification.requestPermission();
-    prefs.notif = perm === 'granted';
-    savePrefs(); paintProfile(); renderList();
-    if (perm === 'granted') {
-      syncFcmToken();
-      notifyRaw('Cognito Notifications Active', 'You will now receive instant alerts for new messages.', 'cognito-test', null);
-      toast('Push notifications enabled!');
-    } else {
-      toast('Permission denied in browser settings.', true);
-    }
-  } catch {}
-});
-$('#pf-test-notif').addEventListener('click', async () => {
-  if (window.CognitoAndroid) {
-    try {
-      if (typeof window.CognitoAndroid.requestNotificationPermission === 'function') {
-        window.CognitoAndroid.requestNotificationPermission();
-      }
-    } catch {}
-    prefs.notif = true; savePrefs(); paintProfile();
-    if (auth.currentUser) syncBgPushSession(auth.currentUser);
-    unlockAudio(); chime();
-    await notifyRaw('Cognito Push Test', 'Push notifications are working smoothly on your device! 🚀', 'cognito-test-' + Date.now(), S.me && S.me.uid);
-    showInAppBanner(S.me && S.me.uid, 'Cognito Push Test', 'Push notifications and in-app banners are active! 🚀');
-    return;
-  }
-  if (!('Notification' in window)) { toast('Notifications are not supported in this browser.', true); return; }
-  let perm = Notification.permission;
-  if (perm === 'default') perm = await Notification.requestPermission();
-  if (perm !== 'granted') {
-    toast('Allow notifications in your browser settings first.', true);
-    return;
-  }
-  prefs.notif = true; savePrefs(); paintProfile();
-  unlockAudio(); chime();
-  await notifyRaw('Cognito Push Test', 'Push notifications are working smoothly on your device! 🚀', 'cognito-test-' + Date.now(), S.me && S.me.uid);
-  showInAppBanner(S.me && S.me.uid, 'Cognito Push Test', 'Push notifications and in-app banners are active! 🚀');
-});
+// Notifications are always active automatically without manual toggle/test rows
 function paintTitle() {
   let n = S.incoming.size; S.index.forEach((v, u) => { if (!isViewing(u) && !expired(v.ts)) n += v.unread || 0; });
   document.title = (n ? '(' + n + ') ' : '') + APP_NAME;
@@ -4041,18 +4172,15 @@ function paintProfile() {
   $('#pf-un').textContent = rec.username ? '@' + rec.username : 'Not set';
   $('#pf-remove').hidden = !S.photos.get(S.me.uid);
   updateSave();
-  const isAndroidApp = !!window.CognitoAndroid;
-  const supported = isAndroidApp || ('Notification' in window);
-  const n = $('#pf-notif'); n.disabled = !supported;
-  if (isAndroidApp) {
-    const androidGranted = typeof window.CognitoAndroid.hasNotificationPermission === 'function'
-      ? !!window.CognitoAndroid.hasNotificationPermission()
-      : true;
-    n.checked = !!prefs.notif && androidGranted;
-  } else {
-    n.checked = supported && !!prefs.notif && Notification.permission === 'granted';
+  const likesBtn = $('#pf-st-likes-btn');
+  if (likesBtn) {
+    const meta = S.statusMeta.get(S.me.uid) || { views: {}, likes: {} };
+    const lCnt = Object.keys(meta.likes || {}).filter(k => k !== S.me.uid && meta.likes[k]).length;
+    const vCnt = new Set([...Object.keys(meta.views || {}), ...Object.keys(meta.likes || {})].filter(k => k !== S.me.uid)).size;
+    likesBtn.hidden = !myStTxt && !lCnt && !vCnt;
+    likesBtn.textContent = '❤️ Thought likes & views (' + lCnt + ' ❤️ · ' + vCnt + ' 👁️)';
   }
-  $('#pf-sound').checked = !!prefs.sound;
+  if ($('#pf-sound')) $('#pf-sound').checked = !!prefs.sound;
   const upSub = $('#pf-update-sub');
   if (upSub) {
     const u = S.appUpdate;
@@ -4064,9 +4192,23 @@ function paintProfile() {
 $('#pf-name').addEventListener('input', () => { nameDirty = true; updateSave(); });
 $('#pf-save').addEventListener('click', saveName);
 $('#pf-hover-st').addEventListener('click', () => {
+  if (S.me && activeStatusText(S.me.uid)) {
+    stViewUid = S.me.uid;
+    renderStatusViewers(S.me.uid);
+    $('#dlg-st-views').showModal();
+    return;
+  }
   const inp = $('#pf-st-note');
   if (inp) { inp.focus(); inp.select(); }
 });
+if ($('#pf-st-likes-btn')) {
+  $('#pf-st-likes-btn').addEventListener('click', () => {
+    if (!S.me) return;
+    stViewUid = S.me.uid;
+    renderStatusViewers(S.me.uid);
+    $('#dlg-st-views').showModal();
+  });
+}
 $('#pf-st-note').addEventListener('input', () => { bioDirty = true; updateSave(); });
 $('#pf-st-save').addEventListener('click', saveStatusNote);
 $('#pf-st-note').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); saveStatusNote(); } });
@@ -4187,32 +4329,7 @@ $('#pf-remove').addEventListener('click', async () => {
   } catch (e) { onDenied(e); toast('Couldn’t remove your photo.', true); }
 });
 
-$('#pf-notif').addEventListener('change', async e => {
-  if (window.CognitoAndroid) {
-    if (e.target.checked) {
-      try {
-        if (typeof window.CognitoAndroid.requestNotificationPermission === 'function') {
-          window.CognitoAndroid.requestNotificationPermission();
-        }
-      } catch {}
-      prefs.notif = true;
-      toast('Push notifications enabled!');
-    } else {
-      prefs.notif = false;
-    }
-    savePrefs(); paintProfile();
-    if (auth.currentUser) syncBgPushSession(auth.currentUser);
-    return;
-  }
-  if (e.target.checked) {
-    let perm = Notification.permission;
-    if (perm === 'default') perm = await Notification.requestPermission();
-    prefs.notif = perm === 'granted';
-    if (perm === 'granted') syncFcmToken();
-    if (perm === 'denied') toast('Notifications are blocked in your browser settings.', true);
-  } else prefs.notif = false;
-  savePrefs(); paintProfile();
-});
+
 async function setSetting(key, v, el, prev) {
   const up = {}; up['settings/' + S.me.uid + '/' + key] = v;
   if (key === 'photo' && S.photos.get(S.me.uid)) up['users/' + S.me.uid + '/pv'] = TS;   // viewers re-check whether they may still see it
@@ -4594,12 +4711,11 @@ export default function App() {
         </div>
         <button className="pbtn" id="aub-btn" type="button">Update</button>
       </div>
-      <div id="notif-prompt-bar" hidden>
-        <svg className="ic" style={{ color: 'var(--accent-text)' }}><use href="#i-bell"/></svg>
-        <span>Enable push notifications for instant message alerts</span>
-        <button className="pbtn" id="notif-prompt-btn" type="button">Enable</button>
+      <div id="searchrow" className="ios26-search">
+        <svg className="ic search-ic"><use href="#i-search"/></svg>
+        <input id="q" type="search" placeholder="Search" autoComplete="off" autoCapitalize="off" spellCheck="false" aria-label="Search chats, or enter an exact username" />
+        <button type="button" id="q-clear" className="ios26-clear" hidden aria-label="Clear search">✕</button>
       </div>
-      <div id="searchrow"><svg className="ic"><use href="#i-search"/></svg><input id="q" type="search" placeholder="Search chats and People" autoComplete="off" autoCapitalize="off" spellCheck="false" aria-label="Search chats, or enter an exact username" /></div>
       <div id="strip" aria-label="Status updates" hidden></div>
       <div className="chips">
         <button data-f="all" className="on">All</button>
@@ -4616,7 +4732,11 @@ export default function App() {
         <h1>People</h1>
         <button className="pbtn line" id="people-grp-btn" type="button" style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}><svg className="ic" style={{ width: '17px', height: '17px' }}><use href="#i-group-add"/></svg>New Group</button>
       </header>
-      <div id="fr-searchrow"><svg className="ic"><use href="#i-search"/></svg><input id="fr-q" type="search" placeholder="Search friends" autoComplete="off" autoCapitalize="off" spellCheck="false" aria-label="Search friends" /></div>
+      <div id="fr-searchrow" className="ios26-search">
+        <svg className="ic search-ic"><use href="#i-search"/></svg>
+        <input id="fr-q" type="search" placeholder="Search friends" autoComplete="off" autoCapitalize="off" spellCheck="false" aria-label="Search friends" />
+        <button type="button" id="fr-q-clear" className="ios26-clear" hidden aria-label="Clear search">✕</button>
+      </div>
       <div className="pad scroll">
         <div id="req-block" hidden><div className="sec">Friend requests <span id="rq-n"></span></div><div id="req-list"></div></div>
         <div className="sec">Friends <span id="fr-n"></span></div>
@@ -4628,10 +4748,6 @@ export default function App() {
     <section id="v-profile" className="page" hidden>
       <header className="bar">
         <h1>Settings</h1>
-        <button className="wp-toggle-pill" id="wp-btn" type="button" title="Choose Gradient or Normal chat wallpaper">✨ Gradient</button>
-        <button className="theme-toggle" id="theme-btn" type="button" title="Switch theme" aria-label="Toggle dark or light theme">
-          <svg className="ic" id="theme-ic"><use href="#i-moon"/></svg>
-        </button>
       </header>
       <div className="pad scroll">
         <div className="pf-card-hero">
@@ -4644,6 +4760,7 @@ export default function App() {
             <button className="link" id="pf-change">Set new photo</button>
             <button className="link danger" id="pf-remove" hidden>Remove photo</button>
           </div>
+          <button type="button" className="pbtn line" id="pf-st-likes-btn" hidden style={{ marginTop: '4px' }}>❤️ Thought likes &amp; views</button>
           <input type="file" id="pf-file" accept="image/*" hidden />
         </div>
 
@@ -4655,17 +4772,6 @@ export default function App() {
           <div className="field"><span>Email</span><div className="val" id="pf-email"></div><button className="btn" id="pf-em-btn" type="button">Change</button></div>
         </div>
 
-        <div className="pf-sec-title">Appearance</div>
-        <div className="group">
-          <div className="field sel2">
-            <span>Chat wallpaper</span>
-            <div className="wp-seg" id="pf-wp-seg">
-              <button type="button" data-wp="gradient" className="on">Gradient</button>
-              <button type="button" data-wp="normal">Normal</button>
-            </div>
-          </div>
-        </div>
-
         <div className="pf-sec-title">Privacy &amp; Security</div>
         <div className="group">
           <label className="field sel2"><span>Last seen &amp; online</span><select id="pf-seen"><option value="everyone">Everyone</option><option value="contacts">Contacts</option><option value="nobody">Only me</option></select></label>
@@ -4674,12 +4780,10 @@ export default function App() {
           <div className="field"><div className="val" id="pf-ttl"></div></div>
         </div>
 
-        <div className="pf-sec-title">Notifications &amp; App</div>
+        <div className="pf-sec-title">Sound &amp; App Updates</div>
         <div className="group">
-          <label className="toggle"><span>Push notifications<small id="pf-notif-sub">Alert me when new messages arrive</small></span><input type="checkbox" id="pf-notif" /><i></i></label>
           <label className="toggle"><span>Message sound<small>Play a short tone for incoming messages</small></span><input type="checkbox" id="pf-sound" /><i></i></label>
-          <button className="row-btn" id="pf-test-notif" type="button"><span>Send test notification</span><small>Verify push</small></button>
-          <button className="row-btn" id="pf-check-update" type="button"><span>Check for app updates</span><small id="pf-update-sub">v2.0.0</small></button>
+          <button className="row-btn" id="pf-check-update" type="button"><span>Check for app updates</span><small id="pf-update-sub">v2.1.0</small></button>
         </div>
 
         <div className="pf-sec-title" id="pf-admin-hdr" hidden>Administration</div>
@@ -4721,6 +4825,14 @@ export default function App() {
         </div>
         <button className="icon" id="c-more" type="button" aria-label="More options"><svg className="ic"><use href="#i-more"/></svg></button>
       </header>
+      <div id="chat-dropdown" className="app-dropdown" role="menu" hidden>
+        <button className="dd-item" id="cm-pin" type="button"><span>Pin chat</span><svg className="ic"><use href="#i-pin"/></svg></button>
+        <button className="dd-item" id="cm-ttl" type="button"><span>Messages: Permanent</span><span className="dd-ic">∞</span></button>
+        <button className="dd-item" id="cm-profile" type="button"><span>View profile</span><svg className="ic"><use href="#i-user"/></svg></button>
+        <div className="dd-sep"></div>
+        <button className="dd-item danger" id="cm-del" type="button"><span>Delete chat</span><svg className="ic"><use href="#i-trash"/></svg></button>
+        <button className="dd-item danger" id="cm-block" type="button"><span>Block</span><svg className="ic"><use href="#i-shield"/></svg></button>
+      </div>
       <div id="pin-bar" hidden>
         <div className="pin-bar-line"></div>
         <div className="pin-bar-body">
@@ -4950,14 +5062,17 @@ export default function App() {
     <img id="stv-img" alt="Status photo" hidden />
   </div>
   <footer id="stv-foot">
-    <button type="button" id="stv-viewers-btn" hidden><svg className="ic" style={{ width: '18px', height: '18px' }}><use href="#i-eye"/></svg><span id="stv-viewers-cnt">0 views</span></button>
-    <span id="stv-hint">Hold to pause · Tap right for next</span>
-    <button type="button" id="stv-like" hidden aria-label="Like status"><svg className="ic"><use href="#i-heart"/></svg><span id="stv-like-lbl">Like</span></button>
+    <button type="button" id="stv-viewers-btn" hidden><svg className="ic" style={{ width: '18px', height: '18px' }}><use href="#i-eye"/></svg><span id="stv-viewers-cnt">0 likes ❤️ · 0 views</span></button>
+    <div id="stv-peer-bar" className="stv-peer-bar" hidden>
+      <input id="stv-dm-in" type="text" maxLength="500" placeholder="Send message to DM…" autoComplete="off" />
+      <button type="button" id="stv-dm-send" className="stv-dm-send" aria-label="Send to DM"><svg className="ic"><use href="#i-up"/></svg></button>
+      <button type="button" id="stv-like" aria-label="Like thought"><svg className="ic"><use href="#i-heart"/></svg><span id="stv-like-lbl">Like</span></button>
+    </div>
   </footer>
 </dialog>
 
-<dialog id="dlg-st-views" aria-label="Status views">
-  <div className="dlg-h"><h2 id="stvv-title">Viewed by</h2><button className="icon" id="stvv-x" type="button" aria-label="Close"><svg className="ic"><use href="#i-x"/></svg></button></div>
+<dialog id="dlg-st-views" aria-label="Thought likes and views">
+  <div className="dlg-h"><h2 id="stvv-title">Thought Likes &amp; Views</h2><button className="icon" id="stvv-x" type="button" aria-label="Close"><svg className="ic"><use href="#i-x"/></svg></button></div>
   <div id="stv-v-list" className="scroll"></div>
 </dialog>
 
@@ -4984,11 +5099,21 @@ export default function App() {
 </dialog>
 
 <dialog id="dlg-send" aria-label="Send photo">
-  <div className="dlg-h"><h2>Send photo</h2><button className="icon" id="snd-x" aria-label="Close"><svg className="ic"><use href="#i-x"/></svg></button></div>
-  <div id="snd-body"><img id="snd-img" alt="Preview" /></div>
-  <div className="dlg-b">
-    <input id="snd-cap" placeholder="Add a caption (optional)" maxLength="1000" autoComplete="off" />
-    <div className="dlg-act"><button className="btn" id="snd-no" type="button">Cancel</button><button className="btn primary" id="snd-go" type="button">Send</button></div>
+  <div className="dlg-h">
+    <h2>Send Photo</h2>
+    <button className="icon" id="snd-x" type="button" aria-label="Close"><svg className="ic"><use href="#i-x"/></svg></button>
+  </div>
+  <div id="snd-body">
+    <div className="snd-img-frame">
+      <img id="snd-img" alt="Preview" />
+    </div>
+  </div>
+  <div className="dlg-b snd-composer-wrap">
+    <div className="snd-composer-row">
+      <input id="snd-cap" placeholder="Add a caption…" maxLength="1000" autoComplete="off" />
+      <button className="send" id="snd-go" type="button" aria-label="Send photo"><svg className="ic"><use href="#i-up"/></svg></button>
+    </div>
+    <button className="btn" id="snd-no" type="button" hidden>Cancel</button>
   </div>
 </dialog>
 
@@ -5062,6 +5187,7 @@ export default function App() {
     <div id="tgp-body" style={{ color: 'var(--muted)', fontSize: '13px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', marginTop: '1px' }}></div>
   </div>
 </div>
+<div id="picker-backdrop" hidden></div>
 <div id="picker" role="menu" hidden></div>
 <div id="toast" role="status" aria-live="polite"></div>
     </div>

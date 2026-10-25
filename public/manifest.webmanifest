@@ -1,1 +1,25 @@
-{}
+{
+  "name": "Cognito",
+  "short_name": "Cognito",
+  "description": "Fast, private messaging and 24-hour thoughts.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#030914",
+  "theme_color": "#030914",
+  "orientation": "portrait",
+  "gcm_sender_id": "1008255883121",
+  "icons": [
+    {
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

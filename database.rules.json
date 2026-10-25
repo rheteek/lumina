@@ -25,7 +25,7 @@
         },
         "username": {
           ".write": "auth != null && root.child('disabled').child(auth.uid).val() !== true && auth.uid === $uid && newData.exists()",
-          ".validate": "newData.isString() && newData.val().matches(/^[a-z0-9_.]{3,20}$/) && newData.parent().parent().parent().child('usernames').child(newData.val()).val() === $uid && newData.parent().child('usernameChangedAt').val() === now"
+          ".validate": "newData.isString() && newData.val().matches(/^[a-z0-9_.]{3,20}$/) && !newData.val().beginsWith('.') && !newData.val().endsWith('.') && newData.parent().parent().parent().child('usernames').child(newData.val()).val() === $uid && newData.parent().child('usernameChangedAt').val() === now"
         },
         "usernameChangedAt": {
           ".write": "auth != null && root.child('disabled').child(auth.uid).val() !== true && auth.uid === $uid && newData.exists()",
@@ -200,12 +200,12 @@
           ".validate": "newData.isString() && newData.val().beginsWith('data:image/jpeg;base64,') && newData.val().length < 60000"
         },
         "owner": {
-          ".validate": "newData.isString() && (!data.exists() || newData.val() === data.val())",
-          ".write": "auth != null && root.child('disabled').child(auth.uid).val() !== true && (!data.exists() && newData.val() === auth.uid)"
+          ".write": "auth != null && root.child('disabled').child(auth.uid).val() !== true && (!data.exists() && newData.val() === auth.uid)",
+          ".validate": "newData.isString() && (!data.exists() || newData.val() === data.val())"
         },
         "createdAt": {
-          ".validate": "newData.isNumber() && (!data.exists() ? newData.val() === now : newData.val() === data.val())",
-          ".write": "auth != null && root.child('disabled').child(auth.uid).val() !== true && !data.exists()"
+          ".write": "auth != null && root.child('disabled').child(auth.uid).val() !== true && !data.exists()",
+          ".validate": "newData.isNumber() && (!data.exists() ? newData.val() === now : newData.val() === data.val())"
         },
         "members": {
           "$muid": {
@@ -267,8 +267,8 @@
             ".validate": "newData.isString() && (auth.uid === $uid || newData.val() === auth.uid)"
           },
           "pinned": {
-            ".validate": "(newData.isNumber() && newData.val() > 0 && newData.val() <= now + 60000) || newData.isBoolean()",
-            ".write": "auth != null && root.child('disabled').child(auth.uid).val() !== true && auth.uid === $uid"
+            ".write": "auth != null && root.child('disabled').child(auth.uid).val() !== true && auth.uid === $uid",
+            ".validate": "(newData.isNumber() && newData.val() > 0 && newData.val() <= now + 60000) || newData.isBoolean()"
           },
           "senderName": {
             ".validate": "newData.isString() && newData.val().length <= 60"
@@ -399,6 +399,10 @@
             ".write": "auth != null && root.child('disabled').child(auth.uid).val() !== true && ($cid.beginsWith(auth.uid + '_') || $cid.endsWith('_' + auth.uid) || ($cid.beginsWith('g_') && (root.child('groups').child($cid).child('members').child(auth.uid).exists() || root.child('admins').child(auth.uid).val() === true))) && auth.uid === $uid",
             ".validate": "newData.isBoolean()"
           }
+        },
+        "ttlMode": {
+          ".write": "auth != null && root.child('disabled').child(auth.uid).val() !== true && ($cid.beginsWith(auth.uid + '_') || $cid.endsWith('_' + auth.uid) || ($cid.beginsWith('g_') && (root.child('groups').child($cid).child('members').child(auth.uid).exists() || root.child('admins').child(auth.uid).val() === true)))",
+          ".validate": "newData.isString() && (newData.val() === 'permanent' || newData.val() === '24h')"
         }
       }
     },
