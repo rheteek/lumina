@@ -67,11 +67,11 @@ const PAGE = 40;                       // messages loaded per page
 const LOGO = ($('link[rel="icon"]') && $('link[rel="icon"]').href) || LOGO_DATA_URI;
 const APP_NAME = 'Cognito';                    // the app's name — change it here (and in <title>)
 const APP_VERSION_CODE = (window.CognitoAndroid && typeof window.CognitoAndroid.getVersionCode === 'function')
-  ? (Number(window.CognitoAndroid.getVersionCode()) || 5)
-  : 5;
+  ? (Number(window.CognitoAndroid.getVersionCode()) || 7)
+  : 7;
 const APP_VERSION_NAME = (window.CognitoAndroid && typeof window.CognitoAndroid.getVersionName === 'function')
-  ? (String(window.CognitoAndroid.getVersionName() || '2.4.0'))
-  : '2.4.0';
+  ? (String(window.CognitoAndroid.getVersionName() || '2.6.0'))
+  : '2.6.0';
 $$('[data-app]').forEach(e => { e.textContent = APP_NAME; });
 
 const UN_RE = /^[a-z0-9_.]{3,20}$/;
@@ -164,7 +164,38 @@ const chatMessagesCache = new Map();   // cid → Array<Message>
 const prefetchedChats = new Set();     // cid set
 let activeProfileUid = null;           // Req 1: Full separate Apple Messages-style UserProfileScreen UID
 let activeProfileHeartGlow = false;
+let activeGroupProfileGid = null;      // Full separate Apple Messages-style GroupProfileScreen GID
 let commentSheetStatusUid = null;
+let lastSignedOutUid = store.get('cognito.lastSignedOutUid') || '';
+let presenceHeartbeatTimer = 0;
+const PRESENCE_STALE_MS = 6 * 60 * 1000;
+const POLL_PREFIX = '[POLL]';
+
+function isPollMessage(text) {
+  return typeof text === 'string' && text.startsWith(POLL_PREFIX);
+}
+function parsePollPayload(text) {
+  if (!isPollMessage(text)) return null;
+  try {
+    const raw = text.slice(POLL_PREFIX.length).trim();
+    const obj = JSON.parse(raw);
+    const q = String((obj && obj.q) || '').trim();
+    const arr = Array.isArray(obj && obj.opts) ? obj.opts : [];
+    const opts = arr.map(x => String(x || '').trim()).filter(Boolean);
+    return (q && opts.length >= 2) ? { question: q, options: opts } : null;
+  } catch {
+    return null;
+  }
+}
+function formatMessagePreview(text, hasThumb = false) {
+  const s = String(text || '');
+  if (isPollMessage(s)) {
+    const p = parsePollPayload(s);
+    return p ? ('Poll: ' + p.question) : 'Poll';
+  }
+  if (!s.trim()) return hasThumb ? 'Photo' : 'Message';
+  return s;
+}
 
 const S = {
   me: null,
@@ -300,7 +331,14 @@ const nameOf  = uid => {
   return (S.me && uid === S.me.uid) ? S.me.name : ((S.users.get(uid) || {}).name || 'Member');
 };
 const firstName = n => String(n).trim().split(/\s+/)[0];
-const isOnline  = uid => !isGroup(uid) && !!(S.presence.get(uid) || {}).online;
+function isEffectiveOnline(uid, p) {
+  if (!p || !p.online) return false;
+  const ls = Number(p.lastSeen) || 0;
+  if (uid && uid === lastSignedOutUid && (!S.me || uid !== S.me.uid) && ls > 0 && (nowMs() - ls) > 15000) return false;
+  if (ls > 0 && (nowMs() - ls) > PRESENCE_STALE_MS) return false;
+  return true;
+}
+const isOnline  = uid => !isGroup(uid) && isEffectiveOnline(uid, S.presence.get(uid));
 const isViewing = uid => !!(S.cur && S.cur.uid === uid && !document.hidden);
 
 function hue(s) { let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) % 360; return h; }
@@ -697,9 +735,30 @@ $('#gate').addEventListener('submit', async e => {
 });
 
 async function signOut() {
+  clearInterval(presenceHeartbeatTimer);
+  presenceHeartbeatTimer = 0;
+  const uid = S.me && S.me.uid;
+  const prevPeer = S.cur && S.cur.uid;
+  if (uid) {
+    lastSignedOutUid = uid;
+    store.set('cognito.lastSignedOutUid', uid);
+  }
   try {
-    await Promise.all(seenNodes().map(n => db.ref(n + '/' + S.me.uid).update({ online: false, lastSeen: TS }).catch(() => {})));
-    seenNodes().forEach(n => db.ref(n + '/' + S.me.uid).onDisconnect().cancel());
+    if (uid && prevPeer) {
+      const cid = chatId(uid, prevPeer);
+      db.ref('chats/' + cid + '/active/' + uid).remove().catch(() => {});
+      db.ref('chats/' + cid + '/typing/' + uid).remove().catch(() => {});
+    }
+    if (uid) {
+      db.ref('fcmTokens/' + uid).remove().catch(() => {});
+      const offMap = { online: false, lastSeen: TS };
+      await Promise.all([
+        db.ref('presence/' + uid).set(offMap).catch(() => {}),
+        db.ref('presencePub/' + uid).set(offMap).catch(() => {}),
+      ]);
+      db.ref('presence/' + uid).onDisconnect().cancel().catch(() => {});
+      db.ref('presencePub/' + uid).onDisconnect().cancel().catch(() => {});
+    }
   } catch {}
   await auth.signOut();
 }
@@ -806,9 +865,18 @@ function setPresence(online) {
 }
 function initPresence() {
   presenceOn = true;
+  if (lastSignedOutUid && (!S.me || lastSignedOutUid !== S.me.uid)) {
+    S.presence.set(lastSignedOutUid, { online: false, lastSeen: Date.now() });
+    S.presencePub.set(lastSignedOutUid, { online: false, lastSeen: Date.now() });
+  }
   const conn = db.ref('.info/connected');
   const onConn = s => { if (s.val() === true) goOnline(); };
   conn.on('value', onConn); offs.push(() => conn.off('value', onConn));
+  clearInterval(presenceHeartbeatTimer);
+  presenceHeartbeatTimer = setInterval(() => {
+    if (S.me && presenceOn && !document.hidden) setPresence(true);
+  }, 90000);
+  offs.push(() => { clearInterval(presenceHeartbeatTimer); presenceHeartbeatTimer = 0; });
 }
 function applySeen() {                          // setting changed: remove what nobody may see any more, publish what they may
   const keep = seenNodes();
@@ -836,6 +904,7 @@ function watchPresence(uid) {                   // contacts only; hidden statuse
     refreshAvatars(uid);
     if (S.cur && S.cur.uid === uid) paintStatus();
     if (activeProfileUid === uid) renderUserProfileScreen(uid);
+    if (activeGroupProfileGid) renderGroupProfileScreen(activeGroupProfileGid);
     schedule();
   };
   ref.on('value', fn, () => { S.presence.delete(uid); refreshAvatars(uid); });
@@ -958,9 +1027,11 @@ function watchGroup(gid) {
       refreshAvatars(gid);
       if (S.cur && S.cur.uid === gid) { paintHeader(); paintComposer(); }
       if ($('#dlg-grp-info').open && curInfoGid === gid) renderGroupInfo(gid);
+      if (activeGroupProfileGid === gid) renderGroupProfileScreen(gid);
     } else {
       S.groups.delete(gid);
       if ($('#dlg-grp-info').open && curInfoGid === gid) $('#dlg-grp-info').close();
+      if (activeGroupProfileGid === gid) closeGroupProfileScreen();
     }
     schedule();
   };
@@ -1132,11 +1203,12 @@ function stop() {
   clearTimeout(hkT); purged.clear();
   localStatusComments.clear(); chatMessagesCache.clear(); prefetchedChats.clear();
   closeUserProfileScreen();
+  closeGroupProfileScreen();
   rowEls.clear(); $('#list').textContent = ''; $('#results').textContent = ''; $('#q').value = ''; $('#fr-q').value = ''; stripSig = ''; $('#strip').textContent = '';
   showTab('chats');
   $('#app').hidden = true; $('#auth').hidden = false;
   $('#pass').value = ''; authMsg('');
-  ['#dlg-card', '#dlg-un', '#dlg-em', '#dlg-del', '#dlg-photo', '#dlg-bg', '#dlg-send', '#dlg-img', '#dlg-msg', '#dlg-row-chat', '#dlg-grp-create', '#dlg-grp-info', '#dlg-grp-add', '#dlg-st-create', '#dlg-st-view', '#dlg-st-views', '#dlg-st-comments', '#dlg-install', '#dlg-blocked', '#dlg-confirm', '#dlg-app-update', '#dlg-admin-update'].forEach(d => { const el = $(d); if (el && el.open) el.close(); }); closeChatDropdown();
+  ['#dlg-card', '#dlg-un', '#dlg-em', '#dlg-del', '#dlg-photo', '#dlg-bg', '#dlg-send', '#dlg-img', '#dlg-msg', '#dlg-row-chat', '#dlg-grp-create', '#dlg-grp-info', '#dlg-grp-add', '#dlg-st-create', '#dlg-st-view', '#dlg-st-views', '#dlg-st-comments', '#dlg-install', '#dlg-blocked', '#dlg-confirm', '#dlg-app-update', '#dlg-admin-update', '#dlg-poll-create'].forEach(d => { const el = $(d); if (el && el.open) el.close(); }); closeChatDropdown();
   document.title = APP_NAME;
 }
 
@@ -1155,6 +1227,7 @@ async function migrateLegacyPhoto() {
 function nav(hash) { history.pushState({ n: 1 }, '', hash); route(); }
 function back()    {
   if (activeProfileUid) { closeUserProfileScreen(); return; }
+  if (activeGroupProfileGid) { closeGroupProfileScreen(); return; }
   if (history.state && history.state.n) history.back();
   else { history.replaceState(null, '', '#/'); route(); }
 }
@@ -1172,10 +1245,11 @@ function route() {
   if (!S.me) return;
   closePicker();
   closeUserProfileScreen();
+  closeGroupProfileScreen();
   const h = location.hash.replace(/^#\/?/, ''), app = $('#app'), m = h.match(/^u\/(.+)$/);
   if (m) { app.dataset.view = 'chat'; openChat(decodeURIComponent(m[1])); return; }
   app.dataset.view = 'list';
-  if (h === 'me')     { nameDirty = false; bioDirty = false; $('#pf-dz').open = false; showTab('me'); paintProfile(); return; }
+  if (h === 'me')     { nameDirty = false; bioDirty = false; if ($('#pf-dz')) $('#pf-dz').open = false; showTab('me'); paintProfile(); return; }
   if (h === 'people') { showTab('people'); paintPeople(); return; }
   if (h === 'search') { showTab('search'); renderResults(); return; }
   showTab('chats'); if (mobile()) closeChat();
@@ -1230,7 +1304,8 @@ function fillRow(el, r) {
   t.classList.toggle('new', unread > 0);
   const pv = el.querySelector('.rprev'), none = stale || !r.last;
   const prefix = r.from === S.me.uid ? 'You: ' : (grp && r.senderName ? r.senderName + ': ' : '');
-  pv.textContent = none ? (grp ? 'Group created' : 'No recent messages') : prefix + r.last;
+  const cleanLast = isPollMessage(r.last) ? formatMessagePreview(r.last) : r.last;
+  pv.textContent = none ? (grp ? 'Group created' : 'No recent messages') : prefix + cleanLast;
   pv.classList.toggle('faint', none);
   const b = el.querySelector('.badge');
   b.hidden = !unread; b.textContent = unread > 99 ? '99+' : unread;
@@ -1361,12 +1436,12 @@ function renderResults() {
 /* ═══ Instagram-Style Stories & Notes Bar + 15s Viewer + Comments & Viewers Page ═══ */
 const STATUS_VIEW_MS = 15000;
 const ST_BGS = [
-  'linear-gradient(180deg,#6366f1 0%,#9333ea 100%)',
-  'linear-gradient(180deg,#0ea5e9 0%,#2563eb 100%)',
-  'linear-gradient(180deg,#1c1c1e 0%,#090d16 100%)',
-  'linear-gradient(180deg,#7c3aed 0%,#4c1d95 100%)',
-  'linear-gradient(180deg,#0f4c81 0%,#092c4c 100%)',
-  'linear-gradient(180deg,#1e3a5f 0%,#0f172a 100%)',
+  'linear-gradient(135deg,#6366f1 0%,#9333ea 50%,#4c1d95 100%)',
+  'linear-gradient(135deg,#0ea5e9 0%,#2563eb 50%,#1e3a8a 100%)',
+  'linear-gradient(135deg,#1e293b 0%,#0f172a 50%,#020617 100%)',
+  'linear-gradient(135deg,#a855f7 0%,#ec4899 50%,#831843 100%)',
+  'linear-gradient(135deg,#10b981 0%,#059669 50%,#064e3b 100%)',
+  'linear-gradient(135deg,#3b82f6 0%,#8b5cf6 50%,#311068 100%)',
 ];
 function isStSeen(uid, ts) { return S.seenSt.has(uid + '|' + ts); }
 function markStSeen(uid, ts) {
@@ -1393,8 +1468,8 @@ function activeFriendsWithStatus() {
 }
 function activeStatusText(uid) {
   const st = S.statuses.get(uid);
-  if (!st || !st.ts || expiredStatus(st.ts)) return '';
-  return st.type === 'image' ? '📸 Photo' : (st.text || '').trim();
+  if (!st || !st.ts || expiredStatus(st.ts) || st.type === 'image') return '';
+  return (st.text || '').trim();
 }
 async function toggleStatusLike(targetUid) {
   if (!S.me || !targetUid) return;
@@ -1503,14 +1578,19 @@ function renderStrip() {
     if (hasMine) openStatusView(myUid); else openStatusCreate();
   });
 
-  const myNotePill = document.createElement('div');
-  myNotePill.className = 'ig-note-pill' + (hasMine ? '' : ' placeholder');
-  myNotePill.textContent = !hasMine ? 'Note…' : (mySt.type === 'image' ? '📸 Photo' : mySt.text);
-  myNotePill.addEventListener('click', e => {
-    e.stopPropagation();
-    triggerSingleTouchHaptic(8);
-    openStatusCreate();
-  });
+  const topNoteLabel = !hasMine ? 'Note…' : (mySt.type === 'image' ? '' : (mySt.text || '').trim());
+  myStage.appendChild(myRing);
+  if (topNoteLabel) {
+    const myNotePill = document.createElement('div');
+    myNotePill.className = 'ig-note-pill' + (hasMine ? '' : ' placeholder');
+    myNotePill.textContent = topNoteLabel;
+    myNotePill.addEventListener('click', e => {
+      e.stopPropagation();
+      triggerSingleTouchHaptic(8);
+      openStatusCreate();
+    });
+    myStage.appendChild(myNotePill);
+  }
 
   const plusBadge = document.createElement('div');
   plusBadge.className = 'ig-plus-badge';
@@ -1521,40 +1601,18 @@ function renderStrip() {
     openStatusCreate();
   });
 
-  myStage.append(myRing, myNotePill, plusBadge);
+  myStage.appendChild(plusBadge);
   const myLbl = document.createElement('div');
   myLbl.className = 'ig-story-name';
   myLbl.textContent = 'Your status';
   myCol.append(myStage, myLbl);
-
-  if (hasMine) {
-    const subWrap = document.createElement('div');
-    subWrap.className = 'ig-sub-pills';
-    const vPill = document.createElement('button');
-    vPill.type = 'button';
-    vPill.className = 'ig-mini-pill views';
-    vPill.textContent = '👁️ ' + myViewsCount + (myLikesCount > 0 ? ' 💜' + myLikesCount : '');
-    vPill.addEventListener('click', e => {
-      e.stopPropagation();
-      triggerSingleTouchHaptic(8);
-      stViewUid = myUid;
-      renderStatusViewers(myUid);
-      $('#dlg-st-views').showModal();
-    });
-    subWrap.appendChild(vPill);
-    myCol.appendChild(subWrap);
-  }
   strip.appendChild(myCol);
 
   // 2. FRIENDS' ACTIVE STATUS CIRCLES (Instagram Stories & Notes style)
   friends.forEach(stUid => {
     const st = S.statuses.get(stUid);
     if (!st) return;
-    const meta = S.statusMeta.get(stUid) || { views: {}, likes: {}, comments: [] };
     const seen = isStSeen(stUid, st.ts);
-    const isLiked = !!(meta.likes && meta.likes[myUid]);
-    const likesCount = Object.values(meta.likes || {}).filter(Boolean).length;
-    const commentsCount = (meta.comments || []).length;
 
     const col = document.createElement('div');
     col.className = 'ig-story-col';
@@ -1581,7 +1639,8 @@ function renderStrip() {
     });
     stage.appendChild(ring);
 
-    const noteLabel = st.type === 'image' ? '📸 Photo' : (st.text || '').trim();
+    // Floating Note Bubble above Friend's Circle — ONLY for text notes (never for photo status!)
+    const noteLabel = st.type === 'image' ? '' : (st.text || '').trim();
     if (noteLabel) {
       const nPill = document.createElement('div');
       nPill.className = 'ig-note-pill';
@@ -1597,30 +1656,7 @@ function renderStrip() {
     fName.className = 'ig-story-name';
     fName.textContent = firstName(nameOf(stUid));
 
-    const pillsRow = document.createElement('div');
-    pillsRow.className = 'ig-sub-pills';
-
-    const likeBtn = document.createElement('button');
-    likeBtn.type = 'button';
-    likeBtn.className = 'ig-mini-pill' + (isLiked ? ' liked' : '');
-    likeBtn.textContent = likesCount > 0 ? ('💜' + likesCount) : '💜';
-    likeBtn.addEventListener('click', e => {
-      e.stopPropagation();
-      toggleStatusLike(stUid);
-    });
-
-    const cmtBtn = document.createElement('button');
-    cmtBtn.type = 'button';
-    cmtBtn.className = 'ig-mini-pill';
-    cmtBtn.textContent = commentsCount > 0 ? ('💬' + commentsCount) : '💬';
-    cmtBtn.addEventListener('click', e => {
-      e.stopPropagation();
-      triggerSingleTouchHaptic(10);
-      openStatusCommentsModal(stUid);
-    });
-
-    pillsRow.append(likeBtn, cmtBtn);
-    col.append(stage, fName, pillsRow);
+    col.append(stage, fName);
     strip.appendChild(col);
   });
 }
@@ -1642,8 +1678,8 @@ function renderStatusCommentsModal(targetUid) {
 
   $('#stcm-av').replaceChildren(avw(targetUid, 36));
   paintName($('#stcm-name'), targetUid);
-  $('#stcm-sub').textContent = st ? (st.type === 'image' ? '📷 Photo status' : '💭 ' + st.text) : '';
-  $('#stcm-summary').textContent = '💜 ' + likerCount + (likerCount === 1 ? ' like' : ' likes') + ' · 💬 ' + comments.length + (comments.length === 1 ? ' comment' : ' comments');
+  $('#stcm-sub').textContent = st ? (st.type === 'image' ? 'Photo status' : st.text) : '';
+  $('#stcm-summary').textContent = likerCount + (likerCount === 1 ? ' like' : ' likes') + ' · ' + comments.length + (comments.length === 1 ? ' comment' : ' comments');
   const lBtn = $('#stcm-like');
   if (lBtn) {
     lBtn.classList.toggle('liked', isLiked);
@@ -1760,7 +1796,7 @@ function openStatusCreate() {
       const vSet = new Set([...Object.keys(myMeta.views || {}), ...Object.keys(myMeta.likes || {})]);
       vSet.delete(myUid);
       const lCnt = Object.entries(myMeta.likes || {}).filter(([k, v]) => k !== myUid && v).length;
-      $('#stc-viewers-lbl').textContent = '👁️ Viewed by ' + vSet.size + ' · 💜 ' + lCnt;
+      $('#stc-viewers-lbl').textContent = 'Viewed by ' + vSet.size + ' · ' + lCnt + (lCnt === 1 ? ' like' : ' likes');
     }
   }
   syncStcBtn();
@@ -1788,9 +1824,7 @@ if ($('#stc-viewers-bar')) {
   $('#stc-viewers-bar').addEventListener('click', () => {
     if (!S.me) return;
     $('#dlg-st-create').close();
-    stViewUid = S.me.uid;
-    renderStatusViewers(S.me.uid);
-    $('#dlg-st-views').showModal();
+    openStatusView(S.me.uid, true);
   });
 }
 $('#stc-go').addEventListener('click', async () => {
@@ -1818,7 +1852,7 @@ let stQueue = [], stIdx = 0, stViewUid = null, stRaf = 0, stElapsed = 0, stLastT
 function stopStTimer() { cancelAnimationFrame(stRaf); stRaf = 0; }
 function stepStTimer(now) {
   if (!$('#dlg-st-view').open) return;
-  if (!stPaused && !$('#dlg-st-views').open) {
+  if (!stPaused && !$('#dlg-st-views').open && (!$('#stv-drawer') || $('#stv-drawer').hidden)) {
     stElapsed += Math.max(0, now - stLastTick);
     const pct = Math.min(100, (stElapsed / STATUS_VIEW_MS) * 100);
     const fills = $$('.stv-fill', $('#stv-prog'));
@@ -1868,24 +1902,104 @@ async function sendDirectMessageToUser(targetUid, rawText, thoughtOwnerUid) {
     return true;
   }
 }
-function renderStatusCommentsPreview(uid) {
-  const box = $('#stv-comments-preview');
-  if (!box) return;
-  const meta = S.statusMeta.get(uid) || { comments: [] };
-  const cmts = (meta.comments || []).slice(-3);
-  if (!cmts.length) {
-    box.hidden = true;
-    box.textContent = '';
+function triggerStatusHeartBurst() {
+  const burst = $('#stv-heart-burst');
+  if (!burst) return;
+  burst.hidden = false;
+  burst.classList.remove('pop');
+  void burst.offsetWidth;
+  burst.classList.add('pop');
+  clearTimeout(burst._t);
+  burst._t = setTimeout(() => { burst.hidden = true; }, 760);
+}
+function renderStatusDrawer(uid) {
+  const drawer = $('#stv-drawer');
+  if (!drawer || !S.me) return;
+  const meta = S.statusMeta.get(uid) || { views: {}, likes: {}, comments: [] };
+  const viewsObj = meta.views || {}, likesObj = meta.likes || {}, comments = meta.comments || [];
+  const allUids = [...new Set([...Object.keys(viewsObj), ...Object.keys(likesObj)])].filter(u => u !== uid);
+  allUids.sort((a, b) => {
+    const la = likesObj[a] ? 1 : 0, lb = likesObj[b] ? 1 : 0;
+    if (la !== lb) return lb - la;
+    return (viewsObj[b] || 0) - (viewsObj[a] || 0);
+  });
+  const lCount = allUids.filter(u => likesObj[u]).length;
+  if ($('#stvd-views-cnt')) $('#stvd-views-cnt').textContent = allUids.length + (allUids.length === 1 ? ' View' : ' Views');
+  if ($('#stvd-likes-cnt')) $('#stvd-likes-cnt').textContent = lCount + (lCount === 1 ? ' Like' : ' Likes');
+  const list = $('#stvd-list');
+  if (!list) return;
+  list.textContent = '';
+  if (!allUids.length && !comments.length) {
+    const empty = document.createElement('div');
+    empty.className = 'empty';
+    empty.style.padding = '32px 12px';
+    empty.textContent = 'No views yet';
+    list.appendChild(empty);
     return;
   }
-  box.hidden = false;
-  box.textContent = '';
-  cmts.forEach(c => {
-    const line = document.createElement('div');
-    line.style.cssText = 'white-space:nowrap;overflow:hidden;text-overflow:ellipsis';
-    line.textContent = '💬 ' + (c.name || nameOf(c.uid)) + ': ' + c.text;
-    box.appendChild(line);
+  allUids.forEach(vUid => {
+    watchUser(vUid);
+    const isLiker = !!likesObj[vUid];
+    const vTs = viewsObj[vUid] || 0;
+    const row = document.createElement('div');
+    row.className = 'stvd-row';
+    const avBox = document.createElement('div');
+    avBox.className = 'stvd-av-wrap';
+    avBox.appendChild(avw(vUid, 42));
+    if (isLiker) {
+      const hb = document.createElement('span');
+      hb.className = 'stvd-heart-badge';
+      hb.innerHTML = '<svg class="ic"><use href="#i-heart"/></svg>';
+      avBox.appendChild(hb);
+    }
+    const body = document.createElement('div');
+    body.className = 'stvd-body';
+    const nm = document.createElement('div');
+    nm.className = 'rname';
+    paintName(nm, vUid);
+    body.appendChild(nm);
+    if (vTs > 0) {
+      const tm = document.createElement('div');
+      tm.className = 'stvd-time';
+      tm.textContent = seenText(vTs);
+      body.appendChild(tm);
+    }
+    const msgBtn = document.createElement('button');
+    msgBtn.type = 'button';
+    msgBtn.className = 'icon stvd-msg-btn';
+    msgBtn.setAttribute('aria-label', 'Message');
+    msgBtn.innerHTML = '<svg class="ic"><use href="#i-chat"/></svg>';
+    msgBtn.addEventListener('click', ev => {
+      ev.stopPropagation();
+      closeStatusDrawer();
+      closeStatusView();
+      nav('#/u/' + encodeURIComponent(vUid));
+    });
+    row.addEventListener('click', () => {
+      closeStatusDrawer();
+      closeStatusView();
+      openCard(vUid);
+    });
+    row.append(avBox, body, msgBtn);
+    list.appendChild(row);
   });
+}
+function openStatusDrawer() {
+  if (!stViewUid) return;
+  stPaused = true;
+  renderStatusDrawer(stViewUid);
+  const dr = $('#stv-drawer');
+  if (dr) dr.hidden = false;
+}
+function closeStatusDrawer() {
+  const dr = $('#stv-drawer');
+  if (dr) dr.hidden = true;
+  stPaused = false;
+  stLastTick = performance.now();
+}
+function renderStatusCommentsPreview(uid) {
+  const box = $('#stv-comments-preview');
+  if (box) box.hidden = true;
 }
 function paintStatusFooter(uid) {
   if (!S.me) return;
@@ -1897,15 +2011,23 @@ function paintStatusFooter(uid) {
   const vCount = vUids.size;
   const lCount = Object.keys(likesObj).filter(k => k !== uid && likesObj[k]).length;
 
-  const vBtn = $('#stv-viewers-btn'), peerReplyWrap = $('#stv-peer-bar'), likeBtn = $('#stv-like');
+  const vBtn = $('#stv-viewers-btn'), peerReplyWrap = $('#stv-peer-bar'), likeBtn = $('#stv-like'), sendBtn = $('#stv-dm-send'), dmIn = $('#stv-dm-in');
   if (vBtn) vBtn.hidden = !mine;
   if (peerReplyWrap) peerReplyWrap.hidden = mine;
   if (mine) {
-    $('#stv-viewers-cnt').textContent = '👁️ Viewed by ' + vCount + ' · 💜 ' + lCount + ' · 💬 ' + comments.length;
-  } else if (likeBtn) {
+    const lbl = vCount + (vCount === 1 ? ' view' : ' views') +
+      (lCount > 0 ? ' · ' + lCount + (lCount === 1 ? ' like' : ' likes') : '') +
+      (comments.length > 0 ? ' · ' + comments.length + (comments.length === 1 ? ' reply' : ' replies') : '');
+    $('#stv-viewers-cnt').textContent = lbl;
+    if ($('#stv-drawer') && !$('#stv-drawer').hidden) renderStatusDrawer(uid);
+  } else {
     const liked = !!likesObj[S.me.uid];
-    likeBtn.classList.toggle('liked', liked);
-    $('#stv-like-lbl').textContent = lCount > 0 ? String(lCount) : (liked ? 'Liked' : 'Like');
+    const hasTxt = !!(dmIn && dmIn.value.trim().length > 0);
+    if (sendBtn) sendBtn.hidden = !hasTxt;
+    if (likeBtn) {
+      likeBtn.hidden = hasTxt;
+      likeBtn.classList.toggle('liked', liked);
+    }
   }
 }
 function renderStatusViewers(uid) {
@@ -2049,26 +2171,38 @@ function renderStatusSlide(uid) {
   renderStatusCommentsPreview(uid);
   paintStatusFooter(uid);
 
-  // Stage content (text or image)
-  const stage = $('#stv-stage'), txtEl = $('#stv-text'), imgEl = $('#stv-img');
+  // Stage content: Framed Photo Card OR Sleek Floating Instagram Note Card
+  const noteCard = $('#stv-note-card'), txtEl = $('#stv-text'), noteAv = $('#stv-note-av'), noteUn = $('#stv-note-un');
+  const photoFrame = $('#stv-photo-frame'), imgEl = $('#stv-img');
+  if ($('#stv-drawer')) $('#stv-drawer').hidden = true;
+  if ($('#stv-dm-in')) $('#stv-dm-in').value = '';
   if (st.type === 'image' && safeImgSrc(st.img)) {
-    stage.style.background = '#000000';
-    txtEl.hidden = true; txtEl.textContent = '';
-    imgEl.src = safeImgSrc(st.img); imgEl.hidden = false;
+    if (noteCard) noteCard.hidden = true;
+    if (photoFrame) photoFrame.hidden = false;
+    imgEl.src = safeImgSrc(st.img);
+    imgEl.hidden = false;
   } else {
     const bgIdx = Math.min(ST_BGS.length - 1, Math.max(0, parseInt(st.bg || '0', 10) || 0));
-    stage.style.background = ST_BGS[bgIdx];
+    if (photoFrame) photoFrame.hidden = true;
     imgEl.hidden = true; imgEl.removeAttribute('src');
-    txtEl.textContent = ''; linkify(txtEl, st.text || '');
+    if (noteCard) {
+      noteCard.hidden = false;
+      noteCard.style.background = ST_BGS[bgIdx];
+    }
+    if (noteAv) noteAv.replaceChildren(avw(uid, 64));
+    txtEl.textContent = '“' + (st.text || '') + '”';
     txtEl.hidden = false;
+    const uObj = S.users.get(uid) || {};
+    if (noteUn) noteUn.textContent = '@' + (uObj.username || 'cognito');
   }
+  paintStatusFooter(uid);
 
   // Start 15-second timer
   stopStTimer();
   stElapsed = 0; stPaused = false; stLastTick = performance.now();
   stRaf = raf(stepStTimer);
 }
-function openStatusView(uid) {
+function openStatusView(uid, openDrawerImmediately = false) {
   const friends = activeFriendsWithStatus();
   const mySt = S.statuses.get(S.me.uid);
   const hasMine = !!(mySt && mySt.ts && !expiredStatus(mySt.ts));
@@ -2082,6 +2216,9 @@ function openStatusView(uid) {
   }
   if (!$('#dlg-st-view').open) $('#dlg-st-view').showModal();
   renderStatusSlide(stQueue[stIdx]);
+  if (openDrawerImmediately && uid === S.me.uid) {
+    openStatusDrawer();
+  }
 }
 function nextStatusSlide() {
   stopStTimer();
@@ -2127,42 +2264,50 @@ $('#stv-del').addEventListener('click', async () => {
 $('#stv-like').addEventListener('click', async e => {
   e.stopPropagation();
   if (!S.me || !stViewUid || stViewUid === S.me.uid) return;
+  const curMeta = S.statusMeta.get(stViewUid) || { likes: {} };
+  if (!(curMeta.likes && curMeta.likes[S.me.uid])) triggerStatusHeartBurst();
   await toggleStatusLike(stViewUid);
 });
 $('#stv-viewers-btn').addEventListener('click', e => {
   e.stopPropagation();
   if (!stViewUid) return;
-  stPaused = true;
-  renderStatusViewers(stViewUid);
-  $('#dlg-st-views').showModal();
+  openStatusDrawer();
 });
-if ($('#stv-comments-preview')) {
-  $('#stv-comments-preview').addEventListener('click', e => {
+if ($('#stvd-close')) $('#stvd-close').addEventListener('click', e => { e.stopPropagation(); closeStatusDrawer(); });
+if ($('#stv-drawer')) {
+  $('#stv-drawer').addEventListener('click', e => {
+    if (e.target.id === 'stv-drawer') closeStatusDrawer();
+  });
+}
+if ($('#stv-av')) {
+  $('#stv-av').style.cursor = 'pointer';
+  $('#stv-av').addEventListener('click', e => {
     e.stopPropagation();
-    if (!stViewUid) return;
-    if (S.me && stViewUid === S.me.uid) {
-      stPaused = true;
-      renderStatusViewers(stViewUid);
-      $('#dlg-st-views').showModal();
-    } else {
-      stPaused = true;
-      openStatusCommentsModal(stViewUid);
+    if (stViewUid && (!S.me || stViewUid !== S.me.uid)) {
+      const u = stViewUid;
+      closeStatusView();
+      openCard(u);
     }
   });
 }
 const stvDmIn = $('#stv-dm-in'), stvDmSend = $('#stv-dm-send');
 if (stvDmIn && stvDmSend) {
   stvDmIn.addEventListener('focus', () => { stPaused = true; });
-  stvDmIn.addEventListener('blur', () => { stPaused = false; stLastTick = performance.now(); });
+  stvDmIn.addEventListener('blur', () => { if (!stvDmIn.value.trim()) { stPaused = false; stLastTick = performance.now(); } });
+  stvDmIn.addEventListener('input', () => {
+    stPaused = stvDmIn.value.trim().length > 0;
+    if (stViewUid) paintStatusFooter(stViewUid);
+  });
   const sendPeerThoughtReply = async () => {
     if (!stViewUid || stViewUid === (S.me && S.me.uid)) return;
     const txt = stvDmIn.value.trim();
     if (!txt) return;
     const target = stViewUid;
     stvDmSend.disabled = true;
-    await addStatusComment(target, txt, true);
+    const ok = await addStatusComment(target, txt, true);
     stvDmSend.disabled = false;
     stvDmIn.value = '';
+    if (ok) closeStatusView();
   };
   stvDmSend.addEventListener('click', e => { e.stopPropagation(); sendPeerThoughtReply(); });
   stvDmIn.addEventListener('keydown', e => {
@@ -2190,12 +2335,22 @@ if ($('#stcm-send')) {
     $('#stcm-in').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); submitModalComment(); } });
   }
 }
-let stHoldAt = 0;
+let stHoldAt = 0, stLastTapAt = 0;
 $('#stv-stage').addEventListener('pointerdown', () => { stPaused = true; stHoldAt = Date.now(); });
 ['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => $('#stv-stage').addEventListener(ev, () => { stPaused = false; stLastTick = performance.now(); }));
 $('#stv-stage').addEventListener('click', e => {
   if (e.target.closest('a')) return;
   if (Date.now() - stHoldAt > 350) return;          // was a hold-to-pause, not a tap
+  const now = Date.now();
+  if (now - stLastTapAt < 280 && stViewUid && S.me && stViewUid !== S.me.uid) {
+    stLastTapAt = 0;
+    triggerSingleTouchHaptic(14);
+    triggerStatusHeartBurst();
+    const curMeta = S.statusMeta.get(stViewUid) || { likes: {} };
+    if (!(curMeta.likes && curMeta.likes[S.me.uid])) toggleStatusLike(stViewUid);
+    return;
+  }
+  stLastTapAt = now;
   const rect = $('#stv-stage').getBoundingClientRect();
   if (e.clientX - rect.left < rect.width * 0.3) prevStatusSlide();
   else nextStatusSlide();
@@ -2215,6 +2370,8 @@ async function togglePinChat(uid) {
   const next = ix.pinned ? null : TS;
   try {
     await db.ref('userChats/' + S.me.uid + '/' + uid + '/pinned').set(next);
+    if (activeProfileUid === uid) renderUserProfileScreen(uid);
+    if (activeGroupProfileGid === uid) renderGroupProfileScreen(uid);
     toast(next ? 'Chat pinned to top 📌' : 'Chat unpinned');
   } catch (e) { onDenied(e); toast('Couldn’t update pin.', true); }
 }
@@ -2223,7 +2380,7 @@ function openRowChatMenu(uid) {
   rowMenuUid = uid;
   const nm = nameOf(uid), grp = isGroup(uid), ix = S.index.get(uid) || {};
   $('#rc-title').textContent = nm;
-  $('#rc-pin').textContent = ix.pinned ? 'Unpin from top' : 'Pin to top 📌';
+  $('#rc-pin').textContent = ix.pinned ? 'Unpin from top' : 'Pin to top';
   $('#rc-profile').textContent = grp ? 'Group info & members' : 'View profile page';
   $('#rc-sub').textContent = grp ? 'Pin this group chat to the top or view group info & members.' : 'Pin this conversation to the top or open full profile page.';
   if ($('#rc-del')) {
@@ -2652,12 +2809,177 @@ function renderGroupInfo(gid) {
   $('#gi-leave').hidden = g.owner === S.me.uid || !members[S.me.uid];
   $('#gi-del').hidden = !admin;
 }
+function closeGroupProfileScreen() {
+  activeGroupProfileGid = null;
+  const screen = $('#v-group-profile');
+  if (screen) screen.hidden = true;
+}
 function openGroupInfo(gid) {
-  if (!isGroup(gid)) return;
+  if (!isGroup(gid) || !S.me) return;
   giNameDirty = false; giBioDirty = false;
+  curInfoGid = gid;
+  activeGroupProfileGid = gid;
+  closeUserProfileScreen();
   watchGroup(gid);
-  renderGroupInfo(gid);
-  if (!$('#dlg-grp-info').open) $('#dlg-grp-info').showModal();
+  const screen = $('#v-group-profile');
+  if (screen) screen.hidden = false;
+  renderGroupProfileScreen(gid);
+}
+function renderGroupProfileScreen(gid) {
+  if (!gid || activeGroupProfileGid !== gid || !S.me) return;
+  const screen = $('#v-group-profile');
+  if (!screen || screen.hidden) return;
+  const g = S.groups.get(gid);
+  if (!g) return;
+  curInfoGid = gid;
+  const admin = isGroupAdmin(gid);
+  const members = g.members || {};
+  const mUids = Object.keys(members);
+  const isPinned = !!((S.index.get(gid) || {}).pinned);
+  const is24h = (chatTtlModes.get(gid) || (S.cur && S.cur.uid === gid ? S.cur.ttlMode : 'permanent')) === '24h';
+
+  if ($('#gp-add-top')) $('#gp-add-top').hidden = !admin;
+  const avWrap = $('#gp-av-wrap');
+  if (avWrap) {
+    avWrap.textContent = '';
+    const avEl = avw(gid, 110);
+    avEl.addEventListener('click', () => {
+      if (admin) $('#gi-file').click();
+      else openPhoto(gid);
+    });
+    avWrap.appendChild(avEl);
+    if (admin) {
+      const camBtn = document.createElement('button');
+      camBtn.type = 'button';
+      camBtn.className = 'gp-cam-badge';
+      camBtn.setAttribute('aria-label', 'Change group photo');
+      camBtn.innerHTML = '<svg class="ic" style="width:15px;height:15px"><use href="#i-cam"/></svg>';
+      camBtn.addEventListener('click', ev => { ev.stopPropagation(); $('#gi-file').click(); });
+      avWrap.appendChild(camBtn);
+    }
+  }
+  if ($('#gp-photo-acts')) $('#gp-photo-acts').hidden = !admin;
+  if ($('#gp-photo-rm')) $('#gp-photo-rm').hidden = !admin || !g.photo;
+  if ($('#gp-name')) $('#gp-name').textContent = g.name || 'Group Chat';
+  if ($('#gp-badge-pill')) $('#gp-badge-pill').textContent = 'GROUP · ' + mUids.length + (mUids.length === 1 ? ' member' : ' members');
+
+  // Quick Tiles
+  const pinTile = $('#gp-tile-pin'), ttlTile = $('#gp-tile-ttl'), fourthTile = $('#gp-tile-fourth');
+  if (pinTile) {
+    pinTile.classList.toggle('active', isPinned);
+    const sp = pinTile.querySelector('span');
+    if (sp) sp.textContent = isPinned ? 'pinned' : 'pin';
+  }
+  if (ttlTile) {
+    ttlTile.classList.toggle('active', is24h);
+    const sp = ttlTile.querySelector('span');
+    if (sp) sp.textContent = is24h ? '24h on' : '24h off';
+  }
+  if (fourthTile) {
+    fourthTile.innerHTML = '<svg class="ic"><use href="' + (admin ? '#i-group-add' : '#i-image') + '"/></svg><span>' + (admin ? 'add' : 'photo') + '</span>';
+  }
+
+  // Admin Group Name Edit Card
+  const nameCard = $('#gp-admin-name-card');
+  if (nameCard) {
+    nameCard.hidden = !admin;
+    const nIn = $('#gp-name-in'), nSave = $('#gp-name-save');
+    if (nIn && !giNameDirty && document.activeElement !== nIn) {
+      nIn.value = g.name || '';
+      if (nSave) nSave.hidden = true;
+    }
+  }
+
+  // Options switches
+  if ($('#gp-opt-pin-cb')) $('#gp-opt-pin-cb').checked = isPinned;
+  if ($('#gp-opt-ttl-cb')) $('#gp-opt-ttl-cb').checked = is24h;
+  if ($('#gp-opt-ttl-sub')) {
+    $('#gp-opt-ttl-sub').textContent = is24h ? '24 hr timer · Auto-deletes after 24h' : 'Off · Messages stay permanently';
+  }
+
+  // Members list
+  if ($('#gp-mem-hdr')) $('#gp-mem-hdr').textContent = 'MEMBERS (' + mUids.length + ')';
+  if ($('#gp-add-inline')) $('#gp-add-inline').hidden = !admin;
+  const mList = $('#gp-members-list');
+  if (mList) {
+    mList.textContent = '';
+    const sorted = [...mUids].sort((a, b) => {
+      const ra = (g.owner === a || members[a] === 'admin') ? 0 : 1;
+      const rb = (g.owner === b || members[b] === 'admin') ? 0 : 1;
+      if (ra !== rb) return ra - rb;
+      return nameOf(a).localeCompare(nameOf(b));
+    });
+    sorted.forEach(muid => {
+      watchUser(muid);
+      const row = document.createElement('div');
+      row.className = 'grp-m-row';
+      const body = document.createElement('span');
+      body.className = 'rbody';
+      const n = document.createElement('span');
+      n.className = 'rname';
+      n.style.fontSize = '15px';
+      paintName(n, muid);
+      const uObj = S.users.get(muid) || {};
+      const on = isOnline(muid);
+      const subTxt = (uObj.username ? '@' + uObj.username : '') + (on ? ' · Online' : '');
+      body.appendChild(n);
+      if (subTxt) {
+        const s = document.createElement('span');
+        s.className = 'rprev';
+        s.style.fontSize = '12.5px';
+        if (on) s.style.color = 'var(--online)';
+        s.textContent = subTxt;
+        body.appendChild(s);
+      }
+      row.append(avw(muid, 40), body);
+      if (g.owner === muid || members[muid] === 'admin') {
+        const pill = document.createElement('span');
+        pill.className = 'grp-role-pill';
+        pill.textContent = g.owner === muid ? 'Owner' : 'Admin';
+        row.appendChild(pill);
+      }
+      if (admin && muid !== S.me.uid && muid !== g.owner) {
+        const rm = document.createElement('button');
+        rm.type = 'button';
+        rm.className = 'pbtn warnline';
+        rm.style.cssText = 'height:28px;padding:0 10px;font-size:11.5px';
+        rm.textContent = 'Remove';
+        rm.addEventListener('click', ev => { ev.stopPropagation(); removePersonFromGroup(gid, muid); });
+        row.appendChild(rm);
+      }
+      row.addEventListener('click', () => {
+        if (muid !== S.me.uid) {
+          closeGroupProfileScreen();
+          openCard(muid);
+        }
+      });
+      mList.appendChild(row);
+    });
+  }
+
+  // Populate friend chips inside #dlg-grp-add
+  const chips = $('#gi-friend-chips');
+  if (chips && admin) {
+    chips.textContent = '';
+    const candidates = [...S.contacts.keys()].filter(u => !members[u] && !S.blocked.has(u) && !S.disabled.has(u));
+    if (!candidates.length) {
+      const sp = document.createElement('span'); sp.style.color = 'var(--muted)'; sp.style.fontSize = '13px';
+      sp.textContent = 'All your friends are already in this group, or type a @username above.';
+      chips.appendChild(sp);
+    } else {
+      candidates.forEach(u => {
+        const b = document.createElement('button'); b.type = 'button'; b.className = 'pbtn line';
+        b.style.cssText = 'height:32px;padding:0 12px;font-size:13px';
+        b.textContent = '+ ' + nameOf(u);
+        b.addEventListener('click', () => addPersonToGroup(gid, u));
+        chips.appendChild(b);
+      });
+    }
+  }
+
+  if ($('#gp-leave-del-lbl')) {
+    $('#gp-leave-del-lbl').textContent = admin ? 'Delete Group' : 'Leave Group';
+  }
 }
 $('#gi-x').addEventListener('click', () => $('#dlg-grp-info').close());
 $('#gi-add-open').addEventListener('click', () => {
@@ -2681,6 +3003,7 @@ $('#gi-file').addEventListener('change', async e => {
     if (g) g.photo = data;
     refreshAvatars(curInfoGid);
     renderGroupInfo(curInfoGid);
+    if (activeGroupProfileGid === curInfoGid) renderGroupProfileScreen(curInfoGid);
     toast('Group photo updated');
   } catch (err) { onDenied(err); toast('Couldn’t update group photo.', true); }
 });
@@ -2692,6 +3015,7 @@ $('#gi-photo-rm').addEventListener('click', async () => {
     if (g) delete g.photo;
     refreshAvatars(curInfoGid);
     renderGroupInfo(curInfoGid);
+    if (activeGroupProfileGid === curInfoGid) renderGroupProfileScreen(curInfoGid);
     toast('Group photo removed');
   } catch (err) { onDenied(err); toast('Couldn’t remove group photo.', true); }
 });
@@ -2809,6 +3133,80 @@ async function handleGroupLeaveOrDelete(gid) {
 }
 $('#gi-leave').addEventListener('click', () => { if (curInfoGid) handleGroupLeaveOrDelete(curInfoGid); });
 $('#gi-del').addEventListener('click', () => { if (curInfoGid) handleGroupLeaveOrDelete(curInfoGid); });
+if ($('#gp-back')) $('#gp-back').addEventListener('click', () => { triggerSingleTouchHaptic(8); closeGroupProfileScreen(); });
+if ($('#gp-add-top')) $('#gp-add-top').addEventListener('click', () => {
+  if (!activeGroupProfileGid || !isGroupAdmin(activeGroupProfileGid)) return;
+  $('#gi-add-un').value = '';
+  renderGroupProfileScreen(activeGroupProfileGid);
+  $('#dlg-grp-add').showModal();
+});
+if ($('#gp-add-inline')) $('#gp-add-inline').addEventListener('click', () => {
+  if (!activeGroupProfileGid || !isGroupAdmin(activeGroupProfileGid)) return;
+  $('#gi-add-un').value = '';
+  renderGroupProfileScreen(activeGroupProfileGid);
+  $('#dlg-grp-add').showModal();
+});
+if ($('#gp-photo-change')) $('#gp-photo-change').addEventListener('click', () => { if (activeGroupProfileGid && isGroupAdmin(activeGroupProfileGid)) $('#gi-file').click(); });
+if ($('#gp-photo-rm')) $('#gp-photo-rm').addEventListener('click', () => { if (activeGroupProfileGid && isGroupAdmin(activeGroupProfileGid)) $('#gi-photo-rm').click(); });
+if ($('#gp-tile-msg')) $('#gp-tile-msg').addEventListener('click', () => { const g = activeGroupProfileGid; closeGroupProfileScreen(); if (g) nav('#/u/' + encodeURIComponent(g)); });
+if ($('#gp-tile-pin')) $('#gp-tile-pin').addEventListener('click', () => { if (activeGroupProfileGid) togglePinChat(activeGroupProfileGid); });
+if ($('#gp-tile-ttl')) $('#gp-tile-ttl').addEventListener('click', () => { if (activeGroupProfileGid) toggleChatTtlModeForPeer(activeGroupProfileGid); });
+if ($('#gp-tile-fourth')) $('#gp-tile-fourth').addEventListener('click', () => {
+  if (!activeGroupProfileGid) return;
+  if (isGroupAdmin(activeGroupProfileGid)) {
+    $('#gi-add-un').value = '';
+    renderGroupProfileScreen(activeGroupProfileGid);
+    $('#dlg-grp-add').showModal();
+  } else {
+    openPhoto(activeGroupProfileGid);
+  }
+});
+if ($('#gp-name-in')) {
+  $('#gp-name-in').addEventListener('input', () => {
+    giNameDirty = true;
+    const g = S.groups.get(activeGroupProfileGid) || {};
+    const v = $('#gp-name-in').value.trim();
+    if ($('#gp-name-save')) $('#gp-name-save').hidden = v.length < 2 || v === (g.name || '');
+  });
+  $('#gp-name-in').addEventListener('keydown', e => {
+    if (e.key === 'Enter') { e.preventDefault(); if ($('#gp-name-save') && !$('#gp-name-save').hidden) $('#gp-name-save').click(); }
+  });
+}
+if ($('#gp-name-save')) {
+  $('#gp-name-save').addEventListener('click', async () => {
+    if (!activeGroupProfileGid || !S.me) return;
+    const name = $('#gp-name-in').value.trim().slice(0, 50);
+    if (name.length < 2) return;
+    try {
+      await db.ref('groups/' + activeGroupProfileGid + '/name').set(name);
+      const g = S.groups.get(activeGroupProfileGid);
+      if (g) g.name = name;
+      giNameDirty = false;
+      $('#gp-name-save').hidden = true;
+      renderGroupProfileScreen(activeGroupProfileGid);
+      if (S.cur && S.cur.uid === activeGroupProfileGid) paintHeader();
+      schedule();
+      toast('Group name saved');
+    } catch (e) { onDenied(e); toast('Couldn’t update group name.', true); }
+  });
+}
+if ($('#gp-opt-pin-row')) $('#gp-opt-pin-row').addEventListener('click', e => {
+  if (e.target.tagName === 'INPUT') return;
+  if (activeGroupProfileGid) togglePinChat(activeGroupProfileGid);
+});
+if ($('#gp-opt-pin-cb')) $('#gp-opt-pin-cb').addEventListener('change', () => { if (activeGroupProfileGid) togglePinChat(activeGroupProfileGid); });
+if ($('#gp-opt-ttl-row')) $('#gp-opt-ttl-row').addEventListener('click', e => {
+  if (e.target.tagName === 'INPUT') return;
+  if (activeGroupProfileGid) toggleChatTtlModeForPeer(activeGroupProfileGid);
+});
+if ($('#gp-opt-ttl-cb')) $('#gp-opt-ttl-cb').addEventListener('change', () => { if (activeGroupProfileGid) toggleChatTtlModeForPeer(activeGroupProfileGid); });
+if ($('#gp-leave-del-row')) $('#gp-leave-del-row').addEventListener('click', async () => {
+  if (activeGroupProfileGid) {
+    const gid = activeGroupProfileGid;
+    await handleGroupLeaveOrDelete(gid);
+    if (!S.groups.has(gid) || !S.index.has(gid)) closeGroupProfileScreen();
+  }
+});
 
 /* ── Req 1: Full Separate Apple Messages-Style UserProfileScreen (#v-user-profile) ── */
 function seenLine(p) { return p ? (p.online ? 'Online' : (p.lastSeen ? 'Last seen ' + seenText(p.lastSeen) : '')) : ''; }
@@ -2864,7 +3262,7 @@ function renderUserProfileScreen(uid) {
       const hb = document.createElement('button');
       hb.type = 'button';
       hb.className = 'prof-st-bubble lg-bubble';
-      hb.textContent = stTxt.startsWith('💭') ? stTxt : ('💭 ' + stTxt);
+      hb.textContent = stTxt.replace(/^💭\s*/, '').trim();
       hb.addEventListener('click', ev => {
         ev.stopPropagation();
         if (hasActiveSt) openStatusView(uid);
@@ -2879,19 +3277,23 @@ function renderUserProfileScreen(uid) {
   paintName($('#up-name'), uid);
   $('#up-un').textContent = '@' + (u.username || 'member');
 
+  // Show ONLY "Online" when online, OR "Last seen ..." when offline (never both together!)
   const seenPill = $('#up-seen-pill');
   if (seenPill) {
     seenPill.textContent = '';
-    seenPill.classList.toggle('online', online);
-    if (online) {
-      const dot = document.createElement('span');
-      dot.className = 'up-seen-dot';
-      seenPill.appendChild(dot);
-    }
     const labelTxt = online
-      ? (pres && pres.lastSeen ? 'Online · Last seen ' + seenText(pres.lastSeen) : 'Online')
-      : (pres && pres.lastSeen ? 'Last seen ' + seenText(pres.lastSeen) : 'Last seen recently');
-    seenPill.appendChild(document.createTextNode(labelTxt));
+      ? 'Online'
+      : (pres && pres.lastSeen ? 'Last seen ' + seenText(pres.lastSeen) : '');
+    seenPill.hidden = !labelTxt;
+    seenPill.classList.toggle('online', online);
+    if (labelTxt) {
+      if (online) {
+        const dot = document.createElement('span');
+        dot.className = 'up-seen-dot';
+        seenPill.appendChild(dot);
+      }
+      seenPill.appendChild(document.createTextNode(labelTxt));
+    }
   }
 
   // Quick Tiles
@@ -2913,7 +3315,7 @@ function renderUserProfileScreen(uid) {
     stCard.hidden = !hasActiveSt;
     if (hasActiveSt) {
       $('#up-status-time').textContent = seenText(stObj.ts);
-      $('#up-status-txt').textContent = stObj.type === 'image' ? '📷 Shared a status photo (Tap to view)' : ('💭 ' + stObj.text);
+      $('#up-status-txt').textContent = stObj.type === 'image' ? 'Shared a status photo · Tap to view' : stObj.text;
       const isLiked = !!(stMeta.likes && stMeta.likes[S.me.uid]);
       const likesCnt = Object.values(stMeta.likes || {}).filter(Boolean).length;
       const likePill = $('#up-status-like');
@@ -3045,7 +3447,7 @@ function paintPeople() {
   const rl = $('#req-list'); rl.textContent = '';
   reqEntries.forEach(({ u }) => {
     const stTxt = activeStatusText(u.uid);
-    rl.appendChild(personRow(u, '@' + (u.username || 'unknown') + (stTxt ? ' · 💭 ' + stTxt : '')));
+    rl.appendChild(personRow(u, '@' + (u.username || 'unknown') + (stTxt ? ' · ' + stTxt : '')));
   });
 
   const fl = $('#fr-list'); fl.textContent = '';
@@ -3062,7 +3464,7 @@ function paintPeople() {
   }
   friends.forEach(u => {
     const stTxt = activeStatusText(u.uid);
-    const sub = '@' + (u.username || '') + (isOnline(u.uid) ? ' · Online' : '') + (stTxt ? ' · 💭 ' + stTxt : '');
+    const sub = '@' + (u.username || '') + (isOnline(u.uid) ? ' · Online' : '') + (stTxt ? ' · ' + stTxt : '');
     fl.appendChild(personRow(u, sub));
   });
   paintBadges();
@@ -3236,7 +3638,7 @@ function renderBadges() {                       // everyone, tap a person to man
     const n = document.createElement('span'); n.className = 'rname'; paintName(n, u.uid);
     const s = document.createElement('span'); s.className = 'rprev';
     s.textContent = (u.username ? '@' + u.username : 'no username yet') +
-      (meta && meta.loc ? ' · 📍 ' + meta.loc : '') +
+      (meta && meta.loc ? ' · ' + meta.loc : '') +
       (S.disabled.has(u.uid) ? ' · login disabled' : '') +
       (S.passes.has(u.uid) ? ' · can change username' : '');
     body.append(n, s); r.append(avw(u.uid, 44), body); list.appendChild(r);
@@ -3255,7 +3657,7 @@ function paintAdminCard() {
   locBox.className = 'admin-loc-box';
   if (meta && (meta.loc || meta.dev || meta.ip)) {
     const line1 = document.createElement('strong');
-    line1.textContent = '📍 Last login: ' + (meta.loc || 'Unknown location');
+    line1.textContent = 'Last login: ' + (meta.loc || 'Unknown location');
     locBox.appendChild(line1);
     const details = [meta.ip ? 'IP: ' + meta.ip : '', meta.dev || '', meta.tz || ''].filter(Boolean).join(' · ');
     if (details) {
@@ -3265,11 +3667,11 @@ function paintAdminCard() {
     }
     if (meta.ts) {
       const line3 = document.createElement('span');
-      line3.textContent = '🕒 Logged in ' + seenText(meta.ts);
+      line3.textContent = 'Logged in ' + seenText(meta.ts);
       locBox.appendChild(line3);
     }
   } else {
-    locBox.textContent = '📍 Last login location will appear after this user next opens Cognito.';
+    locBox.textContent = 'Last login location will appear after this user next opens Cognito.';
   }
 
   const act = document.createElement('div'); act.className = 'cardact';
@@ -3541,7 +3943,7 @@ function openChat(uid) {
     c.pinnedMsg = s.val() || null;
     const pb = $('#pin-bar');
     if (c.pinnedMsg && c.pinnedMsg.text) {
-      $('#pin-bar-txt').textContent = c.pinnedMsg.text;
+      $('#pin-bar-txt').textContent = formatMessagePreview(c.pinnedMsg.text);
       pb.hidden = false;
     } else {
       pb.hidden = true;
@@ -3661,22 +4063,17 @@ function paintStatus() {
   const el = $('#c-status'), whoEl = $('#c-who');
   syncTypingRow();
   const cAv = $('#c-av');
+  // Stationary Name Tag Pill — ONLY the name is shown (nothing below the name!)
+  if (el) { el.textContent = ''; el.hidden = true; }
   if (isGroup(c.uid)) {
-    const g = S.groups.get(c.uid) || {};
-    const cnt = Object.keys(g.members || {}).length;
-    el.textContent = cnt ? cnt + ' members' : '';
-    el.classList.remove('acc', 'in-dm');
     if (cAv) cAv.classList.remove('online-glow', 'indm-glow');
     if (whoEl) whoEl.classList.remove('online-pill', 'indm-pill');
+    if (activeGroupProfileGid === c.uid) renderGroupProfileScreen(c.uid);
     return;
   }
   const p = S.presence.get(c.uid) || S.presencePub.get(c.uid) || {};
   const inDm = !!(c.partnerInChat || c.typing);
-  const online = !!(p.online || inDm);
-  // Req 1 & Req 9: Removed "In chat" / "Online" text status from DM; show Last Seen below name when offline, and Electric Neon Cyan ring when online!
-  const t = (!online && p.lastSeen) ? ('Last seen ' + seenText(p.lastSeen)) : '';
-  el.textContent = t;
-  el.classList.remove('acc', 'in-dm');
+  const online = !!(isEffectiveOnline(c.uid, p) || inDm);
   if (cAv) {
     cAv.classList.toggle('online-glow', online);
     cAv.classList.remove('indm-glow');
@@ -3769,10 +4166,15 @@ function build(m, prev, parent) {
       const qw = document.createElement('span'); qw.className = 'qr-who';
       qw.textContent = m.replyTo.uid === S.me.uid ? 'You' : nameOf(m.replyTo.uid);
       const qt = document.createElement('span'); qt.className = 'qr-txt';
-      qt.textContent = m.replyTo.text || '📷 Photo';
+      qt.textContent = formatMessagePreview(m.replyTo.text, true);
       qr.append(qw, qt); b.appendChild(qr);
     }
-    if (safeImgSrc(m.th)) {                         // photo message: small preview now, full photo on tap
+    const pollPayload = !m.del && isPollMessage(m.text) ? parsePollPayload(m.text) : null;
+    if (pollPayload) {
+      b.classList.add('poll-bub');
+      row.dataset.poll = '1';
+      buildPollCardDOM(b, m, pollPayload);
+    } else if (safeImgSrc(m.th)) {                         // photo message: small preview now, full photo on tap
       b.classList.add('img');
       const im = document.createElement('img'); im.className = 'mimg'; im.alt = 'Photo'; im.decoding = 'async'; im.src = safeImgSrc(m.th);
       if (m.iw && m.ih) im.style.aspectRatio = m.iw + ' / ' + m.ih;
@@ -3796,8 +4198,8 @@ function build(m, prev, parent) {
       }
     }
   }
-  // Req 12: Double-tap purple heart burst animation & reaction on any non-heart message bubble
-  if (!m.del && row.dataset.heart !== '1') {
+  // Req 12: Double-tap purple heart burst animation & reaction on any non-heart, non-poll message bubble
+  if (!m.del && row.dataset.heart !== '1' && row.dataset.poll !== '1') {
     let lastTapAt = 0;
     const triggerDoubleTapHeart = () => {
       triggerSingleTouchHaptic(16);
@@ -3826,6 +4228,7 @@ function build(m, prev, parent) {
     }, { passive: false });
   }
   const meta = document.createElement('span'); meta.className = 'meta';
+  if (row.dataset.poll === '1') meta.hidden = true;
   if (m.edited && !m.del) { const ed = document.createElement('em'); ed.className = 'ed-tag'; ed.textContent = 'edited'; meta.appendChild(ed); }
   const t = document.createElement('time');
   t.textContent = row.dataset.heart === '1' ? ('Hold 💜 · ' + fmtTime(m.timestamp)) : fmtTime(m.timestamp);
@@ -3899,12 +4302,137 @@ function refreshAllDeliveryStates() {
     }
   });
 }
+function buildPollCardDOM(b, m, poll) {
+  const card = document.createElement('div');
+  card.className = 'poll-card';
+  card.dataset.msgKey = m.key;
+
+  const hdr = document.createElement('div');
+  hdr.className = 'poll-hdr';
+  const badge = document.createElement('span');
+  badge.className = 'poll-badge';
+  badge.innerHTML = '<svg class="ic" style="width:13px;height:13px"><use href="#i-poll"/></svg><span>POLL</span>';
+  const votesCnt = document.createElement('span');
+  votesCnt.className = 'poll-votes-cnt';
+  votesCnt.textContent = '0 votes';
+  hdr.append(badge, votesCnt);
+
+  const qEl = document.createElement('div');
+  qEl.className = 'poll-q';
+  qEl.textContent = poll.question;
+
+  const optsWrap = document.createElement('div');
+  optsWrap.className = 'poll-opts';
+  poll.options.forEach((optText, idx) => {
+    const optBtn = document.createElement('button');
+    optBtn.type = 'button';
+    optBtn.className = 'poll-opt';
+    optBtn.dataset.idx = String(idx);
+    optBtn.innerHTML =
+      '<span class="poll-opt-fill" style="width:0%"></span>' +
+      '<span class="poll-opt-row">' +
+        '<span class="poll-opt-radio"><svg class="ic" style="width:12px;height:12px"><use href="#i-check"/></svg></span>' +
+        '<span class="poll-opt-txt"></span>' +
+        '<span class="poll-opt-pct" hidden>0%</span>' +
+      '</span>';
+    optBtn.querySelector('.poll-opt-txt').textContent = optText;
+    optBtn.addEventListener('click', ev => {
+      ev.stopPropagation();
+      triggerSingleTouchHaptic(12);
+      voteOnPoll(m.key, idx);
+    });
+    optsWrap.appendChild(optBtn);
+  });
+
+  const foot = document.createElement('div');
+  foot.className = 'poll-foot';
+  const hint = document.createElement('span');
+  hint.className = 'poll-hint';
+  hint.textContent = 'Tap an option to vote';
+  const tm = document.createElement('span');
+  tm.className = 'poll-time';
+  tm.textContent = fmtTime(m.timestamp);
+  foot.append(hint, tm);
+
+  card.append(hdr, qEl, optsWrap, foot);
+  b.appendChild(card);
+}
+function syncPollCardVotes(row, key) {
+  const c = S.cur; if (!c || !S.me) return;
+  const card = row.querySelector('.poll-card');
+  if (!card) return;
+  const rawReacts = c.reacts[key] || {};
+  const pollVotes = Object.entries(rawReacts).filter(([, v]) => typeof v === 'string' && v.startsWith('poll_'));
+  const totalVotes = pollVotes.length;
+  const myVoteStr = rawReacts[S.me.uid];
+  const myVotedIdx = (typeof myVoteStr === 'string' && myVoteStr.startsWith('poll_'))
+    ? parseInt(myVoteStr.slice(5), 10)
+    : -1;
+
+  const votesCntEl = card.querySelector('.poll-votes-cnt');
+  if (votesCntEl) votesCntEl.textContent = totalVotes + (totalVotes === 1 ? ' vote' : ' votes');
+
+  $$('.poll-opt', card).forEach(optBtn => {
+    const idx = parseInt(optBtn.dataset.idx, 10);
+    const votesForOpt = pollVotes.filter(([, v]) => v === 'poll_' + idx).length;
+    const ratio = totalVotes > 0 ? Math.min(1, Math.max(0, votesForOpt / totalVotes)) : 0;
+    const pct = Math.round(ratio * 100);
+    const isSel = myVotedIdx === idx;
+    optBtn.classList.toggle('selected', isSel);
+    const fill = optBtn.querySelector('.poll-opt-fill');
+    if (fill) fill.style.width = pct + '%';
+    const pctEl = optBtn.querySelector('.poll-opt-pct');
+    if (pctEl) {
+      pctEl.hidden = totalVotes === 0;
+      pctEl.textContent = pct + '%';
+    }
+  });
+
+  const hintEl = card.querySelector('.poll-hint');
+  if (hintEl) hintEl.textContent = myVotedIdx >= 0 ? 'Tap to change vote' : 'Tap an option to vote';
+}
+function voteOnPoll(msgKey, optionIndex) {
+  const c = S.cur;
+  if (!c || !S.me || !msgKey || optionIndex < 0 || optionIndex > 3) return;
+  const voteVal = 'poll_' + optionIndex;
+  const curMap = { ...(c.reacts[msgKey] || {}) };
+  const currentVote = curMap[S.me.uid];
+  const ref = db.ref(c.base + '/reactions/' + msgKey + '/' + S.me.uid);
+  if (currentVote === voteVal) {
+    delete curMap[S.me.uid];
+    c.reacts[msgKey] = curMap;
+    ref.remove().catch(onDenied);
+  } else {
+    curMap[S.me.uid] = voteVal;
+    c.reacts[msgKey] = curMap;
+    ref.set(voteVal).catch(onDenied);
+  }
+  paintReacts(msgKey);
+}
+function sendPollMessage(question, options) {
+  const c = S.cur;
+  if (!c || !S.me) return;
+  const cleanQ = String(question || '').trim().slice(0, 160);
+  const cleanOpts = [...new Set((options || []).map(o => String(o || '').trim().slice(0, 80)).filter(Boolean))].slice(0, 4);
+  if (!cleanQ || cleanOpts.length < 2) {
+    toast('Enter a question and at least 2 options.', true);
+    return;
+  }
+  const encodedText = POLL_PREFIX + JSON.stringify({ q: cleanQ, opts: cleanOpts });
+  const replyTo = c.replyingTo;
+  clearCtxBar();
+  post({ text: encodedText, replyTo, customPreview: 'Poll: ' + cleanQ.slice(0, 90) });
+}
 function paintReacts(key) {
   const c = S.cur; if (!c) return;
   const row = c.els.get(key); if (!row) return;
   if (row.classList.contains('gone')) { row.querySelector('.reacts').hidden = true; return; }
+  if (row.dataset.poll === '1') syncPollCardVotes(row, key);
   const box = row.querySelector('.reacts'), counts = {};
-  Object.entries(c.reacts[key] || {}).forEach(([u, e]) => { (counts[e] = counts[e] || []).push(u); });
+  Object.entries(c.reacts[key] || {}).forEach(([u, e]) => {
+    if (typeof e === 'string' && e.startsWith('poll_')) return;
+    (counts[e] = counts[e] || []).push(u);
+  });
   box.textContent = '';
   const list = Object.entries(counts); box.hidden = !list.length;
   list.forEach(([e, us]) => {
@@ -4010,7 +4538,7 @@ function startReply(m) {
   c.replyingTo = {
     key: m.key,
     uid: m.uid,
-    text: (m.text || (m.th ? '📷 Photo' : 'Message')).slice(0, 140),
+    text: formatMessagePreview(m.text, !!m.th).slice(0, 140),
   };
   $('#ctx-title').textContent = 'Replying to ' + (m.uid === S.me.uid ? 'yourself' : nameOf(m.uid));
   $('#ctx-text').textContent = c.replyingTo.text;
@@ -4083,7 +4611,7 @@ async function post(p) {
   if (prefs.notif && 'Notification' in window && Notification.permission === 'default') Notification.requestPermission().catch(() => {});
 
   const key = db.ref(c.base + '/messages').push().key;
-  const me = S.me.uid, other = c.uid, preview = (p.img ? '📷 ' + (text || 'Photo') : text).slice(0, 120);
+  const me = S.me.uid, other = c.uid, preview = (p.customPreview || (p.img ? '📷 ' + (text || 'Photo') : formatMessagePreview(text))).slice(0, 120);
   c.pending.add(key);
   const msg = { uid: me, timestamp: TS }, up = {};
   if (text) msg.text = text;
@@ -4192,6 +4720,83 @@ async function pickImage(file) {
   $('#dlg-send').showModal(); $('#snd-cap').focus();
 }
 $('#attach').addEventListener('click', () => $('#img-file').click());
+let pollOptionsState = ['', ''];
+function renderPollModalOptions() {
+  const box = $('#poll-opts-box');
+  const lbl = $('#poll-opts-lbl');
+  const addBtn = $('#poll-add-opt');
+  if (!box) return;
+  if (lbl) lbl.textContent = 'OPTIONS (' + pollOptionsState.length + '/4)';
+  if (addBtn) addBtn.hidden = pollOptionsState.length >= 4;
+  box.textContent = '';
+  pollOptionsState.forEach((val, idx) => {
+    const row = document.createElement('div');
+    row.className = 'poll-create-opt-row';
+    const inp = document.createElement('input');
+    inp.type = 'text';
+    inp.maxLength = 70;
+    inp.placeholder = 'Option ' + (idx + 1);
+    inp.value = val;
+    inp.addEventListener('input', () => {
+      pollOptionsState[idx] = inp.value;
+      syncPollSubmitBtn();
+    });
+    row.appendChild(inp);
+    if (pollOptionsState.length > 2) {
+      const rm = document.createElement('button');
+      rm.type = 'button';
+      rm.className = 'icon poll-rm-opt';
+      rm.setAttribute('aria-label', 'Remove option');
+      rm.innerHTML = '<svg class="ic" style="width:16px;height:16px"><use href="#i-x"/></svg>';
+      rm.addEventListener('click', () => {
+        pollOptionsState.splice(idx, 1);
+        renderPollModalOptions();
+        syncPollSubmitBtn();
+      });
+      row.appendChild(rm);
+    }
+    box.appendChild(row);
+  });
+}
+function syncPollSubmitBtn() {
+  const q = ($('#poll-q-in') ? $('#poll-q-in').value.trim() : '');
+  const validOpts = [...new Set(pollOptionsState.map(s => s.trim()).filter(Boolean))];
+  if ($('#poll-send-btn')) $('#poll-send-btn').disabled = !(q.length > 0 && validOpts.length >= 2);
+}
+function openCreatePollModal() {
+  if (!S.cur || !$('#dlg-poll-create')) return;
+  triggerSingleTouchHaptic(10);
+  pollOptionsState = ['', ''];
+  if ($('#poll-q-in')) $('#poll-q-in').value = '';
+  renderPollModalOptions();
+  syncPollSubmitBtn();
+  $('#dlg-poll-create').showModal();
+  if ($('#poll-q-in')) $('#poll-q-in').focus();
+}
+if ($('#poll-btn')) $('#poll-btn').addEventListener('click', openCreatePollModal);
+if ($('#poll-x')) $('#poll-x').addEventListener('click', () => $('#dlg-poll-create').close());
+if ($('#poll-no')) $('#poll-no').addEventListener('click', () => $('#dlg-poll-create').close());
+if ($('#poll-q-in')) $('#poll-q-in').addEventListener('input', syncPollSubmitBtn);
+if ($('#poll-add-opt')) {
+  $('#poll-add-opt').addEventListener('click', () => {
+    if (pollOptionsState.length < 4) {
+      triggerSingleTouchHaptic(8);
+      pollOptionsState.push('');
+      renderPollModalOptions();
+      syncPollSubmitBtn();
+    }
+  });
+}
+if ($('#poll-send-btn')) {
+  $('#poll-send-btn').addEventListener('click', () => {
+    const q = ($('#poll-q-in') ? $('#poll-q-in').value.trim() : '');
+    const validOpts = [...new Set(pollOptionsState.map(s => s.trim()).filter(Boolean))];
+    if (!q || validOpts.length < 2) return;
+    triggerSingleTouchHaptic(12);
+    $('#dlg-poll-create').close();
+    sendPollMessage(q, validOpts);
+  });
+}
 $('#img-file').addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; pickImage(f); });
 inEl.addEventListener('paste', e => {                       // paste a screenshot or copied image (desktop)
   const f = [...((e.clipboardData && e.clipboardData.files) || [])].find(x => /^image\//.test(x.type));
@@ -4268,10 +4873,10 @@ function openPicker(row) {
     acts.appendChild(mkAct(isPinned ? 'Unpin' : 'Pin', '#i-pin', false, () => {
       closePicker();
       if (isPinned) db.ref(c.base + '/pinned').remove().catch(onDenied);
-      else db.ref(c.base + '/pinned').set({ key, uid: msgObj.uid, by: S.me.uid, ts: TS, text: (msgObj.text || (msgObj.th ? '📷 Photo' : 'Message')).slice(0, 200) }).catch(onDenied);
+      else db.ref(c.base + '/pinned').set({ key, uid: msgObj.uid, by: S.me.uid, ts: TS, text: formatMessagePreview(msgObj.text, !!msgObj.th).slice(0, 200) }).catch(onDenied);
     }));
   }
-  if (msgObj && msgObj.uid === S.me.uid && !msgObj.del && !c.pending.has(key) && !c.failed.has(key)) {
+  if (msgObj && msgObj.uid === S.me.uid && !msgObj.del && !c.pending.has(key) && !c.failed.has(key) && !isPollMessage(msgObj.text)) {
     acts.appendChild(mkAct('Edit', '#i-edit', false, () => { closePicker(); startEdit(msgObj); }));
   }
   if (msgObj && msgObj.text) {
@@ -4799,6 +5404,7 @@ async function toggleChatTtlModeForPeer(peerUid) {
   if (S.cur && S.cur.uid === peerUid) S.cur.ttlMode = next;
   syncTtlBannerText(cid);
   if (activeProfileUid === peerUid) renderUserProfileScreen(peerUid);
+  if (activeGroupProfileGid === peerUid) renderGroupProfileScreen(peerUid);
   try {
     await db.ref('chats/' + cid + '/ttlMode').set(next);
     toast(next === '24h' ? 'Disappearing messages: 24 hr ⏱️' : 'Disappearing messages: Off');
@@ -5016,66 +5622,52 @@ function updateSave() {
 function paintProfile() {
   if (!S.me) return;
   const slot = $('#pf-av'), old = slot.querySelector('.avw');
-  if (!old) slot.prepend(avw(S.me.uid, 118));
+  if (!old) slot.prepend(avw(S.me.uid, 104));
   paintName($('#pf-title'), S.me.uid);
   $('#pf-admin').hidden = !S.isAdmin; const admHdr = $('#pf-admin-hdr'); if (admHdr) admHdr.hidden = !S.isAdmin;
   $('#pf-seen').value = S.seen; $('#pf-photo').value = S.photoMode;
-  $('#pf-blocked-n').textContent = S.blocked.size ? String(S.blocked.size) : '';
+  $('#pf-blocked-n').textContent = S.blocked.size ? (S.blocked.size + ' blocked') : 'None';
   if (!nameDirty) $('#pf-name').value = S.me.name;
   $('#pf-email').textContent = S.me.email;
   const rec = S.users.get(S.me.uid) || {};
-  const myStTxt = activeStatusText(S.me.uid);
-  const stInp = $('#pf-st-note');
-  if (stInp && !bioDirty) stInp.value = (myStTxt === '📷 Photo' || myStTxt === '📸 Photo') ? '' : myStTxt;
-  const hoverSt = $('#pf-hover-st');
-  if (hoverSt) {
-    hoverSt.textContent = myStTxt ? ('💭 ' + myStTxt) : '💭 Add a note…';
-    hoverSt.classList.toggle('placeholder', !myStTxt);
+  if ($('#pf-hero-un')) {
+    $('#pf-hero-un').textContent = rec.username ? ('@' + rec.username) : '';
+    $('#pf-hero-un').hidden = !rec.username;
   }
   $('#pf-un').textContent = rec.username ? '@' + rec.username : 'Not set';
   $('#pf-remove').hidden = !S.photos.get(S.me.uid);
   updateSave();
-  const likesBtn = $('#pf-st-likes-btn');
-  if (likesBtn) {
-    const myStObj = S.statuses.get(S.me.uid);
-    const hasMySt = !!(myStObj && myStObj.ts && !expiredStatus(myStObj.ts));
-    likesBtn.hidden = !hasMySt;
-    if (hasMySt) {
-      const mMeta = S.statusMeta.get(S.me.uid) || { views: {}, likes: {}, comments: [] };
-      const vSet = new Set([...Object.keys(mMeta.views || {}), ...Object.keys(mMeta.likes || {})]);
-      vSet.delete(S.me.uid);
-      const lCnt = Object.entries(mMeta.likes || {}).filter(([k, v]) => k !== S.me.uid && v).length;
-      const cCnt = (mMeta.comments || []).length;
-      likesBtn.textContent = '👁️ ' + vSet.size + ' · 💜 ' + lCnt + (cCnt ? ' · 💬 ' + cCnt : '') + ' — Status activity';
-    }
-  }
   if ($('#pf-sound')) $('#pf-sound').checked = !!prefs.sound;
-  const upSub = $('#pf-update-sub');
+  const upSub = $('#pf-update-sub'), upBtn = $('#pf-update-pill');
   if (upSub) {
     const u = S.appUpdate;
     const hasNew = !!(u && u.versionCode && u.versionCode > APP_VERSION_CODE && u.apkUrl);
-    upSub.textContent = hasNew ? ('Update available: v' + u.versionName + ' 🚀') : ('v' + APP_VERSION_NAME + ' (Up to date ✓)');
+    upSub.textContent = hasNew ? ('Update v' + u.versionName + ' available') : ('Version ' + APP_VERSION_NAME + ' · Up to date');
     upSub.style.color = hasNew ? 'var(--accent-text)' : '';
+    if (upBtn) {
+      upBtn.textContent = hasNew ? 'Update' : 'Check';
+      upBtn.classList.toggle('primary', hasNew);
+    }
   }
 }
 $('#pf-name').addEventListener('input', () => { nameDirty = true; updateSave(); });
 $('#pf-save').addEventListener('click', saveName);
-$('#pf-hover-st').addEventListener('click', () => {
-  const inp = $('#pf-st-note');
-  if (inp) { inp.focus(); inp.select(); }
-});
+if ($('#pf-hover-st')) {
+  $('#pf-hover-st').addEventListener('click', () => {
+    const inp = $('#pf-st-note');
+    if (inp) { inp.focus(); inp.select(); }
+  });
+}
 if ($('#pf-st-likes-btn')) {
   $('#pf-st-likes-btn').addEventListener('click', () => {
     if (!S.me) return;
-    stViewUid = S.me.uid;
-    renderStatusViewers(S.me.uid);
-    $('#dlg-st-views').showModal();
+    openStatusView(S.me.uid, true);
   });
 }
-$('#pf-st-note').addEventListener('input', () => { bioDirty = true; updateSave(); });
-$('#pf-st-save').addEventListener('click', saveStatusNote);
-$('#pf-st-note').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); saveStatusNote(); } });
-$('#pf-st-clear').addEventListener('click', async () => {
+if ($('#pf-st-note')) $('#pf-st-note').addEventListener('input', () => { bioDirty = true; updateSave(); });
+if ($('#pf-st-save')) $('#pf-st-save').addEventListener('click', saveStatusNote);
+if ($('#pf-st-note')) $('#pf-st-note').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); saveStatusNote(); } });
+if ($('#pf-st-clear')) $('#pf-st-clear').addEventListener('click', async () => {
   if (!S.me) return;
   try {
     const uid = S.me.uid;
@@ -5204,7 +5796,7 @@ $('#pf-sound').addEventListener('change', e => { prefs.sound = e.target.checked;
 
 $('#pf-reset').addEventListener('click', async () => {
   if (!S.me.email) return toast('No email on this account.', true);
-  try { await auth.sendPasswordResetEmail(S.me.email); const b = $('#pf-reset'); b.textContent = 'Reset email sent ✓'; b.disabled = true; }
+  try { await auth.sendPasswordResetEmail(S.me.email); const b = $('#pf-reset'); b.innerHTML = '<span style="color:var(--muted)">Password reset email sent</span>'; b.disabled = true; }
   catch { toast('Couldn’t send the reset email.', true); }
 });
 $('#pf-out').addEventListener('click', () => { history.replaceState(null, '', '#/'); signOut(); });
@@ -5380,7 +5972,7 @@ $('#pf-check-update').addEventListener('click', async () => {
     if (hasNewAppUpdate()) {
       openAppUpdateModal();
     } else {
-      toast('You’re on the latest version (v' + APP_VERSION_NAME + ') ✓');
+      toast('You’re on the latest version (v' + APP_VERSION_NAME + ')');
     }
   } catch (e) {
     onDenied(e);
@@ -5390,7 +5982,7 @@ $('#pf-check-update').addEventListener('click', async () => {
 $('#pf-admin-update').addEventListener('click', () => {
   const cur = S.appUpdate || {};
   $('#adu-code').value = cur.versionCode ? String(cur.versionCode + 1) : String(APP_VERSION_CODE + 1);
-  $('#adu-name').value = cur.versionName || '2.4.0';
+  $('#adu-name').value = cur.versionName || '2.6.0';
   $('#adu-url').value = cur.apkUrl || '';
   $('#adu-notes').value = cur.notes || '';
   $('#adu-force').checked = !!cur.force;
@@ -5414,7 +6006,7 @@ $('#adu-go').addEventListener('click', async () => {
   const notes = $('#adu-notes').value.trim().slice(0, 600);
   const force = !!$('#adu-force').checked;
   if (!versionCode || versionCode < 1) { setMsg('#adu-err', 'Enter a valid build number (e.g. 2, 3, 4).', 'bad'); return; }
-  if (!versionName) { setMsg('#adu-err', 'Enter a version name (e.g. 2.4.0).', 'bad'); return; }
+  if (!versionName) { setMsg('#adu-err', 'Enter a version name (e.g. 2.7.0).', 'bad'); return; }
   if (!/^https:\/\//i.test(apkUrl)) { setMsg('#adu-err', 'APK URL must start with https:// (e.g. GitHub Release or direct link).', 'bad'); return; }
   const btn = $('#adu-go'); btn.disabled = true; setMsg('#adu-err', '');
   try {
@@ -5506,6 +6098,7 @@ export default function App() {
   <symbol id="i-filter" viewBox="0 0 24 24"><line x1="2.4" y1="6.2" x2="21.6" y2="6.2" strokeWidth="2.1"/><line x1="5.3" y1="12" x2="18.7" y2="12" strokeWidth="2.1"/><line x1="8.4" y1="17.8" x2="15.6" y2="17.8" strokeWidth="2.1"/></symbol>
   <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
   <symbol id="i-check" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></symbol>
+  <symbol id="i-poll" viewBox="0 0 24 24"><rect x="4" y="12" width="4" height="8" rx="1"/><rect x="10" y="4" width="4" height="16" rx="1"/><rect x="16" y="8" width="4" height="12" rx="1"/></symbol>
 </defs></svg>
 
 <div id="boot"><img className="mark" alt="" src="/logo.png?v=2.2" /></div>
@@ -5627,62 +6220,60 @@ export default function App() {
     <section id="v-profile" className="page" hidden>
       <header className="bar">
         <h1>Settings</h1>
-        <button className="theme-toggle" id="theme-btn" type="button" title="Switch theme" aria-label="Toggle dark or light gradient theme"><svg className="ic" id="theme-ic"><use href="#i-sun"/></svg></button>
+        <button className="theme-toggle" id="theme-btn" type="button" title="Switch theme" aria-label="Switch theme"><svg className="ic" id="theme-ic"><use href="#i-sun"/></svg></button>
       </header>
       <div className="pad scroll">
         <div className="pf-card-hero">
           <div style={{ position: 'relative', display: 'inline-flex', justifyContent: 'center' }}>
-            <button type="button" className="prof-st-bubble lg-bubble placeholder" id="pf-hover-st">💭 Add a note…</button>
             <button className="avbtn" id="pf-av" aria-label="Change photo"><span className="cam"><svg className="ic"><use href="#i-cam"/></svg></span></button>
           </div>
           <div className="pf-name-big" id="pf-title"></div>
+          <div className="pf-hero-un" id="pf-hero-un" hidden></div>
           <div className="pf-actions">
-            <button className="link" id="pf-change">Set new photo</button>
-            <button className="link danger" id="pf-remove" hidden>Remove photo</button>
+            <button className="link" id="pf-change" type="button">Set new photo</button>
+            <button className="link danger" id="pf-remove" type="button" hidden>Remove photo</button>
           </div>
-          <button type="button" className="pbtn line" id="pf-st-likes-btn" hidden style={{ marginTop: '4px' }}>❤️ Thought likes &amp; views</button>
           <input type="file" id="pf-file" accept="image/*" hidden />
         </div>
 
-        <div className="pf-sec-title">Account</div>
+        <div className="pf-sec-title">ACCOUNT</div>
         <div className="group">
           <label className="field"><span>Name</span><input id="pf-name" maxLength="40" autoComplete="name" placeholder="Your name" /><button className="btn primary" id="pf-save" type="button" hidden>Save</button></label>
-          <label className="field"><span>Note</span><input id="pf-st-note" maxLength="60" autoComplete="off" placeholder="Hovering text above your name…" /><button className="btn primary" id="pf-st-save" type="button" hidden>Save</button><button className="btn" id="pf-st-clear" type="button" hidden>Clear</button></label>
           <div className="field"><span>Username</span><div className="val" id="pf-un"></div><button className="btn" id="pf-un-btn" type="button">Change</button></div>
           <div className="field"><span>Email</span><div className="val" id="pf-email"></div><button className="btn" id="pf-em-btn" type="button">Change</button></div>
         </div>
 
-        <div className="pf-sec-title">Privacy &amp; Security</div>
+        <div className="pf-sec-title">PRIVACY &amp; SECURITY</div>
         <div className="group">
           <label className="field sel2"><span>Last seen &amp; online</span><select id="pf-seen"><option value="everyone">Everyone</option><option value="contacts">Contacts</option><option value="nobody">Only me</option></select></label>
           <label className="field sel2"><span>Profile photo</span><select id="pf-photo"><option value="everyone">Everyone</option><option value="contacts">Contacts</option><option value="nobody">Only me</option></select></label>
-          <button className="row-btn" id="pf-blocked" type="button"><span>Blocked users</span><small id="pf-blocked-n"></small></button>
-          <div className="field"><div className="val" id="pf-ttl"></div></div>
+          <button className="row-btn" id="pf-blocked" type="button"><span>Blocked users</span><small id="pf-blocked-n">None</small></button>
         </div>
 
-        <div className="pf-sec-title">Sound &amp; App Updates</div>
+        <div className="pf-sec-title">PREFERENCES &amp; UPDATES</div>
         <div className="group">
-          <label className="toggle"><span>Message sound<small>Play a short tone for incoming messages</small></span><input type="checkbox" id="pf-sound" /><i></i></label>
-          <button className="row-btn" id="pf-check-update" type="button"><span>Check for app updates</span><small id="pf-update-sub">v2.4.0</small></button>
+          <label className="toggle"><span>Message sound<small>Play a tone for incoming messages</small></span><input type="checkbox" id="pf-sound" /><i></i></label>
+          <div className="field" id="pf-check-update" style={{ cursor: 'pointer' }}>
+            <div style={{ flex: '1', minWidth: '0', display: 'flex', flexDirection: 'column', gap: '2px' }}>
+              <span style={{ fontSize: '15px', fontWeight: '500', color: 'var(--text)' }}>App updates</span>
+              <small id="pf-update-sub" style={{ fontSize: '12.5px', color: 'var(--muted)' }}>Version 2.6.0 · Up to date</small>
+            </div>
+            <button className="btn" id="pf-update-pill" type="button">Check</button>
+          </div>
         </div>
 
-        <div className="pf-sec-title" id="pf-admin-hdr" hidden>Administration</div>
+        <div className="pf-sec-title" id="pf-admin-hdr" hidden>ADMINISTRATION</div>
         <div className="group" id="pf-admin" hidden>
           <button className="row-btn" id="pf-bg" type="button"><span>Manage users &amp; badges</span><small>Admin</small></button>
           <button className="row-btn" id="pf-admin-update" type="button"><span>Push app update (APK)</span><small>OTA Updater</small></button>
         </div>
 
-        <div className="pf-sec-title">Session</div>
-        <div className="group">
+        <div className="pf-sec-title">SESSION</div>
+        <div className="group" style={{ marginBottom: '28px' }}>
           <button className="row-btn" id="pf-reset" type="button"><span>Send password reset email</span></button>
-          <button className="row-btn danger" id="pf-out" type="button"><span>Sign out</span></button>
+          <button className="row-btn danger" id="pf-out" type="button"><span style={{ fontWeight: '600' }}>Sign out</span></button>
+          <button className="row-btn danger" id="pf-del" type="button"><span>Delete account</span><small>Permanent</small></button>
         </div>
-
-        <details className="danger-zone" id="pf-dz">
-          <summary>Danger zone</summary>
-          <p>Deleting your account permanently removes your profile, photo and contacts. This can’t be undone.</p>
-          <button className="btn warn" id="pf-del" type="button">Delete my account…</button>
-        </details>
       </div>
     </section>
 
@@ -5738,6 +6329,7 @@ export default function App() {
       </div>
       <footer className="composer" id="composer" hidden>
         <button className="icon" id="attach" type="button" aria-label="Send a photo"><svg className="ic"><use href="#i-plus"/></svg></button>
+        <button className="icon" id="poll-btn" type="button" aria-label="Create a poll"><svg className="ic" style={{ color: 'var(--accent-text)' }}><use href="#i-poll"/></svg></button>
         <input type="file" id="img-file" accept="image/*" hidden />
         <textarea id="in" rows="1" placeholder="Message…" maxLength="4000" aria-label="Message" enterKeyHint="enter"></textarea>
         <button className="send" id="send" type="button" aria-label="Send" disabled hidden><svg className="ic"><use href="#i-up"/></svg></button>
@@ -5810,6 +6402,67 @@ export default function App() {
       <button type="button" className="up-opt-row" id="up-opt-block-row">
         <svg className="ic" style={{ color: 'var(--danger)' }}><use href="#i-shield"/></svg>
         <span className="up-opt-title" id="up-opt-block-lbl" style={{ color: 'var(--danger)' }}>Block</span>
+      </button>
+    </div>
+  </section>
+
+  <section id="v-group-profile" hidden aria-label="Group Info">
+    <header className="up-topbar">
+      <button type="button" className="up-back-pill" id="gp-back"><svg className="ic" style={{ width: '15px', height: '15px' }}><use href="#i-back"/></svg>Back</button>
+      <span className="up-topbar-title">Group Info</span>
+      <button type="button" className="up-top-icon-btn" id="gp-add-top" aria-label="Add member" hidden><svg className="ic" style={{ width: '19px', height: '19px', color: 'var(--accent-text)' }}><use href="#i-group-add"/></svg></button>
+    </header>
+    <div className="up-hero">
+      <div className="up-av-wrap" id="gp-av-wrap"></div>
+      <div id="gp-photo-acts" style={{ display: 'flex', gap: '16px', marginTop: '8px', fontSize: '13.5px', fontWeight: '600' }} hidden>
+        <button type="button" className="link" id="gp-photo-change">Change photo</button>
+        <button type="button" className="link danger" id="gp-photo-rm" hidden>Remove photo</button>
+      </div>
+      <div className="up-name" id="gp-name"></div>
+      <div className="up-seen-pill" id="gp-badge-pill" style={{ color: 'var(--accent-text)', fontWeight: '700' }}>GROUP · 0 members</div>
+    </div>
+    <div className="up-tiles-row">
+      <button type="button" className="up-tile" id="gp-tile-msg"><svg className="ic"><use href="#i-chat"/></svg><span>message</span></button>
+      <button type="button" className="up-tile" id="gp-tile-pin"><svg className="ic"><use href="#i-pin"/></svg><span>pin</span></button>
+      <button type="button" className="up-tile" id="gp-tile-ttl"><svg className="ic"><use href="#i-clock"/></svg><span>24h off</span></button>
+      <button type="button" className="up-tile" id="gp-tile-fourth"><svg className="ic"><use href="#i-image"/></svg><span>photo</span></button>
+    </div>
+    <div className="up-card" id="gp-admin-name-card" hidden>
+      <div className="up-card-pad" style={{ padding: '10px 16px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', height: '44px' }}>
+          <span style={{ fontSize: '14px', fontWeight: '500', color: 'var(--muted)' }}>Group Name</span>
+          <input id="gp-name-in" maxLength="50" placeholder="Enter name" autoComplete="off" style={{ flex: '1', minWidth: '0', fontSize: '15px', fontWeight: '600', color: 'var(--text)' }} />
+          <button type="button" className="btn primary" id="gp-name-save" style={{ height: '32px', padding: '0 14px', fontSize: '12.5px' }} hidden>Save</button>
+        </div>
+      </div>
+    </div>
+    <div className="up-card">
+      <label className="toggle up-opt-row" id="gp-opt-pin-row">
+        <svg className="ic" style={{ color: 'var(--accent-text)' }}><use href="#i-pin"/></svg>
+        <span className="up-opt-body">
+          <span className="up-opt-title">Pin Conversation</span>
+          <span className="up-opt-sub">Keep this group at the top of your list</span>
+        </span>
+        <input type="checkbox" id="gp-opt-pin-cb" /><i></i>
+      </label>
+      <label className="toggle up-opt-row" id="gp-opt-ttl-row">
+        <svg className="ic" style={{ color: '#38bdf8' }}><use href="#i-clock"/></svg>
+        <span className="up-opt-body">
+          <span className="up-opt-title">Disappearing Messages</span>
+          <span className="up-opt-sub" id="gp-opt-ttl-sub">Off · Messages stay permanently</span>
+        </span>
+        <input type="checkbox" id="gp-opt-ttl-cb" /><i></i>
+      </label>
+    </div>
+    <div className="gp-sec-hdr-row">
+      <span id="gp-mem-hdr">MEMBERS (0)</span>
+      <button type="button" className="link" id="gp-add-inline" style={{ fontSize: '12.5px', fontWeight: '700' }} hidden>+ Add Member</button>
+    </div>
+    <div className="up-card" id="gp-members-list" style={{ marginTop: '4px' }}></div>
+    <div className="up-card">
+      <button type="button" className="up-opt-row" id="gp-leave-del-row">
+        <svg className="ic" style={{ color: 'var(--danger)' }}><use href="#i-trash"/></svg>
+        <span className="up-opt-title" id="gp-leave-del-lbl" style={{ color: 'var(--danger)' }}>Leave Group</span>
       </button>
     </div>
   </section>
@@ -5962,19 +6615,19 @@ export default function App() {
   <div className="dlg-b">
     <button type="button" className="ig-photo-post-btn" id="stc-photo-direct-btn">
       <svg className="ic" style={{ width: '19px', height: '19px' }}><use href="#i-cam"/></svg>
-      <span>Post Photo Status from Gallery 📸</span>
+      <span>Post Photo Status from Gallery</span>
     </button>
     <input type="file" id="stc-file" accept="image/*" hidden />
     <div style={{ fontSize: '11px', fontWeight: '700', letterSpacing: '0.06em', color: 'var(--muted)', marginTop: '2px' }}>OR SHARE A THOUGHT NOTE (24H)</div>
     <div id="stc-card" style={{ minHeight: '110px', padding: '14px' }}>
-      <textarea id="stc-in" rows="2" maxLength="60" placeholder="Share a thought… 💭"></textarea>
+      <textarea id="stc-in" rows="2" maxLength="60" placeholder="Share a thought…"></textarea>
     </div>
     <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
       <span style={{ fontSize: '12.5px', fontWeight: '600', color: 'var(--muted)' }}>Theme:</span>
       <div id="stc-bgs" aria-label="Background color" style={{ display: 'flex', gap: '8px' }}></div>
     </div>
     <button type="button" className="stc-viewers-bar" id="stc-viewers-bar" hidden>
-      <span id="stc-viewers-lbl">👁️ Viewed by 0 · 💜 0</span>
+      <span id="stc-viewers-lbl">Viewed by 0 · 0 likes</span>
       <span style={{ color: 'var(--accent-text)', fontWeight: '700' }}>View list ›</span>
     </button>
     <div className="dlg-act">
@@ -6016,26 +6669,70 @@ export default function App() {
       <div id="stv-time"></div>
     </div>
     <div id="stv-acts" hidden>
-      <button type="button" className="pbtn warn" id="stv-del">Delete</button>
+      <button type="button" className="icon stv-trash-btn" id="stv-del" aria-label="Delete status"><svg className="ic"><use href="#i-trash"/></svg></button>
     </div>
-    <button className="icon" id="stv-x" type="button" aria-label="Close"><svg className="ic"><use href="#i-x"/></svg></button>
+    <button className="icon stv-close-btn" id="stv-x" type="button" aria-label="Close"><svg className="ic"><use href="#i-x"/></svg></button>
   </header>
   <div id="stv-stage">
-    <div id="stv-text" hidden></div>
-    <img id="stv-img" alt="Status photo" hidden />
+    <div id="stv-note-card" className="stv-note-card" hidden>
+      <div id="stv-note-av" className="stv-note-av"></div>
+      <div id="stv-text"></div>
+      <div id="stv-note-un" className="stv-note-un">@cognito</div>
+    </div>
+    <div id="stv-photo-frame" className="stv-photo-frame" hidden>
+      <img id="stv-img" alt="Status photo" hidden />
+    </div>
+    <div id="stv-heart-burst" className="stv-heart-burst" hidden>
+      <svg className="ic"><use href="#i-heart"/></svg>
+    </div>
   </div>
   <div id="stv-comments-preview" className="stv-comments-preview" hidden></div>
   <footer id="stv-foot">
-    <button type="button" id="stv-viewers-btn" className="stv-mine-activity-bar" hidden>
-      <span id="stv-viewers-cnt">👁️ Viewed by 0 · 💜 0 · 💬 0</span>
-      <span style={{ color: '#e9d5ff' }}>See all ›</span>
+    <button type="button" id="stv-viewers-btn" className="stv-mine-activity-pill" hidden>
+      <svg className="ic" style={{ width: '17px', height: '17px' }}><use href="#i-eye"/></svg>
+      <span id="stv-viewers-cnt">0 views</span>
+      <svg className="ic" style={{ width: '16px', height: '16px', opacity: '0.8' }}><use href="#i-up"/></svg>
     </button>
     <div id="stv-peer-bar" className="stv-peer-bar" hidden>
-      <input id="stv-dm-in" type="text" maxLength="300" placeholder="Comment or reply to status…" autoComplete="off" />
-      <button type="button" id="stv-dm-send" className="stv-dm-send" aria-label="Send comment"><svg className="ic"><use href="#i-up"/></svg></button>
-      <button type="button" id="stv-like" aria-label="Like status"><svg className="ic"><use href="#i-heart"/></svg><span id="stv-like-lbl">Like</span></button>
+      <input id="stv-dm-in" type="text" maxLength="300" placeholder="Send message…" autoComplete="off" />
+      <button type="button" id="stv-dm-send" className="stv-dm-send" aria-label="Send" hidden><svg className="ic"><use href="#i-up"/></svg></button>
+      <button type="button" id="stv-like" className="stv-heart-circle" aria-label="Like"><svg className="ic"><use href="#i-heart"/></svg></button>
     </div>
   </footer>
+  <div id="stv-drawer" className="stv-drawer-backdrop" hidden>
+    <div className="stv-drawer-sheet">
+      <div className="stv-drawer-handle"></div>
+      <div className="stv-drawer-hdr">
+        <div className="stv-drawer-metrics">
+          <span className="stv-dm-item"><svg className="ic" style={{ color: 'var(--accent-text)' }}><use href="#i-eye"/></svg><strong id="stvd-views-cnt">0 Views</strong></span>
+          <span className="stv-dm-item"><svg className="ic" style={{ color: '#c084fc', fill: '#c084fc' }}><use href="#i-heart"/></svg><strong id="stvd-likes-cnt">0 Likes</strong></span>
+        </div>
+        <button type="button" className="icon" id="stvd-close" aria-label="Close"><svg className="ic"><use href="#i-x"/></svg></button>
+      </div>
+      <div id="stvd-list" className="scroll stvd-list"></div>
+    </div>
+  </div>
+</dialog>
+
+<dialog id="dlg-poll-create" aria-label="Create Poll">
+  <div className="dlg-h">
+    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flex: '1', minWidth: '0' }}>
+      <span className="poll-dlg-icon"><svg className="ic" style={{ width: '18px', height: '18px' }}><use href="#i-poll"/></svg></span>
+      <h2>Create Poll</h2>
+    </div>
+    <button className="icon" id="poll-x" type="button" aria-label="Close"><svg className="ic"><use href="#i-x"/></svg></button>
+  </div>
+  <div className="dlg-b scroll" style={{ maxHeight: '68dvh' }}>
+    <div className="poll-sec-lbl">QUESTION</div>
+    <input id="poll-q-in" maxLength="140" placeholder="Ask a question…" autoComplete="off" />
+    <div className="poll-sec-lbl" id="poll-opts-lbl">OPTIONS (2/4)</div>
+    <div id="poll-opts-box" className="poll-opts-box"></div>
+    <button type="button" id="poll-add-opt" className="poll-add-opt-btn">+ Add Option</button>
+    <div className="dlg-act" style={{ marginTop: '4px' }}>
+      <button className="btn" id="poll-no" type="button">Cancel</button>
+      <button className="btn primary" id="poll-send-btn" type="button" disabled>Send Poll</button>
+    </div>
+  </div>
 </dialog>
 
 <dialog id="dlg-st-views" aria-label="Status Activity">
