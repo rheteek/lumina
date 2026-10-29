@@ -1071,6 +1071,8 @@ function lookupUser() {                           // exact username → that one
 function start(user) {
   if (S.me && S.me.uid === user.uid) return;
   S.me = { uid: user.uid, email: user.email || '', name: user.displayName || (user.email || 'Me').split('@')[0] };
+  closeUserProfileScreen(); closeGroupProfileScreen();
+  closeUserProfileScreen(); closeGroupProfileScreen();
   $('#auth').hidden = true; $('#app').hidden = false;
   S.ready = false; S.kicked = false;
 
