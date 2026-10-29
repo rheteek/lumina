@@ -2819,6 +2819,8 @@ function openGroupInfo(gid) {
   giNameDirty = false; giBioDirty = false;
   curInfoGid = gid;
   activeGroupProfileGid = gid;
+  closePicker();
+  closeChatDropdown();
   closeUserProfileScreen();
   watchGroup(gid);
   const screen = $('#v-group-profile');
@@ -3219,6 +3221,9 @@ function closeUserProfileScreen() {
 function openCard(uid, heartGlow = false) {
   if (!uid || !S.me) return;
   if (isGroup(uid)) { openGroupInfo(uid); return; }
+  closePicker();
+  closeChatDropdown();
+  closeGroupProfileScreen();
   activeProfileUid = uid;
   activeProfileHeartGlow = !!heartGlow;
   watchUser(uid);
@@ -3258,6 +3263,7 @@ function renderUserProfileScreen(uid) {
     avWrap.textContent = '';
     avWrap.classList.toggle('online-glow', online && !activeProfileHeartGlow);
     avWrap.classList.toggle('heart-glow', !!activeProfileHeartGlow);
+    avWrap.classList.toggle('has-note', !!stTxt);
     if (stTxt) {
       const hb = document.createElement('button');
       hb.type = 'button';
@@ -4044,6 +4050,7 @@ function paintHeader() {
   if (!curAv || curAv.dataset.uid !== c.uid) slot.replaceChildren(avw(c.uid, 50));
   let hb = slot.querySelector('.prof-st-bubble');
   const stTxt = !isGroup(c.uid) ? activeStatusText(c.uid) : '';
+  slot.classList.toggle('has-note', !!stTxt);
   if (stTxt) {
     if (!hb) {
       hb = document.createElement('button');
