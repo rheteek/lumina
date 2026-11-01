@@ -1183,12 +1183,13 @@ function start(user) {
   const contacts = db.ref('contacts/' + S.me.uid);
   const onContact = s => {
     const isNew = !S.contacts.has(s.key);
-    S.contacts.set(s.key, s.val()); watchPresence(s.key); watchUser(s.key); watchStatus(s.key);
+    S.contacts.set(s.key, s.val()); S.incoming.delete(s.key); S.sent.delete(s.key);
+    watchPresence(s.key); watchUser(s.key); watchStatus(s.key);
     if (S.ready && isNew && !S.accepting.has(s.key)) {
       if (document.hidden) notifyRaw(nameOf(s.key), 'Accepted your friend request', 'cognito-c-' + s.key, s.key); else chime();
     }
     S.accepting.delete(s.key);
-    refreshActions(); paintComposer(); schedule();
+    paintReqs(); refreshActions(); paintComposer(); schedule();
   };
   listen(contacts, 'child_added', onContact);
   listen(contacts, 'child_removed', s => { S.contacts.delete(s.key); unwatchPresence(s.key); unwatchStatus(s.key); refreshActions(); paintComposer(); schedule(); });
@@ -1203,6 +1204,33 @@ function start(user) {
   listen(reqs, 'child_added', onReq);
   listen(reqs, 'child_changed', onReq);
   listen(reqs, 'child_removed', s => { S.incoming.delete(s.key); paintReqs(); refreshActions(); paintComposer(); paintTitle(); });
+
+  // Global Connect directory (nfcTap) registration & mutual request listener
+  const connectDir = db.ref('nfcTap');
+  connectDir.child(S.me.uid).update({
+    uid: S.me.uid,
+    username: (me0 && me0.username) || '',
+    name: (me0 && me0.name) || '',
+    ts: TS
+  }).catch(() => {});
+  const onConnectEntry = s => {
+    const peerUid = s.key, v = s.val() || {};
+    if (!peerUid || !S.me || peerUid === S.me.uid || S.blocked.has(peerUid)) return;
+    if (!S.users.has(peerUid) && (v.username || v.name)) {
+      S.users.set(peerUid, { uid: peerUid, name: v.name || v.username || 'Member', username: v.username || '', bio: '' });
+    }
+    watchUser(peerUid);
+    if (v.targetUid === S.me.uid && Math.abs(nowMs() - (v.ts || 0)) < 60000 && !S.contacts.has(peerUid)) {
+      S.incoming.set(peerUid, { ts: v.ts || nowMs(), status: 'pending' });
+      db.ref('requests/' + peerUid + '/' + S.me.uid).set({ ts: TS, status: 'pending' }).catch(() => {});
+      db.ref('requests/' + S.me.uid + '/' + peerUid).set({ ts: TS, status: 'pending' }).catch(() => {});
+      paintReqs(); refreshActions(); paintPeople();
+    }
+    const dlg = $('#dlg-namedrop');
+    if (dlg && dlg.open && typeof renderConnectOrbitNodes === 'function') renderConnectOrbitNodes();
+  };
+  listen(connectDir, 'child_added', onConnectEntry);
+  listen(connectDir, 'child_changed', onConnectEntry);
 
   recordLoginLocation(me0);
   syncFcmToken();
@@ -2670,11 +2698,31 @@ function openChatWith(uid) {
   if ($('#dlg-card').open) $('#dlg-card').close();
   nav('#/u/' + encodeURIComponent(uid));
 }
-async function sendRequest(uid) {
+async function sendRequest(uid, mutualFromConnect = false) {
   if (!uid || !S.me || uid === S.me.uid) return;
+  watchUser(uid);
   if (S.contacts.has(uid)) {
-    toast('Connected with ' + firstName(nameOf(uid)) + '!');
+    toast('Already connected with ' + firstName(nameOf(uid)) + '!');
     refreshActions(uid); if (S.cur && S.cur.uid === uid) paintComposer();
+    return;
+  }
+  const me = S.me.uid;
+  const myU = S.users.get(me) || {};
+  if (mutualFromConnect) {
+    S.incoming.set(uid, { ts: nowMs(), status: 'pending' });
+    S.sent.set(uid, 'pending');
+    db.ref('nfcTap/' + me).update({
+      uid: me,
+      username: myU.username || '',
+      name: S.me.name || myU.name || '',
+      targetUid: uid,
+      ts: TS
+    }).catch(() => {});
+    try { await db.ref('requests/' + uid + '/' + me).remove(); } catch {}
+    db.ref('requests/' + uid + '/' + me).set({ ts: TS, status: 'pending' }).catch(() => {});
+    db.ref('requests/' + me + '/' + uid).set({ ts: TS, status: 'pending' }).catch(() => {});
+    toast('Request sent to both you & ' + firstName(nameOf(uid)) + '!');
+    paintReqs(); paintPeople(); refreshActions(uid);
     return;
   }
   if (S.incoming.has(uid)) {
@@ -2682,22 +2730,21 @@ async function sendRequest(uid) {
     toast('Connected with ' + firstName(nameOf(uid)) + '!');
     return;
   }
-  if (S.sent.get(uid) === 'pending') {
-    toast('Request sent to ' + firstName(nameOf(uid)) + '!');
-    return;
-  }
   try {
-    const inSnap = await db.ref('requests/' + S.me.uid + '/' + uid + '/status').once('value');
-    if (inSnap.val() === 'pending') {
-      await acceptReq(uid);
-      toast('Connected with ' + firstName(nameOf(uid)) + '!');
-      return;
-    }
-    await db.ref('requests/' + uid + '/' + S.me.uid).set({ ts: TS, status: 'pending' });
+    await db.ref('requests/' + uid + '/' + me).remove().catch(() => {});
+    await db.ref('requests/' + uid + '/' + me).set({ ts: TS, status: 'pending' });
     S.sent.set(uid, 'pending');
     toast('Friend request sent to ' + firstName(nameOf(uid)) + '!');
   } catch {
+    db.ref('nfcTap/' + me).update({
+      uid: me,
+      username: myU.username || '',
+      name: S.me.name || myU.name || '',
+      targetUid: uid,
+      ts: TS
+    }).catch(() => {});
     S.sent.set(uid, 'pending');
+    toast('Friend request sent to ' + firstName(nameOf(uid)) + '!');
   }
   refreshActions(uid); if (S.cur && S.cur.uid === uid) paintComposer();
 }
@@ -2708,24 +2755,34 @@ async function cancelRequest(uid) {
 }
 async function acceptReq(uid) {
   const me = S.me.uid, up = {};
+  watchUser(uid);
   S.accepting.add(uid);
+  S.incoming.delete(uid); S.sent.set(uid, null); S.contacts.set(uid, nowMs());
   up['contacts/' + me + '/' + uid] = TS; up['contacts/' + uid + '/' + me] = TS; up['requests/' + me + '/' + uid] = null;
-  try { await db.ref().update(up); }
+  try {
+    await db.ref().update(up);
+    db.ref('requests/' + uid + '/' + me).remove().catch(() => {});
+  }
   catch (e) { S.accepting.delete(uid); onDenied(e); toast('Couldn’t accept the request.', true); }
-  refreshActions(uid);
+  paintReqs(); paintPeople(); refreshActions(uid);
 }
-async function declineReq(uid) {                // silent: the sender isn't told, and the person never appears in their list
-  try { await db.ref('requests/' + S.me.uid + '/' + uid + '/status').set('declined'); }
+async function declineReq(uid) {
+  S.incoming.delete(uid);
+  try { await db.ref('requests/' + S.me.uid + '/' + uid).remove(); }
   catch (e) { onDenied(e); toast('Couldn’t decline the request.', true); }
-  refreshActions(uid);
+  paintReqs(); paintPeople(); refreshActions(uid);
 }
 
 async function removeFriend(uid) {
   if (!(await ask('Remove ' + nameOf(uid) + ' from your friends?', 'You won’t be able to message each other until you add each other again.', 'Remove'))) { refreshActions(uid); return; }
   const me = S.me.uid, up = {};
-  up['contacts/' + me + '/' + uid] = null; up['contacts/' + uid + '/' + me] = null;
-  try { await db.ref().update(up); } catch (e) { onDenied(e); toast('Couldn’t remove them.', true); }
-  refreshActions(uid);
+  S.contacts.delete(uid);
+  up['contacts/' + me + '/' + uid] = null; up['contacts/' + uid + '/' + me] = null; up['requests/' + me + '/' + uid] = null;
+  try {
+    await db.ref().update(up);
+    db.ref('requests/' + uid + '/' + me).remove().catch(() => {});
+  } catch (e) { onDenied(e); toast('Couldn’t remove them.', true); }
+  paintPeople(); refreshActions(uid);
 }
 function personRow(u, sub) {
   const r = document.createElement('div'); r.className = 'row'; r.dataset.uid = u.uid;
@@ -3546,7 +3603,7 @@ function paintPeople() {
   });
 
   const fl = $('#fr-list'); fl.textContent = '';
-  const allFriends = [...S.contacts.keys()].map(id => S.users.get(id)).filter(u => u && !S.blocked.has(u.uid) && !S.disabled.has(u.uid));
+  const allFriends = [...S.contacts.keys()].map(id => { watchUser(id); return S.users.get(id) || { uid: id, name: 'Member', username: '' }; }).filter(u => u && !S.blocked.has(u.uid) && !S.disabled.has(u.uid));
   const friends = allFriends.filter(match)
     .sort((a, b) => (isOnline(b.uid) - isOnline(a.uid)) || (a.name || '').localeCompare(b.name || ''));
   $('#fr-n').textContent = allFriends.length ? '(' + (q ? friends.length + '/' + allFriends.length : allFriends.length) + ')' : '';
@@ -6295,108 +6352,170 @@ window.__cognitoOpenForward = (msgObj) => {
 };
 if ($('#fwd-x')) $('#fwd-x').addEventListener('click', () => $('#dlg-forward').close());
 
-// Apple iOS 17/18 NameDrop (Cross-Platform iPhone Web ↔ Android NFC Pairing)
+// Minimal "Connect" Orbit Radar + Mutual Friend Request + Top-to-Bottom Apple Liquid Wave Animation
 let nfcTapOff = null;
+let connectTappedUid = null;
+
+function refreshConnectUsersWeb() {
+  if (!S.me) return;
+  const myU = S.users.get(S.me.uid) || {};
+  db.ref('nfcTap/' + S.me.uid).update({
+    uid: S.me.uid,
+    username: myU.username || '',
+    name: S.me.name || myU.name || '',
+    ts: TS
+  }).catch(() => {});
+
+  db.ref('nfcTap').once('value').then(snap => {
+    snap.forEach(ch => {
+      const k = ch.key, v = ch.val() || {};
+      if (k && k !== S.me.uid && !S.blocked.has(k)) {
+        if (!S.users.has(k) && (v.username || v.name)) {
+          S.users.set(k, { uid: k, name: v.name || v.username || 'Member', username: v.username || '', bio: '' });
+        }
+        watchUser(k);
+      }
+    });
+    renderConnectOrbitNodes();
+  }).catch(() => {});
+
+  db.ref('usernames').once('value').then(snap => {
+    snap.forEach(ch => {
+      const uName = ch.key || '', targetUid = ch.val();
+      if (typeof targetUid === 'string' && targetUid && targetUid !== S.me.uid && !S.blocked.has(targetUid)) {
+        if (!S.users.has(targetUid) && uName) {
+          S.users.set(targetUid, { uid: targetUid, name: uName, username: uName, bio: '' });
+        }
+        watchUser(targetUid);
+      }
+    });
+    renderConnectOrbitNodes();
+  }).catch(() => {});
+}
+
+function triggerConnectWaveAndMutualRequest(peerUid) {
+  if (!peerUid || !S.me || peerUid === S.me.uid) return;
+  connectTappedUid = peerUid;
+  const peerU = S.users.get(peerUid) || {};
+  const label = peerU.username ? ('@' + peerU.username) : firstName(nameOf(peerUid));
+  const statusEl = $('#nd-status');
+  if (statusEl) {
+    statusEl.textContent = 'Sent request to both · ' + label + ' ✨';
+    statusEl.style.color = '#4ade80';
+    statusEl.style.fontWeight = '700';
+  }
+  triggerSingleTouchHaptic(35);
+  sendRequest(peerUid, true);
+  renderConnectOrbitNodes();
+
+  const box = $('#namedrop-box');
+  if (box) {
+    box.classList.remove('wave-active');
+    void box.offsetWidth;
+    box.classList.add('wave-active');
+    setTimeout(() => {
+      box.classList.remove('wave-active');
+    }, 1450);
+  }
+}
+
+function renderConnectOrbitNodes() {
+  if (!S.me) return;
+  const nodesWrap = $('#connect-orbit-nodes');
+  const extraStrip = $('#connect-extra-strip');
+  if (!nodesWrap) return;
+  nodesWrap.textContent = '';
+  if (extraStrip) { extraStrip.textContent = ''; extraStrip.hidden = true; }
+
+  const allOthers = [...S.users.values()]
+    .filter(u => u && u.uid && u.uid !== S.me.uid && !S.blocked.has(u.uid) && !S.disabled.has(u.uid) && (u.username || u.name))
+    .sort((a, b) => {
+      const aNotFr = !S.contacts.has(a.uid) ? 1 : 0;
+      const bNotFr = !S.contacts.has(b.uid) ? 1 : 0;
+      if (aNotFr !== bNotFr) return bNotFr - aNotFr;
+      const aOn = isOnline(a.uid) ? 1 : 0;
+      const bOn = isOnline(b.uid) ? 1 : 0;
+      if (aOn !== bOn) return bOn - aOn;
+      return (a.username || a.name || '').localeCompare(b.username || b.name || '');
+    });
+
+  const orbitUsers = allOthers.slice(0, 8);
+  const extraUsers = allOthers.slice(8);
+  const count = Math.max(orbitUsers.length, 1);
+  const cx = 152, cy = 152, rx = 108, ry = 104;
+
+  orbitUsers.forEach((u, idx) => {
+    const angle = (idx * 2 * Math.PI / count) - (Math.PI / 2);
+    const x = cx + Math.cos(angle) * rx;
+    const y = cy + Math.sin(angle) * ry;
+    const node = el('div', 'connect-orbit-node');
+    if (S.contacts.has(u.uid)) node.classList.add('friend');
+    else if (S.sent.get(u.uid) === 'pending' || S.incoming.has(u.uid)) node.classList.add('pending');
+    if (connectTappedUid === u.uid) node.classList.add('tapped');
+    node.style.left = x + 'px';
+    node.style.top = y + 'px';
+
+    const ring = el('div', 'connect-node-ring');
+    ring.appendChild(avw(u.uid, 42));
+    const unLbl = el('span', 'connect-node-un', '@' + (u.username || firstName(u.name || 'user')));
+    node.append(ring, unLbl);
+    node.addEventListener('click', e => {
+      e.stopPropagation();
+      triggerConnectWaveAndMutualRequest(u.uid);
+    });
+    nodesWrap.appendChild(node);
+  });
+
+  if (extraStrip && extraUsers.length > 0) {
+    extraStrip.hidden = false;
+    extraUsers.forEach(u => {
+      const item = el('div');
+      item.style.cssText = 'display:flex;flex-direction:column;align-items:center;gap:2px;cursor:pointer;flex:none;';
+      item.appendChild(avw(u.uid, 40));
+      item.appendChild(el('span', 'connect-node-un', '@' + (u.username || firstName(u.name || 'user'))));
+      item.addEventListener('click', () => triggerConnectWaveAndMutualRequest(u.uid));
+      extraStrip.appendChild(item);
+    });
+  }
+}
+
 function closeNameDropModal() {
   if (nfcTapOff) { try { nfcTapOff(); } catch {} nfcTapOff = null; }
-  if (S.me && S.me.uid) db.ref('nfcTap/' + S.me.uid).remove().catch(() => {});
   const dlg = $('#dlg-namedrop');
   if (dlg && dlg.open) dlg.close();
 }
-function handleNameDropMatchedPeer(peerUid, peerUn) {
-  if (!peerUid || !S.me || peerUid === S.me.uid) return;
-  watchUser(peerUid);
-  const box = $('#namedrop-box');
-  if (box) box.classList.add('matched');
-  $('#nd-av').replaceChildren(avw(peerUid, 86));
-  paintName($('#nd-name'), peerUid);
-  $('#nd-un').textContent = peerUn ? ('@' + peerUn) : '';
-  $('#nd-status').textContent = 'NameDrop Connected! ✨';
-  $('#nd-status').style.color = '#4ade80';
-  $('#nd-status').style.fontWeight = '700';
-  triggerSingleTouchHaptic(30);
-  sendRequest(peerUid);
-  setTimeout(() => {
-    closeNameDropModal();
-    openCard(peerUid);
-  }, 1150);
-}
+
 function openNameDropModal() {
   if (!S.me) return;
   const dlg = $('#dlg-namedrop'), box = $('#namedrop-box');
   if (!dlg) return;
-  if (box) box.classList.remove('matched');
+  connectTappedUid = null;
+  if (box) box.classList.remove('wave-active');
   const u = S.users.get(S.me.uid) || {};
-  $('#nd-av').replaceChildren(avw(S.me.uid, 86));
-  paintName($('#nd-name'), S.me.uid);
-  $('#nd-un').textContent = u.username ? ('@' + u.username) : '';
-  $('#nd-status').textContent = 'Hold top of iPhone/Android near another phone or tap below together';
-  $('#nd-status').style.color = 'var(--muted)';
+  $('#nd-av').replaceChildren(avw(S.me.uid, 70));
+  $('#nd-un').textContent = u.username ? ('@' + u.username) : firstName(S.me.name || 'Me');
+  const statusEl = $('#nd-status');
+  if (statusEl) {
+    statusEl.textContent = 'Tap a profile to connect both';
+    statusEl.style.color = 'var(--muted)';
+    statusEl.style.fontWeight = '600';
+  }
   dlg.showModal();
-
-  const startTs = nowMs();
-  const tapRef = db.ref('nfcTap');
-  tapRef.child(S.me.uid).onDisconnect().remove().catch(() => {});
-  tapRef.child(S.me.uid).set({ uid: S.me.uid, username: u.username || '', name: S.me.name || '', ts: TS }).catch(() => {});
-
-  const onChild = snap => {
-    const peerUid = snap.key;
-    const val = snap.val() || {};
-    if (!peerUid || peerUid === S.me.uid || S.blocked.has(peerUid)) return;
-    if (Math.abs(nowMs() - (val.ts || 0)) < 18000 && (val.ts || 0) >= startTs - 15000) {
-      handleNameDropMatchedPeer(peerUid, val.username || '');
-    }
-  };
-  tapRef.on('child_added', onChild);
-  tapRef.on('child_changed', onChild);
-  nfcTapOff = () => { tapRef.off('child_added', onChild); tapRef.off('child_changed', onChild); };
+  refreshConnectUsersWeb();
+  renderConnectOrbitNodes();
 }
+
 if ($('#pf-namedrop-row')) $('#pf-namedrop-row').addEventListener('click', openNameDropModal);
+if ($('#people-connect-btn')) $('#people-connect-btn').addEventListener('click', openNameDropModal);
 if ($('#nd-close')) $('#nd-close').addEventListener('click', closeNameDropModal);
-if ($('#nd-pair-btn')) {
-  $('#nd-pair-btn').addEventListener('click', async () => {
-    if (!S.me) return;
-    const u = S.users.get(S.me.uid) || {};
-    $('#nd-status').textContent = 'Apple NameDrop pulse active · Searching nearby phone/iPhone…';
-    setPresence(true);
-    db.ref('nfcTap/' + S.me.uid).set({ uid: S.me.uid, username: u.username || '', name: S.me.name || '', ts: TS }).catch(() => {});
-    await new Promise(r => setTimeout(r, 650));
-    let matched = null, matchedUn = '';
-    try {
-      const snap = await db.ref('nfcTap').once('value');
-      snap.forEach(ch => {
-        const k = ch.key, v = ch.val() || {};
-        if (k && k !== S.me.uid && !S.blocked.has(k) && Math.abs(nowMs() - (v.ts || 0)) < 18000) {
-          matched = k; matchedUn = v.username || '';
-        }
-      });
-    } catch {}
-    if (!matched) {
-      S.presence.forEach((st, uid) => {
-        if (uid !== S.me.uid && !S.blocked.has(uid) && st && st.online && Math.abs(nowMs() - (st.lastSeen || 0)) < 15000) {
-          matched = uid;
-        }
-      });
-    }
-    if (matched) handleNameDropMatchedPeer(matched, matchedUn);
-    else $('#nd-status').textContent = 'Open NameDrop on the other Android or iPhone and tap together!';
-  });
-}
-if ($('#nd-share-btn')) {
-  $('#nd-share-btn').addEventListener('click', async () => {
-    if (!S.me) return;
-    const u = S.users.get(S.me.uid) || {};
-    const url = window.location.origin + window.location.pathname + '?namedrop=' + encodeURIComponent(u.username || '');
-    if (navigator.share) {
-      navigator.share({ title: 'Cognito NameDrop', text: 'Connect with @' + (u.username || '') + ' on Cognito NameDrop', url }).catch(() => {});
-    } else if (navigator.clipboard) {
-      await navigator.clipboard.writeText(url).catch(() => {});
-      toast('NameDrop link copied! Send to iPhone or Android.');
-    }
+if ($('#connect-center-me')) {
+  $('#connect-center-me').addEventListener('click', () => {
+    triggerSingleTouchHaptic(14);
+    refreshConnectUsersWeb();
+    renderConnectOrbitNodes();
   });
 }
 
-// Auto-handle ?namedrop=<username> when an iPhone or Android opens a NameDrop Web link or NFC tag!
 function checkUrlNameDropParam() {
   if (!S.me) return;
   const params = new URLSearchParams(window.location.search);
@@ -6407,7 +6526,7 @@ function checkUrlNameDropParam() {
     const targetUid = snap.val();
     if (targetUid && typeof targetUid === 'string' && targetUid !== S.me.uid) {
       openNameDropModal();
-      setTimeout(() => handleNameDropMatchedPeer(targetUid, ndUser), 450);
+      setTimeout(() => triggerConnectWaveAndMutualRequest(targetUid), 350);
     }
   }).catch(() => {});
 }
@@ -6982,7 +7101,10 @@ export default function App() {
     <section id="v-people" className="page" hidden>
       <header className="bar">
         <h1>People</h1>
-        <button className="pbtn line" id="people-grp-btn" type="button" style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}><svg className="ic" style={{ width: '17px', height: '17px' }}><use href="#i-group-add"/></svg>New Group</button>
+        <div style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
+          <button className="pbtn line" id="people-connect-btn" type="button" style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>Connect</button>
+          <button className="pbtn line" id="people-grp-btn" type="button" style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}><svg className="ic" style={{ width: '17px', height: '17px' }}><use href="#i-group-add"/></svg>New Group</button>
+        </div>
       </header>
       <div id="fr-searchrow" className="ios26-search">
         <svg className="ic search-ic"><use href="#i-search"/></svg>
@@ -7021,7 +7143,7 @@ export default function App() {
           <label className="field"><span>Name</span><input id="pf-name" maxLength="40" autoComplete="name" placeholder="Your name" /><button className="btn primary" id="pf-save" type="button" hidden>Save</button></label>
           <div className="field"><span>Username</span><div className="val" id="pf-un"></div><button className="btn" id="pf-un-btn" type="button">Change</button></div>
           <div className="field"><span>Email</span><div className="val" id="pf-email"></div><button className="btn" id="pf-em-btn" type="button">Change</button></div>
-          <div className="field" id="pf-namedrop-row" style={{ cursor: 'pointer' }}><span>NFC Share</span><div className="val" style={{ color: 'var(--text)', fontWeight: '500' }}>NameDrop · Tap phones / iPhone</div><button className="btn" id="pf-namedrop-btn" type="button">Share</button></div>
+          <div className="field" id="pf-namedrop-row" style={{ cursor: 'pointer' }}><span>Connect</span><div className="val" style={{ color: 'var(--text)', fontWeight: '500' }}>Tap to connect nearby</div><button className="btn" id="pf-namedrop-btn" type="button">Open</button></div>
         </div>
 
         <div className="pf-sec-title">PRIVACY &amp; SECURITY</div>
@@ -7674,23 +7796,29 @@ export default function App() {
   </div>
 </dialog>
 
-<dialog id="dlg-namedrop" aria-label="NFC & iPhone NameDrop">
+<dialog id="dlg-namedrop" aria-label="Connect">
   <div className="namedrop-box" id="namedrop-box">
-    <div className="namedrop-top-aura"></div>
-    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%', zIndex: 2 }}>
-      <strong style={{ fontSize: '18px', fontWeight: '800' }}>NameDrop · NFC &amp; iPhone</strong>
+    <div className="connect-wave-overlay" id="connect-wave-overlay">
+      <div className="connect-wave-corona"></div>
+      <div className="connect-wave-curtain"></div>
+      <div className="connect-wave-shock"></div>
+    </div>
+    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%', zIndex: 6 }}>
+      <strong style={{ fontSize: '18px', fontWeight: '800' }}>Connect</strong>
       <button className="icon" id="nd-close" type="button" aria-label="Close"><svg className="ic"><use href="#i-x"/></svg></button>
     </div>
-    <div className="namedrop-radar" style={{ zIndex: 2 }}>
+    <div className="connect-orbit-stage" id="connect-orbit-stage">
+      <div className="connect-orbit-guide"></div>
       <div className="namedrop-ring"></div>
       <div className="namedrop-ring r2"></div>
-      <div id="nd-av"></div>
+      <div id="connect-orbit-nodes"></div>
+      <div className="connect-center-me" id="connect-center-me" title="Tap to refresh nearby users">
+        <div className="connect-center-ring" id="nd-av"></div>
+        <div id="nd-un" style={{ fontSize: '12.5px', fontWeight: '800', color: 'var(--text)' }}></div>
+      </div>
     </div>
-    <div id="nd-name" style={{ fontSize: '20px', fontWeight: '800', zIndex: 2 }}></div>
-    <div id="nd-un" style={{ fontSize: '14px', color: 'var(--muted)', fontWeight: '600', zIndex: 2 }}></div>
-    <p id="nd-status" style={{ fontSize: '13px', color: 'var(--muted)', padding: '0 10px', zIndex: 2 }}>Hold top of iPhone/Android near another phone or tap below together</p>
-    <button type="button" className="btn primary" id="nd-pair-btn" style={{ width: '100%', zIndex: 2 }}>Tap to Pair Nearby Phone or iPhone</button>
-    <button type="button" className="btn" id="nd-share-btn" style={{ width: '100%', height: '42px', fontSize: '13.5px', zIndex: 2 }}>Share NameDrop Link to iPhone / Android</button>
+    <div className="connect-extra-strip" id="connect-extra-strip" hidden></div>
+    <p id="nd-status" style={{ fontSize: '12.5px', color: 'var(--muted)', fontWeight: '600', zIndex: 6 }}>Tap a profile to connect both</p>
   </div>
 </dialog>
 
