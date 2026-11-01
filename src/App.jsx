@@ -1205,14 +1205,8 @@ function start(user) {
   listen(reqs, 'child_changed', onReq);
   listen(reqs, 'child_removed', s => { S.incoming.delete(s.key); paintReqs(); refreshActions(); paintComposer(); paintTitle(); });
 
-  // Global Connect directory (nfcTap) registration & mutual request listener
+  // Watch nfcTap for mutual Connect request triggers
   const connectDir = db.ref('nfcTap');
-  connectDir.child(S.me.uid).update({
-    uid: S.me.uid,
-    username: (me0 && me0.username) || '',
-    name: (me0 && me0.name) || '',
-    ts: TS
-  }).catch(() => {});
   const onConnectEntry = s => {
     const peerUid = s.key, v = s.val() || {};
     if (!peerUid || !S.me || peerUid === S.me.uid || S.blocked.has(peerUid)) return;
@@ -6352,55 +6346,34 @@ window.__cognitoOpenForward = (msgObj) => {
 };
 if ($('#fwd-x')) $('#fwd-x').addEventListener('click', () => $('#dlg-forward').close());
 
-// Minimal "Connect" Orbit Radar + Mutual Friend Request + Top-to-Bottom Apple Liquid Wave Animation
+// Minimal "Connect" Orbit Radar + Previous Working Live nfcTap Nearby Discovery (Multi-User, Tap Circle to Send Request + Top-to-Bottom Wave Animation)
 let nfcTapOff = null;
+let nfcHeartbeatTimer = 0;
 let connectTappedUid = null;
+const nearbyConnectPeers = new Map(); // uid -> { uid, username, name, ts }
 
-function refreshConnectUsersWeb() {
-  if (!S.me) return;
-  const myU = S.users.get(S.me.uid) || {};
-  db.ref('nfcTap/' + S.me.uid).update({
-    uid: S.me.uid,
-    username: myU.username || '',
-    name: S.me.name || myU.name || '',
-    ts: TS
-  }).catch(() => {});
-
-  db.ref('nfcTap').once('value').then(snap => {
-    snap.forEach(ch => {
-      const k = ch.key, v = ch.val() || {};
-      if (k && k !== S.me.uid && !S.blocked.has(k)) {
-        if (!S.users.has(k) && (v.username || v.name)) {
-          S.users.set(k, { uid: k, name: v.name || v.username || 'Member', username: v.username || '', bio: '' });
-        }
-        watchUser(k);
-      }
-    });
-    renderConnectOrbitNodes();
-  }).catch(() => {});
-
-  db.ref('usernames').once('value').then(snap => {
-    snap.forEach(ch => {
-      const uName = ch.key || '', targetUid = ch.val();
-      if (typeof targetUid === 'string' && targetUid && targetUid !== S.me.uid && !S.blocked.has(targetUid)) {
-        if (!S.users.has(targetUid) && uName) {
-          S.users.set(targetUid, { uid: targetUid, name: uName, username: uName, bio: '' });
-        }
-        watchUser(targetUid);
-      }
-    });
-    renderConnectOrbitNodes();
-  }).catch(() => {});
+function addNearbyConnectPeer(peerUid, val) {
+  if (!peerUid || !S.me || peerUid === S.me.uid || S.blocked.has(peerUid)) return;
+  const uName = (val && val.username) || (S.users.get(peerUid) && S.users.get(peerUid).username) || '';
+  const dName = (val && val.name) || (S.users.get(peerUid) && S.users.get(peerUid).name) || uName || 'Member';
+  if (!S.users.has(peerUid) && (uName || dName)) {
+    S.users.set(peerUid, { uid: peerUid, name: dName, username: uName, bio: '' });
+  }
+  const isNew = !nearbyConnectPeers.has(peerUid);
+  nearbyConnectPeers.set(peerUid, { uid: peerUid, username: uName, name: dName, ts: (val && val.ts) || nowMs() });
+  watchUser(peerUid);
+  if (isNew) triggerSingleTouchHaptic(14);
+  renderConnectOrbitNodes();
 }
 
 function triggerConnectWaveAndMutualRequest(peerUid) {
   if (!peerUid || !S.me || peerUid === S.me.uid) return;
   connectTappedUid = peerUid;
-  const peerU = S.users.get(peerUid) || {};
+  const peerU = S.users.get(peerUid) || nearbyConnectPeers.get(peerUid) || {};
   const label = peerU.username ? ('@' + peerU.username) : firstName(nameOf(peerUid));
   const statusEl = $('#nd-status');
   if (statusEl) {
-    statusEl.textContent = 'Sent request to both · ' + label + ' ✨';
+    statusEl.textContent = 'Request sent to ' + label + ' ✨';
     statusEl.style.color = '#4ade80';
     statusEl.style.fontWeight = '700';
   }
@@ -6423,24 +6396,30 @@ function renderConnectOrbitNodes() {
   if (!S.me) return;
   const nodesWrap = $('#connect-orbit-nodes');
   const extraStrip = $('#connect-extra-strip');
+  const statusEl = $('#nd-status');
   if (!nodesWrap) return;
   nodesWrap.textContent = '';
   if (extraStrip) { extraStrip.textContent = ''; extraStrip.hidden = true; }
 
-  const allOthers = [...S.users.values()]
-    .filter(u => u && u.uid && u.uid !== S.me.uid && !S.blocked.has(u.uid) && !S.disabled.has(u.uid) && (u.username || u.name))
-    .sort((a, b) => {
-      const aNotFr = !S.contacts.has(a.uid) ? 1 : 0;
-      const bNotFr = !S.contacts.has(b.uid) ? 1 : 0;
-      if (aNotFr !== bNotFr) return bNotFr - aNotFr;
-      const aOn = isOnline(a.uid) ? 1 : 0;
-      const bOn = isOnline(b.uid) ? 1 : 0;
-      if (aOn !== bOn) return bOn - aOn;
-      return (a.username || a.name || '').localeCompare(b.username || b.name || '');
-    });
+  const nearbyList = [...nearbyConnectPeers.values()]
+    .map(p => S.users.get(p.uid) || p)
+    .filter(u => u && u.uid && u.uid !== S.me.uid && !S.blocked.has(u.uid) && !S.disabled.has(u.uid))
+    .sort((a, b) => (a.username || a.name || '').localeCompare(b.username || b.name || ''));
 
-  const orbitUsers = allOthers.slice(0, 8);
-  const extraUsers = allOthers.slice(8);
+  if (statusEl && !connectTappedUid) {
+    if (nearbyList.length > 0) {
+      statusEl.textContent = 'Found ' + nearbyList.length + ' nearby · Tap a circle to send request';
+      statusEl.style.color = '#4ade80';
+      statusEl.style.fontWeight = '700';
+    } else {
+      statusEl.textContent = 'Hold phones near each other or tap Scan Nearby';
+      statusEl.style.color = 'var(--muted)';
+      statusEl.style.fontWeight = '600';
+    }
+  }
+
+  const orbitUsers = nearbyList.slice(0, 8);
+  const extraUsers = nearbyList.slice(8);
   const count = Math.max(orbitUsers.length, 1);
   const cx = 152, cy = 152, rx = 108, ry = 104;
 
@@ -6479,8 +6458,45 @@ function renderConnectOrbitNodes() {
   }
 }
 
+async function scanNearbyPeersNow() {
+  if (!S.me) return;
+  const u = S.users.get(S.me.uid) || {};
+  setPresence(true);
+  db.ref('nfcTap/' + S.me.uid).set({
+    uid: S.me.uid,
+    username: u.username || '',
+    name: S.me.name || u.name || '',
+    ts: TS
+  }).catch(() => {});
+
+  await new Promise(r => setTimeout(r, 500));
+  const now = nowMs();
+  let foundCount = 0;
+  try {
+    const snap = await db.ref('nfcTap').once('value');
+    snap.forEach(ch => {
+      const k = ch.key, v = ch.val() || {};
+      if (k && k !== S.me.uid && !S.blocked.has(k) && Math.abs(now - (v.ts || 0)) < 60000) {
+        addNearbyConnectPeer(k, v);
+        foundCount++;
+      }
+    });
+  } catch {}
+  if (foundCount === 0) {
+    S.presence.forEach((st, uid) => {
+      if (uid !== S.me.uid && !S.blocked.has(uid) && st && st.online && Math.abs(now - (st.lastSeen || 0)) < 30000) {
+        addNearbyConnectPeer(uid, S.users.get(uid) || {});
+        foundCount++;
+      }
+    });
+  }
+  renderConnectOrbitNodes();
+}
+
 function closeNameDropModal() {
+  if (nfcHeartbeatTimer) { clearInterval(nfcHeartbeatTimer); nfcHeartbeatTimer = 0; }
   if (nfcTapOff) { try { nfcTapOff(); } catch {} nfcTapOff = null; }
+  if (S.me && S.me.uid) db.ref('nfcTap/' + S.me.uid).remove().catch(() => {});
   const dlg = $('#dlg-namedrop');
   if (dlg && dlg.open) dlg.close();
 }
@@ -6490,19 +6506,60 @@ function openNameDropModal() {
   const dlg = $('#dlg-namedrop'), box = $('#namedrop-box');
   if (!dlg) return;
   connectTappedUid = null;
+  nearbyConnectPeers.clear();
   if (box) box.classList.remove('wave-active');
   const u = S.users.get(S.me.uid) || {};
   $('#nd-av').replaceChildren(avw(S.me.uid, 70));
   $('#nd-un').textContent = u.username ? ('@' + u.username) : firstName(S.me.name || 'Me');
-  const statusEl = $('#nd-status');
-  if (statusEl) {
-    statusEl.textContent = 'Tap a profile to connect both';
-    statusEl.style.color = 'var(--muted)';
-    statusEl.style.fontWeight = '600';
-  }
-  dlg.showModal();
-  refreshConnectUsersWeb();
   renderConnectOrbitNodes();
+  dlg.showModal();
+
+  const startTs = nowMs();
+  const tapRef = db.ref('nfcTap');
+  tapRef.child(S.me.uid).onDisconnect().remove().catch(() => {});
+  tapRef.child(S.me.uid).set({
+    uid: S.me.uid,
+    username: u.username || '',
+    name: S.me.name || u.name || '',
+    ts: TS
+  }).catch(() => {});
+
+  const onChild = snap => {
+    const peerUid = snap.key;
+    const val = snap.val() || {};
+    if (!peerUid || peerUid === S.me.uid || S.blocked.has(peerUid)) return;
+    if (Math.abs(nowMs() - (val.ts || 0)) < 60000 && (val.ts || 0) >= startTs - 45000) {
+      addNearbyConnectPeer(peerUid, val);
+    }
+  };
+  const onRemoved = snap => {
+    if (snap.key && nearbyConnectPeers.has(snap.key)) {
+      nearbyConnectPeers.delete(snap.key);
+      renderConnectOrbitNodes();
+    }
+  };
+  tapRef.on('child_added', onChild);
+  tapRef.on('child_changed', onChild);
+  tapRef.on('child_removed', onRemoved);
+  nfcTapOff = () => {
+    tapRef.off('child_added', onChild);
+    tapRef.off('child_changed', onChild);
+    tapRef.off('child_removed', onRemoved);
+  };
+
+  if (nfcHeartbeatTimer) clearInterval(nfcHeartbeatTimer);
+  nfcHeartbeatTimer = setInterval(() => {
+    if (!S.me || !dlg.open) return;
+    const curU = S.users.get(S.me.uid) || {};
+    tapRef.child(S.me.uid).set({
+      uid: S.me.uid,
+      username: curU.username || '',
+      name: S.me.name || curU.name || '',
+      ts: TS
+    }).catch(() => {});
+  }, 4500);
+
+  scanNearbyPeersNow();
 }
 
 if ($('#pf-namedrop-row')) $('#pf-namedrop-row').addEventListener('click', openNameDropModal);
@@ -6511,8 +6568,22 @@ if ($('#nd-close')) $('#nd-close').addEventListener('click', closeNameDropModal)
 if ($('#connect-center-me')) {
   $('#connect-center-me').addEventListener('click', () => {
     triggerSingleTouchHaptic(14);
-    refreshConnectUsersWeb();
-    renderConnectOrbitNodes();
+    scanNearbyPeersNow();
+  });
+}
+if ($('#nd-pair-btn')) {
+  $('#nd-pair-btn').addEventListener('click', async () => {
+    if (!S.me) return;
+    triggerSingleTouchHaptic(18);
+    const statusEl = $('#nd-status');
+    if (statusEl && !connectTappedUid) {
+      statusEl.textContent = 'Scanning nearby phones…';
+      statusEl.style.color = 'var(--muted)';
+    }
+    await scanNearbyPeersNow();
+    if (nearbyConnectPeers.size === 0 && statusEl && !connectTappedUid) {
+      statusEl.textContent = 'Open Connect on the other phone and tap Scan Nearby';
+    }
   });
 }
 
@@ -6526,7 +6597,7 @@ function checkUrlNameDropParam() {
     const targetUid = snap.val();
     if (targetUid && typeof targetUid === 'string' && targetUid !== S.me.uid) {
       openNameDropModal();
-      setTimeout(() => triggerConnectWaveAndMutualRequest(targetUid), 350);
+      addNearbyConnectPeer(targetUid, { username: ndUser, name: ndUser, ts: nowMs() });
     }
   }).catch(() => {});
 }
@@ -7818,7 +7889,8 @@ export default function App() {
       </div>
     </div>
     <div className="connect-extra-strip" id="connect-extra-strip" hidden></div>
-    <p id="nd-status" style={{ fontSize: '12.5px', color: 'var(--muted)', fontWeight: '600', zIndex: 6 }}>Tap a profile to connect both</p>
+    <p id="nd-status" style={{ fontSize: '12.5px', color: 'var(--muted)', fontWeight: '600', zIndex: 6 }}>Hold phones near each other or tap Scan Nearby</p>
+    <button type="button" className="btn primary" id="nd-pair-btn" style={{ width: '100%', height: '44px', fontSize: '13.5px', zIndex: 6 }}>Tap to Scan Nearby</button>
   </div>
 </dialog>
 
