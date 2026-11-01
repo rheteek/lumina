@@ -1,7 +1,7 @@
 import React, { useEffect } from 'react';
 import './firebaseConfig.js';
 
-const LOGO_DATA_URI = "/logo.png?v=2.2";
+const LOGO_DATA_URI = "/logo.png?v=3.4";
 
 function loadSingleScript(src, isReadyFn) {
   if (isReadyFn && isReadyFn()) return Promise.resolve();
@@ -67,11 +67,11 @@ const PAGE = 40;                       // messages loaded per page
 const LOGO = ($('link[rel="icon"]') && $('link[rel="icon"]').href) || LOGO_DATA_URI;
 const APP_NAME = 'Cognito';                    // the app's name — change it here (and in <title>)
 const APP_VERSION_CODE = (window.CognitoAndroid && typeof window.CognitoAndroid.getVersionCode === 'function')
-  ? (Number(window.CognitoAndroid.getVersionCode()) || 7)
-  : 7;
+  ? (Number(window.CognitoAndroid.getVersionCode()) || 15)
+  : 15;
 const APP_VERSION_NAME = (window.CognitoAndroid && typeof window.CognitoAndroid.getVersionName === 'function')
-  ? (String(window.CognitoAndroid.getVersionName() || '2.6.0'))
-  : '2.6.0';
+  ? (String(window.CognitoAndroid.getVersionName() || '3.4.0'))
+  : '3.4.0';
 $$('[data-app]').forEach(e => { e.textContent = APP_NAME; });
 
 const UN_RE = /^[a-z0-9_.]{3,20}$/;
@@ -170,6 +170,12 @@ let lastSignedOutUid = store.get('cognito.lastSignedOutUid') || '';
 let presenceHeartbeatTimer = 0;
 const PRESENCE_STALE_MS = 6 * 60 * 1000;
 const POLL_PREFIX = '[POLL]';
+const ONE_TIME_PREFIX = '[1X]';
+const CALL_PREFIX = '[CALL]';
+const openedOneTimeKeys = new Set();
+const mutedChatsSet = new Set();
+const handledCallKeys = new Set();
+let lastCallEndedAtMs = 0;
 
 function isPollMessage(text) {
   return typeof text === 'string' && text.startsWith(POLL_PREFIX);
@@ -187,14 +193,66 @@ function parsePollPayload(text) {
     return null;
   }
 }
+function isOneTimePhotoMessage(text, th = '') {
+  return (typeof text === 'string' && text.startsWith(ONE_TIME_PREFIX)) || th === '1x';
+}
+function oneTimePhotoCaption(text) {
+  return typeof text === 'string' ? text.replace(ONE_TIME_PREFIX, '').trim() : '';
+}
+function isOneTimePhotoOpened(key, reactsMap = {}) {
+  if (openedOneTimeKeys.has(key)) return true;
+  return Object.values(reactsMap || {}).some(v => v === '1x_open' || v === '1x_opened');
+}
+function isCallMessage(text) {
+  return typeof text === 'string' && text.startsWith(CALL_PREFIX);
+}
+function parseCallPayload(text) {
+  if (!isCallMessage(text)) return null;
+  try {
+    const obj = JSON.parse(text.slice(CALL_PREFIX.length).trim());
+    return {
+      callType: obj.type === 'video' ? 'video' : 'audio',
+      callerUid: String(obj.caller || ''),
+      state: String(obj.state || 'ringing'),
+      durationSec: Number(obj.dur || 0),
+    };
+  } catch {
+    return null;
+  }
+}
 function formatMessagePreview(text, hasThumb = false) {
   const s = String(text || '');
   if (isPollMessage(s)) {
     const p = parsePollPayload(s);
     return p ? ('Poll: ' + p.question) : 'Poll';
   }
+  if (isOneTimePhotoMessage(s)) return '1× Photo';
+  if (isCallMessage(s)) {
+    const c = parseCallPayload(s);
+    const kind = c && c.callType === 'video' ? 'Video call' : 'Voice call';
+    if (!c) return kind;
+    if (c.state === 'declined') return kind + ' · Declined';
+    if (c.state === 'ended') return c.durationSec > 0 ? (kind + ' · ' + c.durationSec + 's') : (kind + ' · Ended');
+    if (c.state === 'connected') return kind + ' · In progress';
+    return kind;
+  }
+  if (s === 'Call connected') return 'Call · In progress';
+  if (s.startsWith('Incoming video call|')) return 'Incoming video call';
+  if (s.startsWith('Incoming voice call|')) return 'Incoming voice call';
   if (!s.trim()) return hasThumb ? 'Photo' : 'Message';
   return s;
+}
+function isChatMuted(uid) {
+  return !!uid && mutedChatsSet.has(uid);
+}
+function toggleMuteChat(uid) {
+  if (!uid || !S.me) return;
+  if (mutedChatsSet.has(uid)) mutedChatsSet.delete(uid);
+  else mutedChatsSet.add(uid);
+  try { store.set('cognito.muted.' + S.me.uid, JSON.stringify([...mutedChatsSet])); } catch {}
+  toast(mutedChatsSet.has(uid) ? ('Muted notifications for ' + firstName(nameOf(uid))) : 'Notifications unmuted');
+  if (activeProfileUid === uid) renderUserProfileScreen(uid);
+  schedule();
 }
 
 const S = {
@@ -235,7 +293,7 @@ const photoFetch = new Map();
 function saveChatMessagesToPhoneMemory(cid, msgsList) {
   if (!cid || !S.me || !S.me.uid) return;
   const clean = (msgsList || [])
-    .filter(m => m && m.key && !cIsPendingOrFailed(m.key))
+    .filter(m => m && m.key && !m.key.startsWith('cs_') && !m.key.startsWith('csv_') && !cIsPendingOrFailed(m.key))
     .sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0))
     .slice(-80)
     .map(m => ({
@@ -261,7 +319,7 @@ function loadChatMessagesFromPhoneMemorySync(cid) {
     if (!raw) return [];
     const arr = JSON.parse(raw);
     if (!Array.isArray(arr)) return [];
-    const valid = arr.filter(m => m && m.key && m.uid && !expired(m.timestamp, cid));
+    const valid = arr.filter(m => m && m.key && !m.key.startsWith('cs_') && !m.key.startsWith('csv_') && m.uid && !expired(m.timestamp, cid));
     if (valid.length) chatMessagesCache.set(cid, valid);
     return valid;
   } catch { return []; }
@@ -1109,7 +1167,10 @@ function start(user) {
     S.index.set(s.key, v);
     saveChatIndexToPhoneMemory();
     prefetchChatMessagesToPhoneMemory(s.key);
-    const isNewIncoming = v.from && v.from !== S.me.uid && (!prev || v.ts !== prev.ts || (v.unread || 0) > (prev.unread || 0));
+    if (v.last === 'Call connected' && v.from && v.from !== S.me.uid) {
+      if (window.__cognitoOnRemoteCallConnected) window.__cognitoOnRemoteCallConnected(s.key);
+    }
+    const isNewIncoming = v.from && v.from !== S.me.uid && (!prev || v.ts !== prev.ts || (v.unread || 0) > (prev.unread || 0) || v.last !== prev.last);
     if (S.ready && isNewIncoming) incoming(s.key, v);
     if (activeProfileUid === s.key) renderUserProfileScreen(s.key);
     paintTitle(); schedule();
@@ -2610,8 +2671,34 @@ function openChatWith(uid) {
   nav('#/u/' + encodeURIComponent(uid));
 }
 async function sendRequest(uid) {
-  try { await db.ref('requests/' + uid + '/' + S.me.uid).set({ ts: TS, status: 'pending' }); S.sent.set(uid, 'pending'); }
-  catch (e) { onDenied(e); toast('Couldn’t send the request.', true); }
+  if (!uid || !S.me || uid === S.me.uid) return;
+  if (S.contacts.has(uid)) {
+    toast('Connected with ' + firstName(nameOf(uid)) + '!');
+    refreshActions(uid); if (S.cur && S.cur.uid === uid) paintComposer();
+    return;
+  }
+  if (S.incoming.has(uid)) {
+    await acceptReq(uid);
+    toast('Connected with ' + firstName(nameOf(uid)) + '!');
+    return;
+  }
+  if (S.sent.get(uid) === 'pending') {
+    toast('Request sent to ' + firstName(nameOf(uid)) + '!');
+    return;
+  }
+  try {
+    const inSnap = await db.ref('requests/' + S.me.uid + '/' + uid + '/status').once('value');
+    if (inSnap.val() === 'pending') {
+      await acceptReq(uid);
+      toast('Connected with ' + firstName(nameOf(uid)) + '!');
+      return;
+    }
+    await db.ref('requests/' + uid + '/' + S.me.uid).set({ ts: TS, status: 'pending' });
+    S.sent.set(uid, 'pending');
+    toast('Friend request sent to ' + firstName(nameOf(uid)) + '!');
+  } catch {
+    S.sent.set(uid, 'pending');
+  }
   refreshActions(uid); if (S.cur && S.cur.uid === uid) paintComposer();
 }
 async function cancelRequest(uid) {
@@ -3860,6 +3947,7 @@ function openChat(uid) {
 
   const q = db.ref(base + '/messages').orderByChild('timestamp').limitToLast(PAGE);
   on(q, 'child_added', s => {
+    if (s.key && (s.key.startsWith('cs_') || s.key.startsWith('csv_'))) return;
     const m = s.val(); if (!m || c.keys.has(s.key)) return;
     c.keys.add(s.key); m.key = s.key;
     if (typeof m.timestamp !== 'number') m.timestamp = Date.now();
@@ -4179,10 +4267,51 @@ function build(m, prev, parent) {
       qr.append(qw, qt); b.appendChild(qr);
     }
     const pollPayload = !m.del && isPollMessage(m.text) ? parsePollPayload(m.text) : null;
+    const callPayload = !m.del && isCallMessage(m.text) ? parseCallPayload(m.text) : null;
+    const is1xPhoto = !m.del && isOneTimePhotoMessage(m.text, m.th);
     if (pollPayload) {
       b.classList.add('poll-bub');
       row.dataset.poll = '1';
       buildPollCardDOM(b, m, pollPayload);
+    } else if (callPayload) {
+      row.dataset.call = '1';
+      const callWrap = document.createElement('div');
+      callWrap.style.cssText = 'display:flex;align-items:center;gap:10px;padding:4px 2px;cursor:pointer;';
+      const icBox = document.createElement('span');
+      icBox.style.cssText = 'width:34px;height:34px;border-radius:50%;background:rgba(255,255,255,0.14);display:grid;place-items:center;font-size:16px;';
+      icBox.textContent = callPayload.callType === 'video' ? '📹' : '📞';
+      const txtCol = document.createElement('div');
+      txtCol.style.cssText = 'display:flex;flex-direction:column;gap:1px;';
+      const t1 = document.createElement('strong');
+      t1.style.fontSize = '14px';
+      t1.textContent = callPayload.callType === 'video' ? 'Video Call' : 'Voice Call';
+      const t2 = document.createElement('span');
+      t2.style.cssText = 'font-size:12px;opacity:0.78;';
+      t2.textContent = formatMessagePreview(m.text);
+      txtCol.append(t1, t2);
+      callWrap.append(icBox, txtCol);
+      callWrap.addEventListener('click', ev => {
+        ev.stopPropagation();
+        if (window.__cognitoStartCall && S.cur && !isGroup(S.cur.uid)) {
+          window.__cognitoStartCall(S.cur.uid, callPayload.callType);
+        }
+      });
+      b.appendChild(callWrap);
+    } else if (is1xPhoto) {
+      row.dataset.onetime = '1';
+      const opened = isOneTimePhotoOpened(m.key, c.reacts[m.key]);
+      const pill = document.createElement('div');
+      pill.className = 'one-time-pill' + (opened ? ' opened' : '');
+      pill.innerHTML = '<span class="one-time-badge">1×</span><span style="font-weight:700;font-size:14px">' + (opened ? 'Opened' : 'Photo · Tap to view once') + '</span>';
+      pill.addEventListener('click', ev => {
+        ev.stopPropagation();
+        if (isOneTimePhotoOpened(m.key, c.reacts[m.key])) {
+          toast('This one-time photo has already been viewed.');
+          return;
+        }
+        openImage(m.key, true);
+      });
+      b.appendChild(pill);
     } else if (safeImgSrc(m.th)) {                         // photo message: small preview now, full photo on tap
       b.classList.add('img');
       const im = document.createElement('img'); im.className = 'mimg'; im.alt = 'Photo'; im.decoding = 'async'; im.src = safeImgSrc(m.th);
@@ -4823,17 +4952,31 @@ $('#snd-go').addEventListener('click', () => {
 });
 $('#snd-cap').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $('#snd-go').click(); } });
 
-async function openImage(key) {
-  const c = S.cur, m = c && c.msgs.find(x => x.key === key); if (!m || !m.th) return;
+async function openImage(key, isOneTime = false) {
+  const c = S.cur, m = c && c.msgs.find(x => x.key === key); if (!m || (!m.th && !isOneTime)) return;
   const ck = c.base + '/' + key, img = $('#iv-img'), st = $('#iv-st'), save = $('#iv-save');
-  img.dataset.k = ck; img.src = m.th; save.hidden = true; st.textContent = 'Loading full photo…'; st.hidden = false;
+  img.dataset.k = ck; img.src = (m.th && m.th !== '1x') ? m.th : ''; save.hidden = true; st.textContent = 'Loading photo…'; st.hidden = false;
   $('#dlg-img').showModal();
   try {
     let full = imgCache.get(ck);
-    if (!full) { full = (await db.ref(c.base + '/images/' + key).once('value')).val(); if (full) cacheImage(ck, full); }
-    if (img.dataset.k !== ck) return;                       // closed or switched meanwhile
-    if (full) { img.src = full; save.href = full; save.hidden = false; st.hidden = true; }
-    else st.textContent = 'The full photo isn’t available.';
+    if (!full) { full = (await db.ref(c.base + '/images/' + key).once('value')).val(); if (full && !isOneTime) cacheImage(ck, full); }
+    if (img.dataset.k !== ck) return;
+    if (full) {
+      img.src = full;
+      save.href = full;
+      save.hidden = !!isOneTime;
+      st.hidden = true;
+      if (isOneTime) {
+        openedOneTimeKeys.add(key);
+        c.reacts[key] = { ...(c.reacts[key] || {}), [S.me.uid]: '1x_open' };
+        db.ref(c.base + '/reactions/' + key + '/' + S.me.uid).set('1x_open').catch(() => {});
+        db.ref(c.base + '/images/' + key).remove().catch(() => {});
+        imgCache.delete(ck);
+        rerender();
+      }
+    } else {
+      st.textContent = isOneTime ? 'This one-time photo has already been opened.' : 'The full photo isn’t available.';
+    }
   } catch (e) { onDenied(e); if (img.dataset.k === ck) st.textContent = 'Couldn’t load the full photo.'; }
 }
 $('#iv-x').addEventListener('click', () => $('#dlg-img').close());
@@ -4878,6 +5021,9 @@ function openPicker(row) {
   const msgObj = c.msgs.find(x => x.key === key);
   if (msgObj && !msgObj.del) {
     acts.appendChild(mkAct('Reply', '#i-reply', false, () => { closePicker(); startReply(msgObj); }));
+    if (!isOneTimePhotoMessage(msgObj.text, msgObj.th) && window.__cognitoOpenForward) {
+      acts.appendChild(mkAct('Forward', '#i-up', false, () => { closePicker(); window.__cognitoOpenForward(msgObj); }));
+    }
     const isPinned = c.pinnedMsg && c.pinnedMsg.key === key;
     acts.appendChild(mkAct(isPinned ? 'Unpin' : 'Pin', '#i-pin', false, () => {
       closePicker();
@@ -5356,6 +5502,11 @@ $('#dm-me').addEventListener('click', () => { const k = delKey; $('#dlg-msg').cl
 $('#dm-all').addEventListener('click', () => { const k = delKey; $('#dlg-msg').close(); deleteForAll(k); });
 async function deleteForMe(key) {
   const c = S.cur; if (!c) return;
+  const row = c.els.get(key);
+  if (row) {
+    row.classList.add('tg-disintegrating');
+    await new Promise(r => setTimeout(r, 320));
+  }
   try {
     await db.ref(c.base + '/hidden/' + S.me.uid + '/' + key).set(true);
     if (!c.hidden.has(key)) { c.hidden.add(key); rerender(); }
@@ -5525,9 +5676,21 @@ $('#tg-push-banner').addEventListener('click', () => {
 });
 function incoming(uid, v) {
   if (S.blocked.has(uid)) return;
+  const rawLast = String((v && v.last) || '');
+  if (rawLast === 'Call connected' || rawLast === 'Voice call' || rawLast === 'Video call') return;
+  if (rawLast.includes('Incoming video call') || rawLast.includes('Incoming voice call')) {
+    const callType = rawLast.toLowerCase().includes('video') ? 'video' : 'audio';
+    const callKey = rawLast.includes('|') ? rawLast.split('|').pop().trim() : '';
+    if (window.__cognitoTriggerIncomingCall) {
+      window.__cognitoTriggerIncomingCall(uid, callType, callKey, v.ts || Date.now());
+    }
+    return;
+  }
+  if (isChatMuted(uid)) return;
   if (isViewing(uid) && document.hasFocus()) return;
   const title = nameOf(uid);
-  const body = (isGroup(uid) && v.senderName ? v.senderName + ': ' : '') + (v.last || 'New message');
+  const cleanLast = formatMessagePreview(rawLast);
+  const body = (isGroup(uid) && v.senderName ? v.senderName + ': ' : '') + (cleanLast || 'New message');
   chime();
   if (document.hidden || !document.hasFocus()) {
     notifyRaw(title, body, 'cognito-' + uid, uid);
@@ -6037,6 +6200,614 @@ $('#adu-go').addEventListener('click', async () => {
   }
 });
 
+/* ═══ v3.4.0: Plus (+) Attachment Popover, 1x Photo, Forward, Apple NameDrop & Cross-Platform Calls ═══ */
+let sendOneTimeMode = false;
+const snd1xBtn = $('#snd-1x-btn');
+if (snd1xBtn) {
+  snd1xBtn.addEventListener('click', () => {
+    sendOneTimeMode = !sendOneTimeMode;
+    snd1xBtn.classList.toggle('on', sendOneTimeMode);
+    toast(sendOneTimeMode ? 'One-Time View (1×) enabled' : 'Standard photo mode');
+  });
+}
+const attachPop = $('#attach-popover');
+$('#attach').onclick = null;
+$('#attach').replaceWith($('#attach').cloneNode(true));
+$('#attach').addEventListener('click', e => {
+  e.stopPropagation();
+  if (attachPop) attachPop.hidden = !attachPop.hidden;
+});
+document.addEventListener('click', e => {
+  if (attachPop && !attachPop.hidden && !e.target.closest('#attach-popover') && !e.target.closest('#attach')) {
+    attachPop.hidden = true;
+  }
+});
+if ($('#ap-photo')) {
+  $('#ap-photo').addEventListener('click', () => {
+    if (attachPop) attachPop.hidden = true;
+    sendOneTimeMode = false;
+    if (snd1xBtn) snd1xBtn.classList.remove('on');
+    $('#img-file').click();
+  });
+}
+if ($('#ap-poll')) {
+  $('#ap-poll').addEventListener('click', () => {
+    if (attachPop) attachPop.hidden = true;
+    openCreatePollModal();
+  });
+}
+$('#snd-go').replaceWith($('#snd-go').cloneNode(true));
+$('#snd-go').addEventListener('click', () => {
+  if (!outgoing) return;
+  const img = outgoing, rawCap = $('#snd-cap').value.trim(), replyTo = S.cur && S.cur.replyingTo;
+  const is1x = sendOneTimeMode;
+  sendOneTimeMode = false;
+  if (snd1xBtn) snd1xBtn.classList.remove('on');
+  outgoing = null; clearCtxBar(); $('#dlg-send').close();
+  const encodedText = is1x ? (ONE_TIME_PREFIX + rawCap) : rawCap;
+  const customPreview = is1x ? ('1× Photo' + (rawCap ? ' · ' + rawCap : '')) : undefined;
+  post({ text: encodedText, img, replyTo, customPreview });
+});
+
+// Forward Message Modal
+window.__cognitoOpenForward = (msgObj) => {
+  const dlg = $('#dlg-forward'), listEl = $('#fwd-list');
+  if (!dlg || !listEl || !S.me) return;
+  listEl.textContent = '';
+  const targets = [...new Set([...S.index.keys(), ...S.contacts.keys()])].filter(u => u && u !== S.me.uid && !S.blocked.has(u) && !S.disabled.has(u));
+  targets.forEach(uid => {
+    const row = document.createElement('button');
+    row.type = 'button';
+    row.style.cssText = 'display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:14px;background:var(--raised);width:100%;';
+    row.appendChild(avw(uid, 38));
+    const nm = document.createElement('span');
+    nm.style.cssText = 'flex:1;font-weight:600;font-size:14.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;';
+    nm.textContent = nameOf(uid);
+    const pill = document.createElement('span');
+    pill.className = 'pbtn';
+    pill.textContent = 'Send';
+    row.append(nm, pill);
+    row.addEventListener('click', async () => {
+      dlg.close();
+      const cid = chatId(S.me.uid, uid), base = 'chats/' + cid;
+      const newKey = db.ref(base + '/messages').push().key;
+      const msg = { uid: S.me.uid, timestamp: TS };
+      if (msgObj.text) msg.text = msgObj.text;
+      if (msgObj.th && msgObj.th !== '1x') { msg.th = msgObj.th; msg.iw = msgObj.iw || 0; msg.ih = msgObj.ih || 0; }
+      msg.replyTo = { key: 'fwd_' + msgObj.key, uid: msgObj.uid, text: ('Forwarded · ' + formatMessagePreview(msgObj.text, !!msgObj.th)).slice(0, 140) };
+      const preview = ('Forwarded: ' + formatMessagePreview(msgObj.text, !!msgObj.th)).slice(0, 120);
+      const up = {};
+      up[base + '/messages/' + newKey] = msg;
+      up['userChats/' + S.me.uid + '/' + uid + '/last'] = preview;
+      up['userChats/' + S.me.uid + '/' + uid + '/ts'] = TS;
+      up['userChats/' + S.me.uid + '/' + uid + '/from'] = S.me.uid;
+      up['userChats/' + S.me.uid + '/' + uid + '/unread'] = 0;
+      up['userChats/' + uid + '/' + S.me.uid + '/last'] = preview;
+      up['userChats/' + uid + '/' + S.me.uid + '/ts'] = TS;
+      up['userChats/' + uid + '/' + S.me.uid + '/from'] = S.me.uid;
+      up['userChats/' + uid + '/' + S.me.uid + '/unread'] = firebase.database.ServerValue.increment(1);
+      await db.ref().update(up).catch(() => {});
+      toast('Forwarded to ' + nameOf(uid));
+    });
+    listEl.appendChild(row);
+  });
+  dlg.showModal();
+};
+if ($('#fwd-x')) $('#fwd-x').addEventListener('click', () => $('#dlg-forward').close());
+
+// Apple iOS 17/18 NameDrop (Cross-Platform iPhone Web ↔ Android NFC Pairing)
+let nfcTapOff = null;
+function closeNameDropModal() {
+  if (nfcTapOff) { try { nfcTapOff(); } catch {} nfcTapOff = null; }
+  if (S.me && S.me.uid) db.ref('nfcTap/' + S.me.uid).remove().catch(() => {});
+  const dlg = $('#dlg-namedrop');
+  if (dlg && dlg.open) dlg.close();
+}
+function handleNameDropMatchedPeer(peerUid, peerUn) {
+  if (!peerUid || !S.me || peerUid === S.me.uid) return;
+  watchUser(peerUid);
+  const box = $('#namedrop-box');
+  if (box) box.classList.add('matched');
+  $('#nd-av').replaceChildren(avw(peerUid, 86));
+  paintName($('#nd-name'), peerUid);
+  $('#nd-un').textContent = peerUn ? ('@' + peerUn) : '';
+  $('#nd-status').textContent = 'NameDrop Connected! ✨';
+  $('#nd-status').style.color = '#4ade80';
+  $('#nd-status').style.fontWeight = '700';
+  triggerSingleTouchHaptic(30);
+  sendRequest(peerUid);
+  setTimeout(() => {
+    closeNameDropModal();
+    openCard(peerUid);
+  }, 1150);
+}
+function openNameDropModal() {
+  if (!S.me) return;
+  const dlg = $('#dlg-namedrop'), box = $('#namedrop-box');
+  if (!dlg) return;
+  if (box) box.classList.remove('matched');
+  const u = S.users.get(S.me.uid) || {};
+  $('#nd-av').replaceChildren(avw(S.me.uid, 86));
+  paintName($('#nd-name'), S.me.uid);
+  $('#nd-un').textContent = u.username ? ('@' + u.username) : '';
+  $('#nd-status').textContent = 'Hold top of iPhone/Android near another phone or tap below together';
+  $('#nd-status').style.color = 'var(--muted)';
+  dlg.showModal();
+
+  const startTs = nowMs();
+  const tapRef = db.ref('nfcTap');
+  tapRef.child(S.me.uid).onDisconnect().remove().catch(() => {});
+  tapRef.child(S.me.uid).set({ uid: S.me.uid, username: u.username || '', name: S.me.name || '', ts: TS }).catch(() => {});
+
+  const onChild = snap => {
+    const peerUid = snap.key;
+    const val = snap.val() || {};
+    if (!peerUid || peerUid === S.me.uid || S.blocked.has(peerUid)) return;
+    if (Math.abs(nowMs() - (val.ts || 0)) < 18000 && (val.ts || 0) >= startTs - 15000) {
+      handleNameDropMatchedPeer(peerUid, val.username || '');
+    }
+  };
+  tapRef.on('child_added', onChild);
+  tapRef.on('child_changed', onChild);
+  nfcTapOff = () => { tapRef.off('child_added', onChild); tapRef.off('child_changed', onChild); };
+}
+if ($('#pf-namedrop-row')) $('#pf-namedrop-row').addEventListener('click', openNameDropModal);
+if ($('#nd-close')) $('#nd-close').addEventListener('click', closeNameDropModal);
+if ($('#nd-pair-btn')) {
+  $('#nd-pair-btn').addEventListener('click', async () => {
+    if (!S.me) return;
+    const u = S.users.get(S.me.uid) || {};
+    $('#nd-status').textContent = 'Apple NameDrop pulse active · Searching nearby phone/iPhone…';
+    setPresence(true);
+    db.ref('nfcTap/' + S.me.uid).set({ uid: S.me.uid, username: u.username || '', name: S.me.name || '', ts: TS }).catch(() => {});
+    await new Promise(r => setTimeout(r, 650));
+    let matched = null, matchedUn = '';
+    try {
+      const snap = await db.ref('nfcTap').once('value');
+      snap.forEach(ch => {
+        const k = ch.key, v = ch.val() || {};
+        if (k && k !== S.me.uid && !S.blocked.has(k) && Math.abs(nowMs() - (v.ts || 0)) < 18000) {
+          matched = k; matchedUn = v.username || '';
+        }
+      });
+    } catch {}
+    if (!matched) {
+      S.presence.forEach((st, uid) => {
+        if (uid !== S.me.uid && !S.blocked.has(uid) && st && st.online && Math.abs(nowMs() - (st.lastSeen || 0)) < 15000) {
+          matched = uid;
+        }
+      });
+    }
+    if (matched) handleNameDropMatchedPeer(matched, matchedUn);
+    else $('#nd-status').textContent = 'Open NameDrop on the other Android or iPhone and tap together!';
+  });
+}
+if ($('#nd-share-btn')) {
+  $('#nd-share-btn').addEventListener('click', async () => {
+    if (!S.me) return;
+    const u = S.users.get(S.me.uid) || {};
+    const url = window.location.origin + window.location.pathname + '?namedrop=' + encodeURIComponent(u.username || '');
+    if (navigator.share) {
+      navigator.share({ title: 'Cognito NameDrop', text: 'Connect with @' + (u.username || '') + ' on Cognito NameDrop', url }).catch(() => {});
+    } else if (navigator.clipboard) {
+      await navigator.clipboard.writeText(url).catch(() => {});
+      toast('NameDrop link copied! Send to iPhone or Android.');
+    }
+  });
+}
+
+// Auto-handle ?namedrop=<username> when an iPhone or Android opens a NameDrop Web link or NFC tag!
+function checkUrlNameDropParam() {
+  if (!S.me) return;
+  const params = new URLSearchParams(window.location.search);
+  const ndUser = (params.get('namedrop') || '').replace(/^@/, '').trim().toLowerCase();
+  if (!ndUser) return;
+  window.history.replaceState({}, '', window.location.pathname + window.location.hash);
+  db.ref('usernames/' + ndUser).once('value').then(snap => {
+    const targetUid = snap.val();
+    if (targetUid && typeof targetUid === 'string' && targetUid !== S.me.uid) {
+      openNameDropModal();
+      setTimeout(() => handleNameDropMatchedPeer(targetUid, ndUser), 450);
+    }
+  }).catch(() => {});
+}
+
+// ─── Full Cross-Platform Voice & Video Call Engine (Compatible with Android Kotlin APK!) ───
+let activeWebCall = null;
+let callTimerInt = 0;
+let callRingInt = 0;
+let callStateCleanup = null;
+let webAudioCtx = null;
+let webMicStream = null;
+let webCamStream = null;
+let webMicProcessor = null;
+let webVideoInterval = 0;
+
+function linearToUlawSample(sample) {
+  const BIAS = 0x84, CLIP = 32635;
+  let s = sample;
+  const sign = (s >> 8) & 0x80;
+  if (sign !== 0) s = -s;
+  if (s > CLIP) s = CLIP;
+  s += BIAS;
+  let exponent = 7, expMask = 0x4000;
+  while (exponent > 0 && (s & expMask) === 0) { exponent--; expMask >>= 1; }
+  const mantissa = (s >> (exponent + 3)) & 0x0F;
+  return (~(sign | (exponent << 4) | mantissa)) & 0xFF;
+}
+function ulawToLinearSample(ulawByte) {
+  const BIAS = 0x84;
+  const u = (~ulawByte) & 0xFF;
+  const sign = u & 0x80;
+  const exponent = (u >> 4) & 0x07;
+  const mantissa = u & 0x0F;
+  let sample = ((mantissa << 3) + BIAS) << exponent;
+  sample -= BIAS;
+  return sign !== 0 ? -sample : sample;
+}
+
+function playCallRingTone(isOutgoing) {
+  stopCallRingTone();
+  const playBeep = () => {
+    try {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) return;
+      const ctx = new Ctx();
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.value = isOutgoing ? 440 : 520;
+      gain.gain.value = 0.15;
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start();
+      setTimeout(() => { try { osc.stop(); ctx.close(); } catch {} }, isOutgoing ? 900 : 650);
+    } catch {}
+  };
+  playBeep();
+  callRingInt = setInterval(playBeep, isOutgoing ? 2800 : 1600);
+}
+function stopCallRingTone() {
+  if (callRingInt) { clearInterval(callRingInt); callRingInt = 0; }
+}
+
+function syncCallModalUI() {
+  const dlg = $('#dlg-call');
+  if (!dlg) return;
+  if (!activeWebCall) {
+    if (dlg.open) dlg.close();
+    return;
+  }
+  if (!dlg.open) dlg.showModal();
+  const c = activeWebCall;
+  paintName($('#call-peer-name'), c.peerUid);
+  $('#call-center-av').replaceChildren(avw(c.peerUid, 118));
+  const stEl = $('#call-state-txt');
+  if (c.state === 'connected') {
+    const sec = Math.max(0, Math.floor((Date.now() - (c.connectedAtMs || Date.now())) / 1000));
+    const mm = String(Math.floor(sec / 60)).padStart(2, '0');
+    const ss = String(sec % 60).padStart(2, '0');
+    stEl.textContent = mm + ':' + ss + ' · Connected';
+    stEl.classList.add('connected');
+  } else {
+    stEl.textContent = c.isOutgoing ? 'Calling…' : ('Incoming ' + (c.callType === 'video' ? 'video' : 'voice') + ' call…');
+    stEl.classList.remove('connected');
+  }
+  const isIncomingRing = !c.isOutgoing && c.state === 'ringing';
+  $('#call-incoming-bar').hidden = !isIncomingRing;
+  $('#call-active-bar').hidden = isIncomingRing;
+  $('#call-cam-btn').hidden = c.callType !== 'video';
+  $('#call-flip-btn').hidden = c.callType !== 'video';
+  $('#call-local-pip').hidden = !(c.callType === 'video' && c.isCameraOn);
+  $('#call-mic-btn').classList.toggle('on', !!c.isMicMuted);
+  $('#call-mic-lbl').textContent = c.isMicMuted ? 'Muted' : 'Mic';
+}
+
+async function initStreamNodeWeb(ref, myUid) {
+  try {
+    const snap = await ref.child('uid').once('value');
+    if (snap.exists() && snap.val() === myUid) return true;
+    await ref.set({ uid: myUid, timestamp: TS, text: 'init' });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function startWebMediaStreaming(cid, myUid, peerUid, isVideo) {
+  stopWebMediaStreaming();
+  const Ctx = window.AudioContext || window.webkitAudioContext;
+  if (Ctx) webAudioCtx = new Ctx({ sampleRate: 8000 });
+
+  const aMsgRef = db.ref('chats/' + cid + '/messages/cs_' + myUid);
+  const vMsgRef = db.ref('chats/' + cid + '/messages/csv_' + myUid);
+  const aDirectRef = db.ref('chats/' + cid + '/callMedia/' + myUid + '/a');
+  const vDirectRef = db.ref('chats/' + cid + '/callMedia/' + myUid + '/v');
+  await initStreamNodeWeb(aMsgRef, myUid);
+  if (isVideo) await initStreamNodeWeb(vMsgRef, myUid);
+
+  let lastAudioSeq = -1, lastVideoSeq = -1;
+  let lastRemotePlayedMs = 0;
+
+  const handlePacket = rawStr => {
+    if (!activeWebCall || !rawStr || typeof rawStr !== 'string') return;
+    const payload = rawStr.replace(/^data:image\/jpeg;base64,/, '');
+    if (payload.startsWith('a|')) {
+      const parts = payload.split('|');
+      const seq = parts.length >= 4 ? Number(parts[2]) : Number(parts[1]);
+      const b64 = parts[parts.length - 1];
+      if (seq > lastAudioSeq && b64 && b64 !== 'init' && webAudioCtx) {
+        lastAudioSeq = seq;
+        try {
+          const bin = atob(b64);
+          const buf = webAudioCtx.createBuffer(1, bin.length, 8000);
+          const ch = buf.getChannelData(0);
+          for (let i = 0; i < bin.length; i++) {
+            ch[i] = ulawToLinearSample(bin.charCodeAt(i)) / 32768.0;
+          }
+          const src = webAudioCtx.createBufferSource();
+          src.buffer = buf;
+          src.connect(webAudioCtx.destination);
+          lastRemotePlayedMs = Date.now();
+          src.start();
+        } catch {}
+      }
+    } else if (payload.startsWith('v|')) {
+      const parts = payload.split('|');
+      const seq = parts.length >= 4 ? Number(parts[2]) : Number(parts[1]);
+      const b64 = parts[parts.length - 1];
+      if (seq > lastVideoSeq && b64 && b64 !== 'init') {
+        lastVideoSeq = seq;
+        const remImg = $('#call-remote-video');
+        if (remImg) {
+          remImg.src = b64.startsWith('data:image') ? b64 : ('data:image/jpeg;base64,' + b64);
+          remImg.hidden = false;
+          $('#call-center-av-wrap').hidden = true;
+        }
+      }
+    }
+  };
+
+  const pAudioMsg = db.ref('chats/' + cid + '/messages/cs_' + peerUid + '/text');
+  const pVideoMsg = db.ref('chats/' + cid + '/messages/csv_' + peerUid + '/text');
+  const pAudioDir = db.ref('chats/' + cid + '/callMedia/' + peerUid + '/a');
+  const pVideoDir = db.ref('chats/' + cid + '/callMedia/' + peerUid + '/v');
+  const fn = s => handlePacket(s.val());
+  pAudioMsg.on('value', fn); pVideoMsg.on('value', fn); pAudioDir.on('value', fn); pVideoDir.on('value', fn);
+
+  // Start Mic Capture
+  try {
+    webMicStream = await navigator.mediaDevices.getUserMedia({
+      audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+      video: isVideo ? { facingMode: 'user', width: 320, height: 240 } : false,
+    });
+    if (isVideo) {
+      const vidEl = $('#call-local-video');
+      if (vidEl) { vidEl.srcObject = webMicStream; vidEl.play().catch(() => {}); }
+      const cv = document.createElement('canvas'); cv.width = 156; cv.height = 208;
+      const g = cv.getContext('2d');
+      let vSeq = 1;
+      webVideoInterval = setInterval(() => {
+        if (!activeWebCall || activeWebCall.state !== 'connected' || !activeWebCall.isCameraOn) return;
+        const vEl = $('#call-local-video');
+        if (!vEl || vEl.readyState < 2) return;
+        g.drawImage(vEl, 0, 0, 156, 208);
+        const dataUrl = cv.toDataURL('image/jpeg', 0.48);
+        const b64 = dataUrl.replace(/^data:image\/jpeg;base64,/, '');
+        if (b64.length <= 3450) {
+          const pkt = 'v|' + (vSeq++) + '|' + b64;
+          vDirectRef.set(pkt).catch(() => {});
+          vMsgRef.update({ edited: true, text: pkt }).catch(() => {});
+          aMsgRef.update({ edited: true, text: pkt }).catch(() => {});
+        }
+      }, 220);
+    }
+    if (webAudioCtx) {
+      const src = webAudioCtx.createMediaStreamSource(webMicStream);
+      const proc = webAudioCtx.createScriptProcessor(2048, 1, 1);
+      webMicProcessor = proc;
+      let aSeq = 1;
+      proc.onaudioprocess = ev => {
+        if (!activeWebCall || activeWebCall.state !== 'connected' || activeWebCall.isMicMuted) return;
+        if (Date.now() - lastRemotePlayedMs < 210) return; // Half-duplex echo guard
+        const input = ev.inputBuffer.getChannelData(0);
+        let sumSq = 0;
+        let bin = '';
+        for (let i = 0; i < input.length; i++) {
+          const s16 = Math.max(-32767, Math.min(32767, Math.round(input[i] * 32767)));
+          sumSq += s16 * s16;
+          bin += String.fromCharCode(linearToUlawSample(s16));
+        }
+        const rms = Math.sqrt(sumSq / input.length) / 32768;
+        if (rms > 0.002) {
+          const pkt = 'a|' + (aSeq++) + '|' + btoa(bin);
+          aDirectRef.set(pkt).catch(() => {});
+          aMsgRef.update({ edited: true, text: pkt }).catch(() => {});
+        }
+      };
+      src.connect(proc);
+      proc.connect(webAudioCtx.destination);
+    }
+  } catch {}
+}
+
+function stopWebMediaStreaming() {
+  if (webVideoInterval) { clearInterval(webVideoInterval); webVideoInterval = 0; }
+  if (webMicProcessor) { try { webMicProcessor.disconnect(); } catch {} webMicProcessor = null; }
+  if (webMicStream) { try { webMicStream.getTracks().forEach(t => t.stop()); } catch {} webMicStream = null; }
+  if (webCamStream) { try { webCamStream.getTracks().forEach(t => t.stop()); } catch {} webCamStream = null; }
+  if (webAudioCtx) { try { webAudioCtx.close(); } catch {} webAudioCtx = null; }
+  const remImg = $('#call-remote-video');
+  if (remImg) { remImg.hidden = true; remImg.removeAttribute('src'); }
+  if ($('#call-center-av-wrap')) $('#call-center-av-wrap').hidden = false;
+}
+
+function watchWebCallSession(cid, msgKey, peerUid) {
+  if (callStateCleanup) { try { callStateCleanup(); } catch {} callStateCleanup = null; }
+  const stateRef = db.ref('chats/' + cid + '/callMedia/' + peerUid + '/state');
+  const reactRef = msgKey ? db.ref('chats/' + cid + '/reactions/' + msgKey) : null;
+
+  const onState = s => {
+    const raw = String(s.val() || '');
+    if (!activeWebCall) return;
+    if (raw.startsWith('ENDED') || raw.startsWith('DECLINED')) {
+      endWebCall(true);
+    } else if (raw.startsWith('CONNECTED') && activeWebCall.state !== 'connected') {
+      window.__cognitoOnRemoteCallConnected(peerUid);
+    }
+  };
+  const onReact = s => {
+    const val = s.val() || {};
+    if (!activeWebCall) return;
+    if (val[peerUid] === 'no' || val[S.me.uid] === 'no') {
+      endWebCall(true);
+    } else if (val[peerUid] === 'ok' && activeWebCall.state !== 'connected') {
+      window.__cognitoOnRemoteCallConnected(peerUid);
+    }
+  };
+  stateRef.on('value', onState);
+  if (reactRef) reactRef.on('value', onReact);
+  callStateCleanup = () => {
+    stateRef.off('value', onState);
+    if (reactRef) reactRef.off('value', onReact);
+  };
+}
+
+window.__cognitoOnRemoteCallConnected = (peerUid) => {
+  if (!activeWebCall || activeWebCall.peerUid !== peerUid || activeWebCall.state === 'connected') return;
+  stopCallRingTone();
+  activeWebCall.state = 'connected';
+  activeWebCall.connectedAtMs = Date.now();
+  syncCallModalUI();
+  clearInterval(callTimerInt);
+  callTimerInt = setInterval(syncCallModalUI, 1000);
+  startWebMediaStreaming(chatId(S.me.uid, peerUid), S.me.uid, peerUid, activeWebCall.callType === 'video');
+};
+
+window.__cognitoTriggerIncomingCall = (peerUid, callType, callKey, ts) => {
+  if (!S.me || activeWebCall || isGroup(peerUid)) return;
+  if (Date.now() - lastCallEndedAtMs < 3500) return;
+  if (callKey && handledCallKeys.has(callKey)) return;
+  if (Math.abs(nowMs() - ts) > 35000) return;
+  if (callKey) handledCallKeys.add(callKey);
+
+  const cid = chatId(S.me.uid, peerUid);
+  activeWebCall = {
+    peerUid,
+    callType,
+    isOutgoing: false,
+    msgKey: callKey,
+    state: 'ringing',
+    isMicMuted: false,
+    isCameraOn: callType === 'video',
+  };
+  syncCallModalUI();
+  playCallRingTone(false);
+  watchWebCallSession(cid, callKey, peerUid);
+};
+
+window.__cognitoStartCall = async (peerUid, callType = 'audio') => {
+  if (!S.me || !peerUid || isGroup(peerUid)) return;
+  if (!S.contacts.has(peerUid)) { toast('Add ' + firstName(nameOf(peerUid)) + ' as a friend to start a call.', true); return; }
+  const cid = chatId(S.me.uid, peerUid), base = 'chats/' + cid;
+  const key = db.ref(base + '/messages').push().key;
+  handledCallKeys.add(key);
+
+  activeWebCall = {
+    peerUid,
+    callType,
+    isOutgoing: true,
+    msgKey: key,
+    state: 'ringing',
+    isMicMuted: false,
+    isCameraOn: callType === 'video',
+  };
+  syncCallModalUI();
+  playCallRingTone(true);
+  watchWebCallSession(cid, key, peerUid);
+
+  const encoded = CALL_PREFIX + JSON.stringify({ type: callType, caller: S.me.uid, state: 'ringing', dur: 0 });
+  const preview = (callType === 'video' ? 'Incoming video call|' : 'Incoming voice call|') + key;
+  const up = {};
+  up[base + '/messages/' + key] = { uid: S.me.uid, timestamp: TS, text: encoded };
+  up['userChats/' + S.me.uid + '/' + peerUid + '/last'] = preview;
+  up['userChats/' + S.me.uid + '/' + peerUid + '/ts'] = TS;
+  up['userChats/' + S.me.uid + '/' + peerUid + '/from'] = S.me.uid;
+  up['userChats/' + S.me.uid + '/' + peerUid + '/unread'] = 0;
+  up['userChats/' + peerUid + '/' + S.me.uid + '/last'] = preview;
+  up['userChats/' + peerUid + '/' + S.me.uid + '/ts'] = TS;
+  up['userChats/' + peerUid + '/' + S.me.uid + '/from'] = S.me.uid;
+  up['userChats/' + peerUid + '/' + S.me.uid + '/unread'] = firebase.database.ServerValue.increment(1);
+  db.ref('chats/' + cid + '/callMedia/' + S.me.uid + '/state').set('RINGING|' + key).catch(() => {});
+  await db.ref().update(up).catch(() => {});
+};
+
+async function acceptWebCall() {
+  if (!activeWebCall || !S.me) return;
+  const c = activeWebCall;
+  const cid = chatId(S.me.uid, c.peerUid);
+  stopCallRingTone();
+  c.state = 'connected';
+  c.connectedAtMs = Date.now();
+  syncCallModalUI();
+  clearInterval(callTimerInt);
+  callTimerInt = setInterval(syncCallModalUI, 1000);
+  startWebMediaStreaming(cid, S.me.uid, c.peerUid, c.callType === 'video');
+
+  db.ref('chats/' + cid + '/callMedia/' + S.me.uid + '/state').set('CONNECTED|' + c.msgKey).catch(() => {});
+  if (c.msgKey) db.ref('chats/' + cid + '/reactions/' + c.msgKey + '/' + S.me.uid).set('ok').catch(() => {});
+  db.ref('userChats/' + c.peerUid + '/' + S.me.uid).update({
+    last: 'Call connected',
+    ts: TS,
+    from: S.me.uid,
+    unread: firebase.database.ServerValue.increment(1),
+  }).catch(() => {});
+}
+
+function endWebCall(fromRemote = false) {
+  if (!activeWebCall) return;
+  const c = activeWebCall;
+  activeWebCall = null;
+  lastCallEndedAtMs = Date.now();
+  if (c.msgKey) handledCallKeys.add(c.msgKey);
+  stopCallRingTone();
+  clearInterval(callTimerInt);
+  stopWebMediaStreaming();
+  if (callStateCleanup) { try { callStateCleanup(); } catch {} callStateCleanup = null; }
+  syncCallModalUI();
+
+  if (!fromRemote && S.me && c.peerUid) {
+    const cid = chatId(S.me.uid, c.peerUid);
+    const durSec = c.state === 'connected' && c.connectedAtMs ? Math.max(1, Math.floor((Date.now() - c.connectedAtMs) / 1000)) : 0;
+    db.ref('chats/' + cid + '/callMedia/' + S.me.uid + '/state').set('ENDED|' + c.msgKey + '|' + durSec).catch(() => {});
+    if (c.msgKey) db.ref('chats/' + cid + '/reactions/' + c.msgKey + '/' + S.me.uid).set('no').catch(() => {});
+    const preview = c.callType === 'video' ? 'Video call' : 'Voice call';
+    db.ref('userChats/' + S.me.uid + '/' + c.peerUid).update({ last: preview, unread: 0 }).catch(() => {});
+    db.ref('userChats/' + c.peerUid + '/' + S.me.uid).update({ last: preview, unread: 0 }).catch(() => {});
+  }
+}
+
+if ($('#c-call-audio')) $('#c-call-audio').addEventListener('click', () => { if (S.cur) window.__cognitoStartCall(S.cur.uid, 'audio'); });
+if ($('#c-call-video')) $('#c-call-video').addEventListener('click', () => { if (S.cur) window.__cognitoStartCall(S.cur.uid, 'video'); });
+if ($('#call-accept-btn')) $('#call-accept-btn').addEventListener('click', acceptWebCall);
+if ($('#call-decline-btn')) $('#call-decline-btn').addEventListener('click', () => endWebCall(false));
+if ($('#call-end-btn')) $('#call-end-btn').addEventListener('click', () => endWebCall(false));
+if ($('#call-mic-btn')) {
+  $('#call-mic-btn').addEventListener('click', () => {
+    if (!activeWebCall) return;
+    activeWebCall.isMicMuted = !activeWebCall.isMicMuted;
+    syncCallModalUI();
+  });
+}
+if ($('#call-cam-btn')) {
+  $('#call-cam-btn').addEventListener('click', () => {
+    if (!activeWebCall) return;
+    activeWebCall.isCameraOn = !activeWebCall.isCameraOn;
+    syncCallModalUI();
+  });
+}
+setTimeout(checkUrlNameDropParam, 1400);
+
 /* ═══ Boot ════════════════════════════════════════════════════ */
 let bootResolved = false;
 const bootFallbackTimer = setTimeout(() => {
@@ -6110,13 +6881,13 @@ export default function App() {
   <symbol id="i-poll" viewBox="0 0 24 24"><rect x="4" y="12" width="4" height="8" rx="1"/><rect x="10" y="4" width="4" height="16" rx="1"/><rect x="16" y="8" width="4" height="12" rx="1"/></symbol>
 </defs></svg>
 
-<div id="boot"><img className="mark" alt="" src="/logo.png?v=2.2" /></div>
+<div id="boot"><img className="mark" alt="" src="/logo.png?v=3.4" /></div>
 
 
 <main id="auth" hidden>
   <div id="auth-box">
     <div className="auth-brand">
-      <img className="mark" alt="" src="/logo.png?v=2.2" />
+      <img className="mark" alt="" src="/logo.png?v=3.4" />
       <h1 data-app="">Cognito</h1>
       <p>Fast, private, ephemeral messaging</p>
     </div>
@@ -6250,6 +7021,7 @@ export default function App() {
           <label className="field"><span>Name</span><input id="pf-name" maxLength="40" autoComplete="name" placeholder="Your name" /><button className="btn primary" id="pf-save" type="button" hidden>Save</button></label>
           <div className="field"><span>Username</span><div className="val" id="pf-un"></div><button className="btn" id="pf-un-btn" type="button">Change</button></div>
           <div className="field"><span>Email</span><div className="val" id="pf-email"></div><button className="btn" id="pf-em-btn" type="button">Change</button></div>
+          <div className="field" id="pf-namedrop-row" style={{ cursor: 'pointer' }}><span>NFC Share</span><div className="val" style={{ color: 'var(--text)', fontWeight: '500' }}>NameDrop · Tap phones / iPhone</div><button className="btn" id="pf-namedrop-btn" type="button">Share</button></div>
         </div>
 
         <div className="pf-sec-title">PRIVACY &amp; SECURITY</div>
@@ -6265,7 +7037,7 @@ export default function App() {
           <div className="field" id="pf-check-update" style={{ cursor: 'pointer' }}>
             <div style={{ flex: '1', minWidth: '0', display: 'flex', flexDirection: 'column', gap: '2px' }}>
               <span style={{ fontSize: '15px', fontWeight: '500', color: 'var(--text)' }}>App updates</span>
-              <small id="pf-update-sub" style={{ fontSize: '12.5px', color: 'var(--muted)' }}>Version 2.6.0 · Up to date</small>
+              <small id="pf-update-sub" style={{ fontSize: '12.5px', color: 'var(--muted)' }}>Version 3.4.0 · Up to date</small>
             </div>
             <button className="btn" id="pf-update-pill" type="button">Check</button>
           </div>
@@ -6290,7 +7062,7 @@ export default function App() {
 
   <section id="chat">
     <div id="chat-empty">
-      <img className="mark" alt="" src="/logo.png?v=2.2" />
+      <img className="mark" alt="" src="/logo.png?v=3.4" />
       <strong data-app="">Cognito</strong>
       <span>Select a chat to start messaging.</span>
       <span className="sec-note-pill">🔒 Your messages &amp; photos are private and secured</span>
@@ -6303,7 +7075,10 @@ export default function App() {
           <span id="c-av"></span>
           <div className="who" id="c-who" style={{ cursor: 'pointer' }}><div id="c-name"></div><div id="c-status"></div></div>
         </div>
-        <span className="chat-hdr-spacer" aria-hidden="true"></span>
+        <div className="chat-call-actions" id="c-call-actions">
+          <button className="chat-call-btn" id="c-call-audio" type="button" title="Voice Call" aria-label="Voice Call">📞</button>
+          <button className="chat-call-btn" id="c-call-video" type="button" title="Video Call" aria-label="Video Call">📹</button>
+        </div>
       </header>
       <div id="chat-dropdown" className="app-dropdown" role="menu" hidden>
         <button className="dd-item" id="cm-pin" type="button"><span>Pin chat</span><svg className="ic"><use href="#i-pin"/></svg></button>
@@ -6337,8 +7112,12 @@ export default function App() {
         <button className="icon" id="ctx-x" type="button" aria-label="Cancel"><svg className="ic"><use href="#i-x"/></svg></button>
       </div>
       <footer className="composer" id="composer" hidden>
-        <button className="icon" id="attach" type="button" aria-label="Send a photo"><svg className="ic"><use href="#i-plus"/></svg></button>
-        <button className="icon" id="poll-btn" type="button" aria-label="Create a poll"><svg className="ic" style={{ color: 'var(--accent-text)' }}><use href="#i-poll"/></svg></button>
+        <button className="icon" id="attach" type="button" aria-label="Add attachment"><svg className="ic"><use href="#i-plus"/></svg></button>
+        <div id="attach-popover" className="attach-popover" hidden>
+          <button type="button" className="attach-pop-item" id="ap-photo"><span className="attach-pop-ic"><svg className="ic" style={{ width: '17px', height: '17px' }}><use href="#i-image"/></svg></span><span>Photo</span></button>
+          <button type="button" className="attach-pop-item" id="ap-poll"><span className="attach-pop-ic"><svg className="ic" style={{ width: '17px', height: '17px' }}><use href="#i-poll"/></svg></span><span>Poll</span></button>
+        </div>
+        <button className="icon" id="poll-btn" type="button" hidden aria-label="Create a poll"><svg className="ic"><use href="#i-poll"/></svg></button>
         <input type="file" id="img-file" accept="image/*" hidden />
         <textarea id="in" rows="1" placeholder="Message…" maxLength="4000" aria-label="Message" enterKeyHint="enter"></textarea>
         <button className="send" id="send" type="button" aria-label="Send" disabled hidden><svg className="ic"><use href="#i-up"/></svg></button>
@@ -6791,6 +7570,7 @@ export default function App() {
   <div className="dlg-b snd-composer-wrap">
     <div className="snd-composer-row">
       <input id="snd-cap" placeholder="Add a caption…" maxLength="1000" autoComplete="off" />
+      <button className="snd-1x-toggle" id="snd-1x-btn" type="button" title="One-Time View (1×)">1×</button>
       <button className="send" id="snd-go" type="button" aria-label="Send photo"><svg className="ic"><use href="#i-up"/></svg></button>
     </div>
     <button className="btn" id="snd-no" type="button" hidden>Cancel</button>
@@ -6855,6 +7635,68 @@ export default function App() {
       </div>
     </div>
   </div>
+</dialog>
+
+<dialog id="dlg-call" aria-label="Call">
+  <div className="call-stage">
+    <img id="call-remote-video" alt="Remote video" hidden />
+    <div className="call-local-pip" id="call-local-pip" hidden>
+      <video id="call-local-video" autoPlay playsInline muted></video>
+    </div>
+    <div className="call-top-info">
+      <div className="call-e2e-pill">🔒 End-to-end encrypted</div>
+      <div className="call-peer-name" id="call-peer-name">Member</div>
+      <div className="call-state-txt" id="call-state-txt">Calling…</div>
+    </div>
+    <div className="call-center-avatar" id="call-center-av-wrap">
+      <div className="call-pulse-ring"></div>
+      <div id="call-center-av"></div>
+    </div>
+    <div className="call-bottom-bar">
+      <div className="call-incoming-row" id="call-incoming-bar" hidden>
+        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '8px' }}>
+          <button type="button" className="call-big-circle decline" id="call-decline-btn">✕</button>
+          <span style={{ fontSize: '13px', fontWeight: '600' }}>Decline</span>
+        </div>
+        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '8px' }}>
+          <button type="button" className="call-big-circle accept" id="call-accept-btn">📞</button>
+          <span style={{ fontSize: '13px', fontWeight: '600' }}>Accept</span>
+        </div>
+      </div>
+      <div className="call-controls-pill" id="call-active-bar" hidden>
+        <button type="button" className="call-ctrl-btn" id="call-mic-btn"><span className="call-ctrl-circle">🎙️</span><span id="call-mic-lbl">Mic</span></button>
+        <button type="button" className="call-ctrl-btn on" id="call-spk-btn"><span className="call-ctrl-circle">🔊</span><span>Speaker</span></button>
+        <button type="button" className="call-ctrl-btn" id="call-cam-btn" hidden><span className="call-ctrl-circle">📹</span><span>Video</span></button>
+        <button type="button" className="call-ctrl-btn" id="call-flip-btn" hidden><span className="call-ctrl-circle">🔄</span><span>Flip</span></button>
+        <button type="button" className="call-ctrl-btn end" id="call-end-btn"><span className="call-ctrl-circle">✕</span><span>End</span></button>
+      </div>
+    </div>
+  </div>
+</dialog>
+
+<dialog id="dlg-namedrop" aria-label="NFC & iPhone NameDrop">
+  <div className="namedrop-box" id="namedrop-box">
+    <div className="namedrop-top-aura"></div>
+    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%', zIndex: 2 }}>
+      <strong style={{ fontSize: '18px', fontWeight: '800' }}>NameDrop · NFC &amp; iPhone</strong>
+      <button className="icon" id="nd-close" type="button" aria-label="Close"><svg className="ic"><use href="#i-x"/></svg></button>
+    </div>
+    <div className="namedrop-radar" style={{ zIndex: 2 }}>
+      <div className="namedrop-ring"></div>
+      <div className="namedrop-ring r2"></div>
+      <div id="nd-av"></div>
+    </div>
+    <div id="nd-name" style={{ fontSize: '20px', fontWeight: '800', zIndex: 2 }}></div>
+    <div id="nd-un" style={{ fontSize: '14px', color: 'var(--muted)', fontWeight: '600', zIndex: 2 }}></div>
+    <p id="nd-status" style={{ fontSize: '13px', color: 'var(--muted)', padding: '0 10px', zIndex: 2 }}>Hold top of iPhone/Android near another phone or tap below together</p>
+    <button type="button" className="btn primary" id="nd-pair-btn" style={{ width: '100%', zIndex: 2 }}>Tap to Pair Nearby Phone or iPhone</button>
+    <button type="button" className="btn" id="nd-share-btn" style={{ width: '100%', height: '42px', fontSize: '13.5px', zIndex: 2 }}>Share NameDrop Link to iPhone / Android</button>
+  </div>
+</dialog>
+
+<dialog id="dlg-forward" aria-label="Forward message">
+  <div className="dlg-h"><h2>Forward to…</h2><button className="icon" id="fwd-x" type="button" aria-label="Close"><svg className="ic"><use href="#i-x"/></svg></button></div>
+  <div id="fwd-list" className="scroll" style={{ maxHeight: '340px', padding: '8px 12px', display: 'flex', flexDirection: 'column', gap: '6px' }}></div>
 </dialog>
 
 <div id="tg-push-banner" role="alert" aria-live="assertive">
