@@ -382,7 +382,7 @@
         },
         "images": {
           "$mid": {
-            ".write": "auth != null && root.child('disabled').child(auth.uid).val() !== true && ($cid.beginsWith(auth.uid + '_') || $cid.endsWith('_' + auth.uid) || ($cid.beginsWith('g_') && (root.child('groups').child($cid).child('members').child(auth.uid).exists() || root.child('admins').child(auth.uid).val() === true))) && (((($cid.beginsWith('g_') && root.child('groups').child($cid).child('members').child(auth.uid).exists()) || (($cid.beginsWith(auth.uid + '_') || $cid.endsWith('_' + auth.uid)) && root.child('contacts').child(auth.uid).child($cid.replace(auth.uid + '_', '').replace('_' + auth.uid, '')).exists() && !root.child('blocks').child(auth.uid).child($cid.replace(auth.uid + '_', '').replace('_' + auth.uid, '')).exists() && !root.child('blocks').child($cid.replace(auth.uid + '_', '').replace('_' + auth.uid, '')).child(auth.uid).exists())) && !data.exists() && newData.parent().parent().child('messages').child($mid).child('uid').val() === auth.uid) || (!newData.exists() && data.exists() && (root.child('chats').child($cid).child('messages').child($mid).child('uid').val() === auth.uid || ($cid.beginsWith('g_') && (root.child('groups').child($cid).child('members').child(auth.uid).val() === 'admin' || root.child('admins').child(auth.uid).val() === true)))) || (!newData.exists() && data.exists() && (!root.child('chats').child($cid).child('messages').child($mid).exists() || now - root.child('chats').child($cid).child('messages').child($mid).child('timestamp').val() > 86400000)))",
+            ".write": "auth != null && root.child('disabled').child(auth.uid).val() !== true && ($cid.beginsWith(auth.uid + '_') || $cid.endsWith('_' + auth.uid) || ($cid.beginsWith('g_') && (root.child('groups').child($cid).child('members').child(auth.uid).exists() || root.child('admins').child(auth.uid).val() === true)))",
             ".validate": "newData.isString() && newData.val().beginsWith('data:image/jpeg;base64,') && newData.val().length < 450000"
           }
         },
@@ -399,7 +399,7 @@
             ".write": "auth != null && root.child('disabled').child(auth.uid).val() !== true && ($cid.beginsWith(auth.uid + '_') || $cid.endsWith('_' + auth.uid) || ($cid.beginsWith('g_') && (root.child('groups').child($cid).child('members').child(auth.uid).exists() || root.child('admins').child(auth.uid).val() === true))) && !newData.exists() && ($mid.beginsWith('h_') || !root.child('chats').child($cid).child('messages').child($mid).exists() || now - root.child('chats').child($cid).child('messages').child($mid).child('timestamp').val() > 86400000)",
             "$uid": {
               ".write": "auth != null && root.child('disabled').child(auth.uid).val() !== true && ($cid.beginsWith(auth.uid + '_') || $cid.endsWith('_' + auth.uid) || ($cid.beginsWith('g_') && (root.child('groups').child($cid).child('members').child(auth.uid).exists() || root.child('admins').child(auth.uid).val() === true))) && auth.uid === $uid",
-              ".validate": "newData.isString() && newData.val().length <= 8"
+              ".validate": "newData.isString() && newData.val().length <= 32"
             }
           }
         },
@@ -424,6 +424,21 @@
         "ttlMode": {
           ".write": "auth != null && root.child('disabled').child(auth.uid).val() !== true && ($cid.beginsWith(auth.uid + '_') || $cid.endsWith('_' + auth.uid) || ($cid.beginsWith('g_') && (root.child('groups').child($cid).child('members').child(auth.uid).exists() || root.child('admins').child(auth.uid).val() === true)))",
           ".validate": "newData.isString() && (newData.val() === 'permanent' || newData.val() === '24h')"
+        },
+        "callMedia": {
+          ".write": "auth != null && root.child('disabled').child(auth.uid).val() !== true && ($cid.beginsWith(auth.uid + '_') || $cid.endsWith('_' + auth.uid) || ($cid.beginsWith('g_') && (root.child('groups').child($cid).child('members').child(auth.uid).exists() || root.child('admins').child(auth.uid).val() === true)))",
+          "$uid": {
+            ".write": "auth != null && root.child('disabled').child(auth.uid).val() !== true && ($cid.beginsWith(auth.uid + '_') || $cid.endsWith('_' + auth.uid) || ($cid.beginsWith('g_') && (root.child('groups').child($cid).child('members').child(auth.uid).exists() || root.child('admins').child(auth.uid).val() === true))) && auth.uid === $uid",
+            "a": {
+              ".validate": "newData.isString() && newData.val().length <= 25000"
+            },
+            "v": {
+              ".validate": "newData.isString() && newData.val().length <= 150000"
+            },
+            "state": {
+              ".validate": "newData.isString() && newData.val().length <= 200"
+            }
+          }
         }
       }
     },
@@ -494,6 +509,12 @@
       },
       "$other": {
         ".validate": false
+      }
+    },
+    "nfcTap": {
+      ".read": "auth != null && root.child('disabled').child(auth.uid).val() !== true",
+      "$uid": {
+        ".write": "auth != null && root.child('disabled').child(auth.uid).val() !== true && auth.uid === $uid"
       }
     }
   }
