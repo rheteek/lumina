@@ -4510,60 +4510,328 @@ html[data-theme="dark"] {
   color: #fff;
 }
 
-/* Apple iOS 17/18 NameDrop Animation Modal (#dlg-namedrop) */
+/* Editorial Alabaster & Obsidian Monochrome Theme (100% Parity with CognitoTheme.kt) */
+:root, html[data-theme="light"] {
+  --bg: #f2f2f0 !important;
+  --chatbg: #f2f2f0 !important;
+  --panel: #faf9f7 !important;
+  --raised: #e6e6e3 !important;
+  --hover: #dcdcd8 !important;
+  --line: #e8e8e5 !important;
+  --glass: rgba(250, 249, 247, 0.94) !important;
+  --glass-strong: #ffffff !important;
+  --glass-border: #e4e4e1 !important;
+  --text: #161618 !important;
+  --muted: #5c5c62 !important;
+  --faint: #8c8c94 !important;
+  --accent: #1c1c1f !important;
+  --accent2: #2c2c30 !important;
+  --accent-ink: #ffffff !important;
+  --accent-text: #161618 !important;
+  --grad: linear-gradient(180deg, #2c2c30 0%, #1c1c1f 100%) !important;
+  --chat-wallpaper-grad: linear-gradient(135deg, #f5f5f3 0%, #f2f2f0 50%, #eeeeec 100%) !important;
+  --chat-wallpaper-normal: #f2f2f0 !important;
+  --chat-wallpaper: var(--chat-wallpaper-grad) !important;
+  --bub-mine-grad: linear-gradient(180deg, #28282c 0%, #1e1e22 50%, #161618 100%) !important;
+  --bub-theirs-bg: #ffffff !important;
+  --bub-theirs-border: #e2e2df !important;
+  --bub-theirs-text: #161618 !important;
+  --bub-theirs-meta: #6e6e75 !important;
+  --composer-glass: #ffffff !important;
+  --composer-border: #e0e0dc !important;
+  --composer-text: #161618 !important;
+  --composer-placeholder: #8c8c94 !important;
+  --hdr-pill-bg: rgba(255, 255, 255, 0.95) !important;
+  --hdr-pill-border: #e2e2df !important;
+  --hdr-pill-text: #161618 !important;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0e0e10 !important;
+    --chatbg: #0e0e10 !important;
+    --panel: #17171a !important;
+    --raised: #232328 !important;
+    --hover: #2c2c32 !important;
+    --line: #26262b !important;
+    --glass: rgba(23, 23, 26, 0.94) !important;
+    --glass-strong: #1b1b1f !important;
+    --glass-border: #2c2c32 !important;
+    --text: #f4f4f6 !important;
+    --muted: #9e9ea7 !important;
+    --faint: #6e6e77 !important;
+    --accent: #3a3a42 !important;
+    --accent2: #4a4a54 !important;
+    --accent-ink: #ffffff !important;
+    --accent-text: #f4f4f6 !important;
+    --grad: linear-gradient(180deg, #4a4a54 0%, #27272d 100%) !important;
+    --chat-wallpaper-grad: linear-gradient(135deg, #101013 0%, #0e0e10 50%, #0b0b0d 100%) !important;
+    --chat-wallpaper-normal: #0e0e10 !important;
+    --chat-wallpaper: var(--chat-wallpaper-grad) !important;
+    --bub-mine-grad: linear-gradient(180deg, #383840 0%, #27272d 50%, #1c1c21 100%) !important;
+    --bub-theirs-bg: #1b1b1f !important;
+    --bub-theirs-border: #2c2c32 !important;
+    --bub-theirs-text: #f4f4f6 !important;
+    --bub-theirs-meta: #9e9ea7 !important;
+    --composer-glass: #17171a !important;
+    --composer-border: #2c2c32 !important;
+    --composer-text: #f4f4f6 !important;
+    --composer-placeholder: #6e6e77 !important;
+    --hdr-pill-bg: rgba(23, 23, 26, 0.95) !important;
+    --hdr-pill-border: #2c2c32 !important;
+    --hdr-pill-text: #f4f4f6 !important;
+  }
+}
+html[data-theme="dark"] {
+  --bg: #0e0e10 !important;
+  --chatbg: #0e0e10 !important;
+  --panel: #17171a !important;
+  --raised: #232328 !important;
+  --hover: #2c2c32 !important;
+  --line: #26262b !important;
+  --glass: rgba(23, 23, 26, 0.94) !important;
+  --glass-strong: #1b1b1f !important;
+  --glass-border: #2c2c32 !important;
+  --text: #f4f4f6 !important;
+  --muted: #9e9ea7 !important;
+  --faint: #6e6e77 !important;
+  --accent: #3a3a42 !important;
+  --accent2: #4a4a54 !important;
+  --accent-ink: #ffffff !important;
+  --accent-text: #f4f4f6 !important;
+  --grad: linear-gradient(180deg, #4a4a54 0%, #27272d 100%) !important;
+  --chat-wallpaper-grad: linear-gradient(135deg, #101013 0%, #0e0e10 50%, #0b0b0d 100%) !important;
+  --chat-wallpaper-normal: #0e0e10 !important;
+  --chat-wallpaper: var(--chat-wallpaper-grad) !important;
+  --bub-mine-grad: linear-gradient(180deg, #383840 0%, #27272d 50%, #1c1c21 100%) !important;
+  --bub-theirs-bg: #1b1b1f !important;
+  --bub-theirs-border: #2c2c32 !important;
+  --bub-theirs-text: #f4f4f6 !important;
+  --bub-theirs-meta: #9e9ea7 !important;
+  --composer-glass: #17171a !important;
+  --composer-border: #2c2c32 !important;
+  --composer-text: #f4f4f6 !important;
+  --composer-placeholder: #6e6e77 !important;
+  --hdr-pill-bg: rgba(23, 23, 26, 0.95) !important;
+  --hdr-pill-border: #2c2c32 !important;
+  --hdr-pill-text: #f4f4f6 !important;
+}
+.mine .bub {
+  background: var(--bub-mine-grad) !important;
+  color: #ffffff !important;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.18) !important;
+}
+#send {
+  background: var(--grad) !important;
+  color: #ffffff !important;
+}
+
+/* Minimal "Connect" Orbit Radar Modal & Top-to-Bottom Apple Liquid Wave Animation (#dlg-namedrop) */
 .namedrop-box {
   position: relative;
   overflow: hidden;
-  padding: 20px 18px 22px;
+  padding: 16px 16px 18px;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 12px;
+  gap: 8px;
   text-align: center;
+  border-radius: 28px;
 }
-.namedrop-top-aura {
-  position: absolute;
-  top: -70px;
-  left: 50%;
-  transform: translateX(-50%);
-  width: 290px;
-  height: 190px;
-  border-radius: 50%;
-  background: radial-gradient(circle, rgba(255,255,255,0.65) 0%, rgba(168,85,247,0.28) 45%, transparent 72%);
-  filter: blur(12px);
-  pointer-events: none;
-  animation: appleNameDropGlow 1.1s ease-in-out infinite alternate;
-}
-.namedrop-box.matched .namedrop-top-aura {
-  width: 420px;
-  height: 280px;
-  background: radial-gradient(circle, rgba(255,255,255,0.95) 0%, rgba(74,222,128,0.55) 48%, transparent 75%);
-}
-@keyframes appleNameDropGlow {
-  from { opacity: 0.45; transform: translateX(-50%) scale(0.9); }
-  to { opacity: 1; transform: translateX(-50%) scale(1.18); }
-}
-.namedrop-radar {
+.connect-orbit-stage {
   position: relative;
-  width: 156px;
-  height: 156px;
+  width: 304px;
+  height: 304px;
   display: grid;
   place-items: center;
+  margin: 2px auto;
+}
+.connect-orbit-guide {
+  position: absolute;
+  width: 218px;
+  height: 218px;
+  border-radius: 50%;
+  border: 1px solid var(--line);
+  pointer-events: none;
 }
 .namedrop-ring {
   position: absolute;
-  inset: 14px;
+  width: 120px;
+  height: 120px;
   border-radius: 50%;
-  border: 2px solid var(--text);
+  border: 1.8px solid var(--text);
   opacity: 0;
-  animation: appleNameDropRing 1.8s cubic-bezier(.16,1,.3,1) infinite;
+  pointer-events: none;
+  animation: appleNameDropRing 1.9s cubic-bezier(.16,1,.3,1) infinite;
 }
 .namedrop-ring.r2 {
-  animation-delay: 0.9s;
+  animation-delay: 0.95s;
 }
 @keyframes appleNameDropRing {
-  0% { transform: scale(0.65); opacity: 0.55; }
-  100% { transform: scale(1.32); opacity: 0; }
+  0% { transform: scale(0.65); opacity: 0.35; }
+  100% { transform: scale(2.15); opacity: 0; }
+}
+.connect-center-me {
+  position: relative;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+  padding: 6px;
+  border-radius: 20px;
+  transition: transform 0.16s ease;
+}
+.connect-center-me:active {
+  transform: scale(0.93);
+}
+.connect-center-ring {
+  padding: 3px;
+  border-radius: 50%;
+  border: 2px solid var(--text);
+  display: grid;
+  place-items: center;
+}
+.connect-orbit-node {
+  position: absolute;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  cursor: pointer;
+  transform: translate(-50%, -50%);
+  transition: transform 0.2s cubic-bezier(.22,1,.36,1);
+  animation: connectNodeBob 2.4s ease-in-out infinite alternate;
+}
+.connect-orbit-node:nth-child(odd) {
+  animation-delay: 0.6s;
+}
+.connect-orbit-node:hover,
+.connect-orbit-node:active {
+  transform: translate(-50%, -50%) scale(1.12);
+}
+@keyframes connectNodeBob {
+  from { margin-top: -3px; }
+  to { margin-top: 3px; }
+}
+.connect-node-ring {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  padding: 2px;
+  border: 1.6px solid color-mix(in srgb, var(--text) 55%, transparent);
+  display: grid;
+  place-items: center;
+  background: var(--panel);
+  box-shadow: 0 4px 12px rgba(0,0,0,0.16);
+}
+.connect-orbit-node.friend .connect-node-ring {
+  border: 2.2px solid #4ade80;
+}
+.connect-orbit-node.pending .connect-node-ring {
+  border: 2.2px solid #a855f7;
+}
+.connect-orbit-node.tapped .connect-node-ring {
+  border: 2.4px solid #38bdf8;
+  box-shadow: 0 0 18px rgba(56, 189, 248, 0.75);
+}
+.connect-node-un {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text);
+  background: color-mix(in srgb, var(--panel) 88%, transparent);
+  padding: 1px 6px;
+  border-radius: 999px;
+  max-width: 78px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.connect-extra-strip {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  overflow-x: auto;
+  padding: 4px 8px;
+}
+
+/* Full Top-to-Bottom Apple Liquid Aurora & Shockwave Cascade Overlay */
+.connect-wave-overlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 20;
+  overflow: hidden;
+  opacity: 0;
+}
+.namedrop-box.wave-active .connect-wave-overlay {
+  opacity: 1;
+}
+.connect-wave-corona {
+  position: absolute;
+  top: -90px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 380px;
+  height: 240px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255,255,255,0.96) 0%, rgba(56,189,248,0.65) 42%, rgba(168,85,247,0.32) 68%, transparent 82%);
+  filter: blur(8px);
+}
+.namedrop-box.wave-active .connect-wave-corona {
+  animation: appleTopCorona 1.35s cubic-bezier(.22,1,.36,1) forwards;
+}
+.connect-wave-curtain {
+  position: absolute;
+  left: -10%;
+  right: -10%;
+  height: 190px;
+  top: -200px;
+  background: linear-gradient(
+    180deg,
+    transparent 0%,
+    rgba(168, 85, 247, 0.30) 22%,
+    rgba(56, 189, 248, 0.62) 48%,
+    rgba(255, 255, 255, 0.92) 68%,
+    rgba(74, 222, 128, 0.55) 85%,
+    transparent 100%
+  );
+  filter: blur(4px);
+}
+.namedrop-box.wave-active .connect-wave-curtain {
+  animation: appleTopToBottomWave 1.35s cubic-bezier(.22,1,.36,1) forwards;
+}
+.connect-wave-shock {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 80px;
+  height: 80px;
+  margin-left: -40px;
+  margin-top: -40px;
+  border-radius: 50%;
+  border: 3px solid rgba(255, 255, 255, 0.9);
+  box-shadow: 0 0 24px rgba(56, 189, 248, 0.8);
+  opacity: 0;
+}
+.namedrop-box.wave-active .connect-wave-shock {
+  animation: appleCenterShockwave 1.1s 0.22s cubic-bezier(.16,1,.3,1) forwards;
+}
+@keyframes appleTopCorona {
+  0% { opacity: 0; transform: translateX(-50%) scale(0.5); }
+  25% { opacity: 1; transform: translateX(-50%) scale(1.25); }
+  100% { opacity: 0; transform: translateX(-50%) scale(1.7); }
+}
+@keyframes appleTopToBottomWave {
+  0% { top: -190px; opacity: 0.95; }
+  75% { opacity: 0.95; }
+  100% { top: 105%; opacity: 0; }
+}
+@keyframes appleCenterShockwave {
+  0% { transform: scale(0.4); opacity: 0.95; }
+  100% { transform: scale(3.8); opacity: 0; }
 }
 
 /* Telegram-Style Particle Disintegration Delete Animation */
