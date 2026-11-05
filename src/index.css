@@ -2048,6 +2048,7 @@ dialog#dlg-card:has(#pcard.indm-glow) {
 dialog#dlg-card:has(#pcard.indm-glow) {
   border: 2px solid #ff453a !important;
 }
+}
 
 /* 3. Translucent Top Header Layout in DM (Matches ConversationScreen.kt 100%) */
 .chat-bar {
