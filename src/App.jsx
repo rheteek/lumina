@@ -2,6 +2,7 @@ import React, { useEffect } from 'react';
 import './firebaseConfig.js';
 
 const LOGO_DATA_URI = "/logo.png?v=3.4";
+const LOGO_DATA_URI = "/logo.png?v=3.4";
 
 function loadSingleScript(src, isReadyFn) {
   if (isReadyFn && isReadyFn()) return Promise.resolve();
@@ -69,7 +70,11 @@ const APP_NAME = 'Cognito';                    // the app's name — change it h
 const APP_VERSION_CODE = (window.CognitoAndroid && typeof window.CognitoAndroid.getVersionCode === 'function')
   ? (Number(window.CognitoAndroid.getVersionCode()) || 15)
   : 15;
+  ? (Number(window.CognitoAndroid.getVersionCode()) || 15)
+  : 15;
 const APP_VERSION_NAME = (window.CognitoAndroid && typeof window.CognitoAndroid.getVersionName === 'function')
+  ? (String(window.CognitoAndroid.getVersionName() || '3.4.0'))
+  : '3.4.0';
   ? (String(window.CognitoAndroid.getVersionName() || '3.4.0'))
   : '3.4.0';
 $$('[data-app]').forEach(e => { e.textContent = APP_NAME; });
@@ -255,12 +260,110 @@ function toggleMuteChat(uid) {
   schedule();
 }
 
+const localStatusComments = new Map(); // uid → Array<{ id, uid, name, text, ts }>
+const chatMessagesCache = new Map();   // cid → Array<Message>
+const prefetchedChats = new Set();     // cid set
+let activeProfileUid = null;           // Req 1: Full separate Apple Messages-style UserProfileScreen UID
+let activeProfileHeartGlow = false;
+let activeGroupProfileGid = null;      // Full separate Apple Messages-style GroupProfileScreen GID
+let commentSheetStatusUid = null;
+let lastSignedOutUid = store.get('cognito.lastSignedOutUid') || '';
+let presenceHeartbeatTimer = 0;
+const PRESENCE_STALE_MS = 6 * 60 * 1000;
+const POLL_PREFIX = '[POLL]';
+const ONE_TIME_PREFIX = '[1X]';
+const CALL_PREFIX = '[CALL]';
+const openedOneTimeKeys = new Set();
+const mutedChatsSet = new Set();
+const handledCallKeys = new Set();
+let lastCallEndedAtMs = 0;
+
+function isPollMessage(text) {
+  return typeof text === 'string' && text.startsWith(POLL_PREFIX);
+}
+function parsePollPayload(text) {
+  if (!isPollMessage(text)) return null;
+  try {
+    const raw = text.slice(POLL_PREFIX.length).trim();
+    const obj = JSON.parse(raw);
+    const q = String((obj && obj.q) || '').trim();
+    const arr = Array.isArray(obj && obj.opts) ? obj.opts : [];
+    const opts = arr.map(x => String(x || '').trim()).filter(Boolean);
+    return (q && opts.length >= 2) ? { question: q, options: opts } : null;
+  } catch {
+    return null;
+  }
+}
+function isOneTimePhotoMessage(text, th = '') {
+  return (typeof text === 'string' && text.startsWith(ONE_TIME_PREFIX)) || th === '1x';
+}
+function oneTimePhotoCaption(text) {
+  return typeof text === 'string' ? text.replace(ONE_TIME_PREFIX, '').trim() : '';
+}
+function isOneTimePhotoOpened(key, reactsMap = {}) {
+  if (openedOneTimeKeys.has(key)) return true;
+  return Object.values(reactsMap || {}).some(v => v === '1x_open' || v === '1x_opened');
+}
+function isCallMessage(text) {
+  return typeof text === 'string' && text.startsWith(CALL_PREFIX);
+}
+function parseCallPayload(text) {
+  if (!isCallMessage(text)) return null;
+  try {
+    const obj = JSON.parse(text.slice(CALL_PREFIX.length).trim());
+    return {
+      callType: obj.type === 'video' ? 'video' : 'audio',
+      callerUid: String(obj.caller || ''),
+      state: String(obj.state || 'ringing'),
+      durationSec: Number(obj.dur || 0),
+    };
+  } catch {
+    return null;
+  }
+}
+function formatMessagePreview(text, hasThumb = false) {
+  const s = String(text || '');
+  if (isPollMessage(s)) {
+    const p = parsePollPayload(s);
+    return p ? ('Poll: ' + p.question) : 'Poll';
+  }
+  if (isOneTimePhotoMessage(s)) return '1× Photo';
+  if (isCallMessage(s)) {
+    const c = parseCallPayload(s);
+    const kind = c && c.callType === 'video' ? 'Video call' : 'Voice call';
+    if (!c) return kind;
+    if (c.state === 'declined') return kind + ' · Declined';
+    if (c.state === 'ended') return c.durationSec > 0 ? (kind + ' · ' + c.durationSec + 's') : (kind + ' · Ended');
+    if (c.state === 'connected') return kind + ' · In progress';
+    return kind;
+  }
+  if (s === 'Call connected') return 'Call · In progress';
+  if (s.startsWith('Incoming video call|')) return 'Incoming video call';
+  if (s.startsWith('Incoming voice call|')) return 'Incoming voice call';
+  if (!s.trim()) return hasThumb ? 'Photo' : 'Message';
+  return s;
+}
+function isChatMuted(uid) {
+  return !!uid && mutedChatsSet.has(uid);
+}
+function toggleMuteChat(uid) {
+  if (!uid || !S.me) return;
+  if (mutedChatsSet.has(uid)) mutedChatsSet.delete(uid);
+  else mutedChatsSet.add(uid);
+  try { store.set('cognito.muted.' + S.me.uid, JSON.stringify([...mutedChatsSet])); } catch {}
+  toast(mutedChatsSet.has(uid) ? ('Muted notifications for ' + firstName(nameOf(uid))) : 'Notifications unmuted');
+  if (activeProfileUid === uid) renderUserProfileScreen(uid);
+  schedule();
+}
+
 const S = {
   me: null,
   users: new Map(),      // uid → { uid, name, username, usernameChangedAt, bio?, pv, photoURL? }
   presence: new Map(),   // uid → { online, lastSeen }
   presencePub: new Map(),// uid → { online, lastSeen }
+  presencePub: new Map(),// uid → { online, lastSeen }
   statuses: new Map(),   // uid → { uid, ts, type: 'text'|'image', text?, bg?, img? }
+  statusMeta: new Map(), // uid → { views: { viewerUid: ts }, likes: { viewerUid: true }, comments: [] }
   statusMeta: new Map(), // uid → { views: { viewerUid: ts }, likes: { viewerUid: true }, comments: [] }
   seenSt: new Set(),     // 'uid|ts' of viewed statuses
   groups: new Map(),     // gid → { gid, name, bio, photo, owner, createdAt, members: { uid: 'admin'|'member' } }
@@ -379,6 +482,96 @@ function prefetchChatMessagesToPhoneMemory(peerUid) {
     }).catch(() => {});
 }
 
+/* ── Req 3: Persistent Phone Memory / LocalStorage Cache (0ms Instant Hydration) ── */
+function saveChatMessagesToPhoneMemory(cid, msgsList) {
+  if (!cid || !S.me || !S.me.uid) return;
+  const clean = (msgsList || [])
+    .filter(m => m && m.key && !m.key.startsWith('cs_') && !m.key.startsWith('csv_') && !cIsPendingOrFailed(m.key))
+    .sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0))
+    .slice(-80)
+    .map(m => ({
+      key: m.key, uid: m.uid, text: m.text || '', timestamp: m.timestamp || 0,
+      th: m.th || '', iw: m.iw || 0, ih: m.ih || 0,
+      del: !!m.del, sys: !!m.sys, edited: !!m.edited,
+      replyTo: m.replyTo || null,
+    }));
+  chatMessagesCache.set(cid, clean);
+  store.set('cognito.m.' + S.me.uid + '.' + cid, JSON.stringify(clean));
+}
+function cIsPendingOrFailed(key) {
+  return !!(S.cur && (S.cur.pending.has(key) || S.cur.failed.has(key)));
+}
+function loadChatMessagesFromPhoneMemorySync(cid) {
+  if (chatMessagesCache.has(cid)) {
+    const ram = chatMessagesCache.get(cid);
+    if (ram && ram.length) return ram.filter(m => !expired(m.timestamp, cid));
+  }
+  if (!cid || !S.me || !S.me.uid) return [];
+  try {
+    const raw = store.get('cognito.m.' + S.me.uid + '.' + cid);
+    if (!raw) return [];
+    const arr = JSON.parse(raw);
+    if (!Array.isArray(arr)) return [];
+    const valid = arr.filter(m => m && m.key && !m.key.startsWith('cs_') && !m.key.startsWith('csv_') && m.uid && !expired(m.timestamp, cid));
+    if (valid.length) chatMessagesCache.set(cid, valid);
+    return valid;
+  } catch { return []; }
+}
+function saveChatIndexToPhoneMemory() {
+  if (!S.me || !S.me.uid) return;
+  try {
+    const arr = [...S.index.entries()].map(([peerUid, v]) => ({ peerUid, ...v }));
+    store.set('cognito.idx.' + S.me.uid, JSON.stringify(arr));
+  } catch {}
+}
+function saveUsersToPhoneMemory() {
+  if (!S.me || !S.me.uid) return;
+  try {
+    const arr = [...S.users.values()].map(u => ({
+      uid: u.uid, name: u.name || 'Member', username: u.username || '',
+      usernameChangedAt: u.usernameChangedAt || 0, verified: !!u.verified, pv: u.pv || 0, bio: ''
+    }));
+    store.set('cognito.u.' + S.me.uid, JSON.stringify(arr));
+  } catch {}
+}
+function restoreIndexAndUsersFromPhoneMemory(uid) {
+  if (!uid) return;
+  try {
+    const uArr = JSON.parse(store.get('cognito.u.' + uid) || '[]');
+    uArr.forEach(u => {
+      if (u && u.uid && !S.users.has(u.uid)) S.users.set(u.uid, { ...u, bio: '' });
+    });
+  } catch {}
+  try {
+    const idxArr = JSON.parse(store.get('cognito.idx.' + uid) || '[]');
+    idxArr.forEach(it => {
+      if (it && it.peerUid && !S.index.has(it.peerUid)) {
+        const { peerUid, ...rest } = it;
+        S.index.set(peerUid, rest);
+      }
+    });
+  } catch {}
+}
+function prefetchChatMessagesToPhoneMemory(peerUid) {
+  if (!S.me || !S.me.uid || !peerUid) return;
+  const myUid = S.me.uid, cid = chatId(myUid, peerUid);
+  if (prefetchedChats.has(cid)) return;
+  prefetchedChats.add(cid);
+  loadChatMessagesFromPhoneMemorySync(cid);
+  db.ref('chats/' + cid + '/messages').orderByChild('timestamp').limitToLast(PAGE).once('value')
+    .then(snap => {
+      if (!S.me || S.me.uid !== myUid || (S.cur && S.cur.uid === peerUid)) return;
+      const list = [];
+      snap.forEach(ch => {
+        const m = ch.val();
+        if (m && !expired(m.timestamp, cid)) {
+          list.push({ ...m, key: ch.key });
+        }
+      });
+      if (list.length) saveChatMessagesToPhoneMemory(cid, list);
+    }).catch(() => {});
+}
+
 /* ═══ Helpers ═════════════════════════════════════════════════ */
 const mobile  = () => matchMedia('(max-width:859px)').matches;
 const isGroup = id => typeof id === 'string' && id.startsWith('g_') && !id.startsWith('g_loc_');
@@ -389,6 +582,14 @@ const nameOf  = uid => {
   return (S.me && uid === S.me.uid) ? S.me.name : ((S.users.get(uid) || {}).name || 'Member');
 };
 const firstName = n => String(n).trim().split(/\s+/)[0];
+function isEffectiveOnline(uid, p) {
+  if (!p || !p.online) return false;
+  const ls = Number(p.lastSeen) || 0;
+  if (uid && uid === lastSignedOutUid && (!S.me || uid !== S.me.uid) && ls > 0 && (nowMs() - ls) > 15000) return false;
+  if (ls > 0 && (nowMs() - ls) > PRESENCE_STALE_MS) return false;
+  return true;
+}
+const isOnline  = uid => !isGroup(uid) && isEffectiveOnline(uid, S.presence.get(uid));
 function isEffectiveOnline(uid, p) {
   if (!p || !p.online) return false;
   const ls = Number(p.lastSeen) || 0;
@@ -817,6 +1018,30 @@ async function signOut() {
       db.ref('presence/' + uid).onDisconnect().cancel().catch(() => {});
       db.ref('presencePub/' + uid).onDisconnect().cancel().catch(() => {});
     }
+  clearInterval(presenceHeartbeatTimer);
+  presenceHeartbeatTimer = 0;
+  const uid = S.me && S.me.uid;
+  const prevPeer = S.cur && S.cur.uid;
+  if (uid) {
+    lastSignedOutUid = uid;
+    store.set('cognito.lastSignedOutUid', uid);
+  }
+  try {
+    if (uid && prevPeer) {
+      const cid = chatId(uid, prevPeer);
+      db.ref('chats/' + cid + '/active/' + uid).remove().catch(() => {});
+      db.ref('chats/' + cid + '/typing/' + uid).remove().catch(() => {});
+    }
+    if (uid) {
+      db.ref('fcmTokens/' + uid).remove().catch(() => {});
+      const offMap = { online: false, lastSeen: TS };
+      await Promise.all([
+        db.ref('presence/' + uid).set(offMap).catch(() => {}),
+        db.ref('presencePub/' + uid).set(offMap).catch(() => {}),
+      ]);
+      db.ref('presence/' + uid).onDisconnect().cancel().catch(() => {});
+      db.ref('presencePub/' + uid).onDisconnect().cancel().catch(() => {});
+    }
   } catch {}
   await auth.signOut();
 }
@@ -927,9 +1152,18 @@ function initPresence() {
     S.presence.set(lastSignedOutUid, { online: false, lastSeen: Date.now() });
     S.presencePub.set(lastSignedOutUid, { online: false, lastSeen: Date.now() });
   }
+  if (lastSignedOutUid && (!S.me || lastSignedOutUid !== S.me.uid)) {
+    S.presence.set(lastSignedOutUid, { online: false, lastSeen: Date.now() });
+    S.presencePub.set(lastSignedOutUid, { online: false, lastSeen: Date.now() });
+  }
   const conn = db.ref('.info/connected');
   const onConn = s => { if (s.val() === true) goOnline(); };
   conn.on('value', onConn); offs.push(() => conn.off('value', onConn));
+  clearInterval(presenceHeartbeatTimer);
+  presenceHeartbeatTimer = setInterval(() => {
+    if (S.me && presenceOn && !document.hidden) setPresence(true);
+  }, 90000);
+  offs.push(() => { clearInterval(presenceHeartbeatTimer); presenceHeartbeatTimer = 0; });
   clearInterval(presenceHeartbeatTimer);
   presenceHeartbeatTimer = setInterval(() => {
     if (S.me && presenceOn && !document.hidden) setPresence(true);
@@ -964,6 +1198,11 @@ function watchPresence(uid) {                   // contacts only; hidden statuse
     if (activeProfileUid === uid) renderUserProfileScreen(uid);
     if (activeGroupProfileGid) renderGroupProfileScreen(activeGroupProfileGid);
     schedule();
+    refreshAvatars(uid);
+    if (S.cur && S.cur.uid === uid) paintStatus();
+    if (activeProfileUid === uid) renderUserProfileScreen(uid);
+    if (activeGroupProfileGid) renderGroupProfileScreen(activeGroupProfileGid);
+    schedule();
   };
   ref.on('value', fn, () => { S.presence.delete(uid); refreshAvatars(uid); });
   presOffs.set(uid, () => ref.off('value', fn));
@@ -974,6 +1213,7 @@ function unwatchPresence(uid) {
 }
 const statusOffs = new Map();
 function watchStatus(uid) {
+  if (!uid || isGroup(uid) || !S.me || statusOffs.has(uid)) return;
   if (!uid || isGroup(uid) || !S.me || statusOffs.has(uid)) return;
   const ref = db.ref('statuses/' + uid);
   const metaRef = db.ref('statusMeta/' + uid);
@@ -996,13 +1236,16 @@ function watchStatus(uid) {
       S.statuses.delete(uid); S.statusMeta.delete(uid);
     }
     stripSig = '';
+    stripSig = '';
     if ($('#dlg-st-view').open && stViewUid === uid) {
       if (!S.statuses.has(uid)) closeStatusView();
       else renderStatusSlide(uid);
     }
     if ($('#dlg-st-comments') && $('#dlg-st-comments').open && commentSheetStatusUid === uid) renderStatusCommentsModal(uid);
+    if ($('#dlg-st-comments') && $('#dlg-st-comments').open && commentSheetStatusUid === uid) renderStatusCommentsModal(uid);
     if (S.me && uid === S.me.uid) paintProfile();
     if (S.cur && S.cur.uid === uid) paintHeader();
+    if (activeProfileUid === uid) renderUserProfileScreen(uid);
     if (activeProfileUid === uid) renderUserProfileScreen(uid);
     schedule(); scheduleHousekeeping();
   };
@@ -1035,10 +1278,41 @@ function watchStatus(uid) {
     stripSig = '';
     renderStrip();
     if ($('#dlg-st-view').open && stViewUid === uid) { paintStatusFooter(uid); renderStatusCommentsPreview(uid); }
+    const viewsObj = mv.views || {};
+    const likesObj = mv.likes || {};
+    const cmtsRaw = mv.comments || {};
+    const commentsList = [];
+    Object.entries(cmtsRaw).forEach(([cId, cObj]) => {
+      if (cObj && cObj.text) {
+        if (cObj.uid) watchUser(cObj.uid);
+        commentsList.push({
+          id: cId,
+          uid: cObj.uid || '',
+          name: cObj.name || '',
+          text: String(cObj.text || ''),
+          ts: typeof cObj.ts === 'number' ? cObj.ts : 0,
+        });
+      }
+    });
+    const existingIds = new Set(commentsList.map(c => c.id));
+    (localStatusComments.get(uid) || []).forEach(lc => {
+      if (!existingIds.has(lc.id)) commentsList.push(lc);
+    });
+    commentsList.sort((a, b) => (a.ts || 0) - (b.ts || 0));
+    S.statusMeta.set(uid, { views: viewsObj, likes: likesObj, comments: commentsList });
+    Object.keys(viewsObj).forEach(vUid => watchUser(vUid));
+    Object.keys(likesObj).forEach(lUid => watchUser(lUid));
+    stripSig = '';
+    renderStrip();
+    if ($('#dlg-st-view').open && stViewUid === uid) { paintStatusFooter(uid); renderStatusCommentsPreview(uid); }
     if ($('#dlg-st-views').open && stViewUid === uid) renderStatusViewers(uid);
     if ($('#dlg-st-comments') && $('#dlg-st-comments').open && commentSheetStatusUid === uid) renderStatusCommentsModal(uid);
     if (activeProfileUid === uid) renderUserProfileScreen(uid);
+    if ($('#dlg-st-comments') && $('#dlg-st-comments').open && commentSheetStatusUid === uid) renderStatusCommentsModal(uid);
+    if (activeProfileUid === uid) renderUserProfileScreen(uid);
   };
+  ref.on('value', fn, () => { S.statuses.delete(uid); stripSig = ''; schedule(); });
+  metaRef.on('value', metaFn, () => { S.statusMeta.delete(uid); stripSig = ''; schedule(); });
   ref.on('value', fn, () => { S.statuses.delete(uid); stripSig = ''; schedule(); });
   metaRef.on('value', metaFn, () => { S.statusMeta.delete(uid); stripSig = ''; schedule(); });
   statusOffs.set(uid, () => { ref.off('value', fn); metaRef.off('value', metaFn); });
@@ -1060,14 +1334,20 @@ function onUser(s) {
   const u = s.val() || {}; u.uid = s.key; u.bio = ''; // Req 7: Always clear bio so legacy bios never show
   S.users.set(s.key, u);
   saveUsersToPhoneMemory();
+  const u = s.val() || {}; u.uid = s.key; u.bio = ''; // Req 7: Always clear bio so legacy bios never show
+  S.users.set(s.key, u);
+  saveUsersToPhoneMemory();
   if (S.photos.has(s.key)) syncPhoto(u);          // already showing it → pick up changes
   refreshAvatars(s.key);
   if ($('#dlg-bg').open) refreshAdmin();
   if (activeProfileUid === s.key) renderUserProfileScreen(s.key);
+  if (activeProfileUid === s.key) renderUserProfileScreen(s.key);
   if ($('#dlg-st-views').open && stViewUid) renderStatusViewers(stViewUid);
+  if ($('#dlg-st-comments') && $('#dlg-st-comments').open && commentSheetStatusUid) renderStatusCommentsModal(commentSheetStatusUid);
   if ($('#dlg-st-comments') && $('#dlg-st-comments').open && commentSheetStatusUid) renderStatusCommentsModal(commentSheetStatusUid);
   if (S.cur && S.cur.uid === s.key) paintHeader();
   if (S.me && S.me.uid === s.key) paintProfile();
+  stripSig = '';
   stripSig = '';
   schedule();
 }
@@ -1086,9 +1366,11 @@ function watchGroup(gid) {
       if (S.cur && S.cur.uid === gid) { paintHeader(); paintComposer(); }
       if ($('#dlg-grp-info').open && curInfoGid === gid) renderGroupInfo(gid);
       if (activeGroupProfileGid === gid) renderGroupProfileScreen(gid);
+      if (activeGroupProfileGid === gid) renderGroupProfileScreen(gid);
     } else {
       S.groups.delete(gid);
       if ($('#dlg-grp-info').open && curInfoGid === gid) $('#dlg-grp-info').close();
+      if (activeGroupProfileGid === gid) closeGroupProfileScreen();
       if (activeGroupProfileGid === gid) closeGroupProfileScreen();
     }
     schedule();
@@ -1131,6 +1413,8 @@ function start(user) {
   S.me = { uid: user.uid, email: user.email || '', name: user.displayName || (user.email || 'Me').split('@')[0] };
   closeUserProfileScreen(); closeGroupProfileScreen();
   closeUserProfileScreen(); closeGroupProfileScreen();
+  closeUserProfileScreen(); closeGroupProfileScreen();
+  closeUserProfileScreen(); closeGroupProfileScreen();
   $('#auth').hidden = true; $('#app').hidden = false;
   S.ready = false; S.kicked = false;
 
@@ -1138,8 +1422,13 @@ function start(user) {
   restoreIndexAndUsersFromPhoneMemory(S.me.uid);
 
   // Registry entry (name only — photos live in their own node; Req 7: remove any legacy bio)
+  // Req 3: Immediately hydrate users & chat index from Phone/LocalStorage Memory so UI renders with 0ms wait
+  restoreIndexAndUsersFromPhoneMemory(S.me.uid);
+
+  // Registry entry (name only — photos live in their own node; Req 7: remove any legacy bio)
   db.ref('users/' + S.me.uid + '/name').set(S.me.name).catch(onDenied);
   db.ref('users/' + S.me.uid + '/email').remove().catch(() => {});      // contact details are no longer public
+  db.ref('users/' + S.me.uid + '/bio').remove().catch(() => {});        // Req 7: remove legacy bio
   db.ref('users/' + S.me.uid + '/bio').remove().catch(() => {});        // Req 7: remove legacy bio
   migrateLegacyPhoto();
 
@@ -1163,6 +1452,7 @@ function start(user) {
   const onIdx = s => {
     watchUser(s.key);
     if (!isGroup(s.key)) { watchPresence(s.key); watchStatus(s.key); }
+    if (!isGroup(s.key)) { watchPresence(s.key); watchStatus(s.key); }
     const v = s.val() || {}, prev = S.index.get(s.key);
     S.index.set(s.key, v);
     saveChatIndexToPhoneMemory();
@@ -1171,13 +1461,21 @@ function start(user) {
       if (window.__cognitoOnRemoteCallConnected) window.__cognitoOnRemoteCallConnected(s.key);
     }
     const isNewIncoming = v.from && v.from !== S.me.uid && (!prev || v.ts !== prev.ts || (v.unread || 0) > (prev.unread || 0) || v.last !== prev.last);
+    saveChatIndexToPhoneMemory();
+    prefetchChatMessagesToPhoneMemory(s.key);
+    if (v.last === 'Call connected' && v.from && v.from !== S.me.uid) {
+      if (window.__cognitoOnRemoteCallConnected) window.__cognitoOnRemoteCallConnected(s.key);
+    }
+    const isNewIncoming = v.from && v.from !== S.me.uid && (!prev || v.ts !== prev.ts || (v.unread || 0) > (prev.unread || 0) || v.last !== prev.last);
     if (S.ready && isNewIncoming) incoming(s.key, v);
+    if (activeProfileUid === s.key) renderUserProfileScreen(s.key);
     if (activeProfileUid === s.key) renderUserProfileScreen(s.key);
     paintTitle(); schedule();
     if (S.ready) scheduleHousekeeping();
   };
   listen(chats, 'child_added', onIdx);
   listen(chats, 'child_changed', onIdx);
+  listen(chats, 'child_removed', s => { S.index.delete(s.key); saveChatIndexToPhoneMemory(); paintTitle(); schedule(); });
   listen(chats, 'child_removed', s => { S.index.delete(s.key); saveChatIndexToPhoneMemory(); paintTitle(); schedule(); });
 
   const contacts = db.ref('contacts/' + S.me.uid);
@@ -1190,6 +1488,7 @@ function start(user) {
       if (document.hidden) notifyRaw(nameOf(s.key), 'Accepted your friend request', 'cognito-c-' + s.key, s.key); else chime();
     }
     S.accepting.delete(s.key);
+    paintReqs(); refreshActions(); paintComposer(); schedule();
     paintReqs(); refreshActions(); paintComposer(); schedule();
   };
   listen(contacts, 'child_added', onContact);
@@ -1205,6 +1504,27 @@ function start(user) {
   listen(reqs, 'child_added', onReq);
   listen(reqs, 'child_changed', onReq);
   listen(reqs, 'child_removed', s => { S.incoming.delete(s.key); paintReqs(); refreshActions(); paintComposer(); paintTitle(); });
+
+  // Watch nfcTap for mutual Connect request triggers
+  const connectDir = db.ref('nfcTap');
+  const onConnectEntry = s => {
+    const peerUid = s.key, v = s.val() || {};
+    if (!peerUid || !S.me || peerUid === S.me.uid || S.blocked.has(peerUid)) return;
+    if (!S.users.has(peerUid) && (v.username || v.name)) {
+      S.users.set(peerUid, { uid: peerUid, name: v.name || v.username || 'Member', username: v.username || '', bio: '' });
+    }
+    watchUser(peerUid);
+    if (v.targetUid === S.me.uid && Math.abs(nowMs() - (v.ts || 0)) < 60000 && !S.contacts.has(peerUid)) {
+      S.incoming.set(peerUid, { ts: v.ts || nowMs(), status: 'pending' });
+      db.ref('requests/' + peerUid + '/' + S.me.uid).set({ ts: TS, status: 'pending' }).catch(() => {});
+      db.ref('requests/' + S.me.uid + '/' + peerUid).set({ ts: TS, status: 'pending' }).catch(() => {});
+      paintReqs(); refreshActions(); paintPeople();
+    }
+    const dlg = $('#dlg-namedrop');
+    if (dlg && dlg.open && typeof renderConnectOrbitNodes === 'function') renderConnectOrbitNodes();
+  };
+  listen(connectDir, 'child_added', onConnectEntry);
+  listen(connectDir, 'child_changed', onConnectEntry);
 
   // Watch nfcTap for mutual Connect request triggers
   const connectDir = db.ref('nfcTap');
@@ -1290,10 +1610,14 @@ function stop() {
   localStatusComments.clear(); chatMessagesCache.clear(); prefetchedChats.clear();
   closeUserProfileScreen();
   closeGroupProfileScreen();
+  localStatusComments.clear(); chatMessagesCache.clear(); prefetchedChats.clear();
+  closeUserProfileScreen();
+  closeGroupProfileScreen();
   rowEls.clear(); $('#list').textContent = ''; $('#results').textContent = ''; $('#q').value = ''; $('#fr-q').value = ''; stripSig = ''; $('#strip').textContent = '';
   showTab('chats');
   $('#app').hidden = true; $('#auth').hidden = false;
   $('#pass').value = ''; authMsg('');
+  ['#dlg-card', '#dlg-un', '#dlg-em', '#dlg-del', '#dlg-photo', '#dlg-bg', '#dlg-send', '#dlg-img', '#dlg-msg', '#dlg-row-chat', '#dlg-grp-create', '#dlg-grp-info', '#dlg-grp-add', '#dlg-st-create', '#dlg-st-view', '#dlg-st-views', '#dlg-st-comments', '#dlg-install', '#dlg-blocked', '#dlg-confirm', '#dlg-app-update', '#dlg-admin-update', '#dlg-poll-create'].forEach(d => { const el = $(d); if (el && el.open) el.close(); }); closeChatDropdown();
   ['#dlg-card', '#dlg-un', '#dlg-em', '#dlg-del', '#dlg-photo', '#dlg-bg', '#dlg-send', '#dlg-img', '#dlg-msg', '#dlg-row-chat', '#dlg-grp-create', '#dlg-grp-info', '#dlg-grp-add', '#dlg-st-create', '#dlg-st-view', '#dlg-st-views', '#dlg-st-comments', '#dlg-install', '#dlg-blocked', '#dlg-confirm', '#dlg-app-update', '#dlg-admin-update', '#dlg-poll-create'].forEach(d => { const el = $(d); if (el && el.open) el.close(); }); closeChatDropdown();
   document.title = APP_NAME;
 }
@@ -1310,7 +1634,14 @@ async function migrateLegacyPhoto() {
 }
 
 /* ═══ Routing  (#/ chats · #/search · #/people · #/me profile · #/u/<uid> chat) ═════ */
+/* ═══ Routing  (#/ chats · #/search · #/people · #/me profile · #/u/<uid> chat) ═════ */
 function nav(hash) { history.pushState({ n: 1 }, '', hash); route(); }
+function back()    {
+  if (activeProfileUid) { closeUserProfileScreen(); return; }
+  if (activeGroupProfileGid) { closeGroupProfileScreen(); return; }
+  if (history.state && history.state.n) history.back();
+  else { history.replaceState(null, '', '#/'); route(); }
+}
 function back()    {
   if (activeProfileUid) { closeUserProfileScreen(); return; }
   if (activeGroupProfileGid) { closeGroupProfileScreen(); return; }
@@ -1320,7 +1651,12 @@ function back()    {
 function showTab(t) {
   S.tab = t;
   const idx = t === 'search' ? 1 : (t === 'people' ? 2 : (t === 'me' ? 3 : 0));
+  const idx = t === 'search' ? 1 : (t === 'people' ? 2 : (t === 'me' ? 3 : 0));
   $('#nav').style.setProperty('--tab-idx', String(idx));
+  $('#v-list').hidden = t !== 'chats';
+  if ($('#v-search')) $('#v-search').hidden = t !== 'search';
+  $('#v-people').hidden = t !== 'people';
+  $('#v-profile').hidden = t !== 'me';
   $('#v-list').hidden = t !== 'chats';
   if ($('#v-search')) $('#v-search').hidden = t !== 'search';
   $('#v-people').hidden = t !== 'people';
@@ -1332,11 +1668,15 @@ function route() {
   closePicker();
   closeUserProfileScreen();
   closeGroupProfileScreen();
+  closeUserProfileScreen();
+  closeGroupProfileScreen();
   const h = location.hash.replace(/^#\/?/, ''), app = $('#app'), m = h.match(/^u\/(.+)$/);
   if (m) { app.dataset.view = 'chat'; openChat(decodeURIComponent(m[1])); return; }
   app.dataset.view = 'list';
   if (h === 'me')     { nameDirty = false; bioDirty = false; if ($('#pf-dz')) $('#pf-dz').open = false; showTab('me'); paintProfile(); return; }
+  if (h === 'me')     { nameDirty = false; bioDirty = false; if ($('#pf-dz')) $('#pf-dz').open = false; showTab('me'); paintProfile(); return; }
   if (h === 'people') { showTab('people'); paintPeople(); return; }
+  if (h === 'search') { showTab('search'); renderResults(); return; }
   if (h === 'search') { showTab('search'); renderResults(); return; }
   showTab('chats'); if (mobile()) closeChat();
 }
@@ -1346,10 +1686,24 @@ $$('#nav .tab').forEach(b => b.addEventListener('click', () => {
   triggerSingleTouchHaptic(8);
   nav(b.dataset.t === 'chats' ? '#/' : '#/' + b.dataset.t);
 }));
+$$('#nav .tab').forEach(b => b.addEventListener('click', () => {
+  triggerSingleTouchHaptic(8);
+  nav(b.dataset.t === 'chats' ? '#/' : '#/' + b.dataset.t);
+}));
 
+/* ═══ Chat list & iOS 26 3-Bar Filter Dropdown (Req 4) ═════════════════ */
 /* ═══ Chat list & iOS 26 3-Bar Filter Dropdown (Req 4) ═════════════════ */
 const rowEls = new Map();
 let listRaf = 0, stripSig = '';
+function schedule() {
+  if (!listRaf) listRaf = raf(() => {
+    listRaf = 0;
+    renderList();
+    renderStrip();
+    if (S.tab === 'search') renderResults();
+    if (S.tab === 'people') paintPeople();
+  });
+}
 function schedule() {
   if (!listRaf) listRaf = raf(() => {
     listRaf = 0;
@@ -1373,13 +1727,18 @@ function mkRow(uid) {
 function fillRow(el, r) {
   const cid = S.me ? chatId(S.me.uid, r.uid) : '';
   const stale = expired(r.ts, cid), grp = isGroup(r.uid), pinned = !!r.pinned;
+  const cid = S.me ? chatId(S.me.uid, r.uid) : '';
+  const stale = expired(r.ts, cid), grp = isGroup(r.uid), pinned = !!r.pinned;
   const unread = (isViewing(r.uid) || stale) ? 0 : (r.unread || 0);
   const rn = el.querySelector('.rname');
   paintName(rn, r.uid);
   if (grp && !rn.querySelector('.grp-tag')) {
     const gt = document.createElement('span'); gt.className = 'grp-tag'; gt.textContent = 'GROUP';
+    const gt = document.createElement('span'); gt.className = 'grp-tag'; gt.textContent = 'GROUP';
     rn.appendChild(gt);
   }
+  const rnNote = el.querySelector('.row-hover-note');
+  if (rnNote) rnNote.remove();
   const rnNote = el.querySelector('.row-hover-note');
   if (rnNote) rnNote.remove();
   const t = el.querySelector('.rtime');
@@ -1392,6 +1751,8 @@ function fillRow(el, r) {
   const prefix = r.from === S.me.uid ? 'You: ' : (grp && r.senderName ? r.senderName + ': ' : '');
   const cleanLast = isPollMessage(r.last) ? formatMessagePreview(r.last) : r.last;
   pv.textContent = none ? (grp ? 'Group created' : 'No recent messages') : prefix + cleanLast;
+  const cleanLast = isPollMessage(r.last) ? formatMessagePreview(r.last) : r.last;
+  pv.textContent = none ? (grp ? 'Group created' : 'No recent messages') : prefix + cleanLast;
   pv.classList.toggle('faint', none);
   const b = el.querySelector('.badge');
   b.hidden = !unread; b.textContent = unread > 99 ? '99+' : unread;
@@ -1399,7 +1760,33 @@ function fillRow(el, r) {
   el.classList.toggle('pinned-row', pinned);
 }
 function syncFilterDropdownUI() {
+function syncFilterDropdownUI() {
   if (!S.me) return;
+  let unreadCnt = 0, onlineCnt = 0;
+  S.index.forEach((v, uid) => {
+    const cid = chatId(S.me.uid, uid);
+    if ((v.unread || 0) > 0 && !isViewing(uid) && !expired(v.ts, cid)) unreadCnt++;
+    if (!isGroup(uid) && isOnline(uid)) onlineCnt++;
+  });
+  const uBadge = $('#fd-unread-cnt'), oBadge = $('#fd-online-cnt');
+  if (uBadge) { uBadge.hidden = !unreadCnt; uBadge.textContent = String(unreadCnt); }
+  if (oBadge) { oBadge.hidden = !onlineCnt; oBadge.textContent = String(onlineCnt); }
+  const fBtn = $('#filter-btn'), fChip = $('#filter-active-chip');
+  if (fBtn) fBtn.classList.toggle('active', S.filter !== 'all');
+  if (fChip) {
+    fChip.hidden = S.filter === 'all';
+    fChip.textContent = S.filter === 'unread' ? 'Unread ✕' : 'Online ✕';
+  }
+  $$('#filter-dropdown .fd-item').forEach(btn => {
+    const sel = btn.dataset.f === S.filter;
+    btn.classList.toggle('on', sel);
+    const chk = btn.querySelector('.fd-check');
+    if (chk) chk.hidden = !sel;
+  });
+}
+function renderList() {
+  if (!S.me) return;
+  syncFilterDropdownUI();
   let unreadCnt = 0, onlineCnt = 0;
   S.index.forEach((v, uid) => {
     const cid = chatId(S.me.uid, uid);
@@ -1434,6 +1821,12 @@ function renderList() {
       if (S.filter === 'online') return isOnline(r.uid);
       return true;
     })
+    .filter(r => {
+      const cid = chatId(S.me.uid, r.uid);
+      if (S.filter === 'unread') return (r.unread || 0) > 0 && !isViewing(r.uid) && !expired(r.ts, cid);
+      if (S.filter === 'online') return isOnline(r.uid);
+      return true;
+    })
     .sort((a, b) => {
       const pa = a.pinned ? (typeof a.pinned === 'number' ? a.pinned : 1) : 0;
       const pb = b.pinned ? (typeof b.pinned === 'number' ? b.pinned : 1) : 0;
@@ -1457,8 +1850,42 @@ function renderList() {
     if (S.filter === 'unread')      empty.innerHTML = '<strong>All caught up</strong>You have no unread chats.';
     else if (S.filter === 'online') empty.innerHTML = '<strong>Nobody online</strong>Friends who are active show up here.';
     else empty.innerHTML = '<strong>No conversations yet</strong>' + (S.contacts.size ? 'Open the People tab and tap Message on a friend.' : 'Open the Search tab below to find people and add them.');
+    else empty.innerHTML = '<strong>No conversations yet</strong>' + (S.contacts.size ? 'Open the People tab and tap Message on a friend.' : 'Open the Search tab below to find people and add them.');
   }
 }
+
+if ($('#filter-btn')) {
+  $('#filter-btn').addEventListener('click', e => {
+    e.stopPropagation();
+    triggerSingleTouchHaptic(10);
+    const dd = $('#filter-dropdown');
+    if (dd) dd.hidden = !dd.hidden;
+  });
+}
+if ($('#filter-active-chip')) {
+  $('#filter-active-chip').addEventListener('click', () => {
+    triggerSingleTouchHaptic(8);
+    S.filter = 'all';
+    if ($('#filter-dropdown')) $('#filter-dropdown').hidden = true;
+    renderList();
+  });
+}
+$$('#filter-dropdown .fd-item').forEach(btn => {
+  btn.addEventListener('click', () => {
+    triggerSingleTouchHaptic(8);
+    S.filter = btn.dataset.f || 'all';
+    if ($('#filter-dropdown')) $('#filter-dropdown').hidden = true;
+    renderList();
+  });
+});
+document.addEventListener('pointerdown', e => {
+  const dd = $('#filter-dropdown');
+  if (dd && !dd.hidden && !e.target.closest('#filter-dropdown') && !e.target.closest('#filter-btn')) {
+    dd.hidden = true;
+  }
+}, true);
+
+// Dedicated Search Screen results (Req 4: Only show results when the user types a search query!)
 
 if ($('#filter-btn')) {
   $('#filter-btn').addEventListener('click', e => {
@@ -1496,7 +1923,11 @@ function renderResults() {
   const box = $('#results');
   if (!box) return;
   const q = S.q.trim().replace(/^@/, '').toLowerCase();
+  const box = $('#results');
+  if (!box) return;
+  const q = S.q.trim().replace(/^@/, '').toLowerCase();
   box.textContent = '';
+  if (!q) return; // Only show results when user actually types a query!
   if (!q) return; // Only show results when user actually types a query!
   const hay = uid => (nameOf(uid) + ' ' + ((S.users.get(uid) || {}).username || '')).toLowerCase();
   const sec = t => { const d = document.createElement('div'); d.className = 'sec'; d.textContent = t; box.appendChild(d); };
@@ -1507,8 +1938,11 @@ function renderResults() {
   const people = target && !S.disabled.has(target.uid) && !S.contacts.has(target.uid) && !S.index.has(target.uid) ? [target] : [];
   if (chats.length) {
     sec('CHATS');
+    sec('CHATS');
     chats.forEach(uid => { const el = mkRow(uid); el.dataset.kind = 'chat'; fillRow(el, { uid, ...S.index.get(uid) }); box.appendChild(el); });
   }
+  if (friends.length) { sec('FRIENDS'); friends.forEach(uid => { const u = S.users.get(uid); box.appendChild(personRow(u, '@' + (u.username || ''))); }); }
+  if (people.length)  { sec('PEOPLE'); people.forEach(u => { box.appendChild(personRow(u, '@' + u.username)); ensureSent(u.uid); }); }
   if (friends.length) { sec('FRIENDS'); friends.forEach(uid => { const u = S.users.get(uid); box.appendChild(personRow(u, '@' + (u.username || ''))); }); }
   if (people.length)  { sec('PEOPLE'); people.forEach(u => { box.appendChild(personRow(u, '@' + u.username)); ensureSent(u.uid); }); }
   if (!chats.length && !friends.length && !people.length) {
@@ -1520,8 +1954,16 @@ function renderResults() {
 }
 
 /* ═══ Instagram-Style Stories & Notes Bar + 15s Viewer + Comments & Viewers Page ═══ */
+
+/* ═══ Instagram-Style Stories & Notes Bar + 15s Viewer + Comments & Viewers Page ═══ */
 const STATUS_VIEW_MS = 15000;
 const ST_BGS = [
+  'linear-gradient(135deg,#6366f1 0%,#9333ea 50%,#4c1d95 100%)',
+  'linear-gradient(135deg,#0ea5e9 0%,#2563eb 50%,#1e3a8a 100%)',
+  'linear-gradient(135deg,#1e293b 0%,#0f172a 50%,#020617 100%)',
+  'linear-gradient(135deg,#a855f7 0%,#ec4899 50%,#831843 100%)',
+  'linear-gradient(135deg,#10b981 0%,#059669 50%,#064e3b 100%)',
+  'linear-gradient(135deg,#3b82f6 0%,#8b5cf6 50%,#311068 100%)',
   'linear-gradient(135deg,#6366f1 0%,#9333ea 50%,#4c1d95 100%)',
   'linear-gradient(135deg,#0ea5e9 0%,#2563eb 50%,#1e3a8a 100%)',
   'linear-gradient(135deg,#1e293b 0%,#0f172a 50%,#020617 100%)',
@@ -1542,7 +1984,10 @@ function activeFriendsWithStatus() {
   if (!S.me) return [];
   const allPeers = new Set([...S.contacts.keys(), ...S.index.keys()]);
   return [...allPeers]
+  const allPeers = new Set([...S.contacts.keys(), ...S.index.keys()]);
+  return [...allPeers]
     .filter(u => {
+      if (u === S.me.uid || isGroup(u) || S.blocked.has(u) || S.disabled.has(u)) return false;
       if (u === S.me.uid || isGroup(u) || S.blocked.has(u) || S.disabled.has(u)) return false;
       const st = S.statuses.get(u);
       return !!(st && st.ts && !expiredStatus(st.ts));
@@ -1612,13 +2057,80 @@ async function addStatusComment(targetUid, rawComment, alsoSendToDm = true) {
   return true;
 }
 
+  if (!st || !st.ts || expiredStatus(st.ts) || st.type === 'image') return '';
+  return (st.text || '').trim();
+}
+async function toggleStatusLike(targetUid) {
+  if (!S.me || !targetUid) return;
+  triggerSingleTouchHaptic(10);
+  const myUid = S.me.uid;
+  const curMeta = S.statusMeta.get(targetUid) || { views: {}, likes: {}, comments: [] };
+  const liked = !!(curMeta.likes && curMeta.likes[myUid]);
+  const nextLikes = { ...(curMeta.likes || {}) };
+  if (liked) delete nextLikes[myUid];
+  else nextLikes[myUid] = true;
+  S.statusMeta.set(targetUid, { ...curMeta, likes: nextLikes });
+  stripSig = ''; renderStrip();
+  if ($('#dlg-st-view').open && stViewUid === targetUid) paintStatusFooter(targetUid);
+  if ($('#dlg-st-comments') && $('#dlg-st-comments').open && commentSheetStatusUid === targetUid) renderStatusCommentsModal(targetUid);
+  if (activeProfileUid === targetUid) renderUserProfileScreen(targetUid);
+  try {
+    await db.ref('statusMeta/' + targetUid + '/likes/' + myUid).set(liked ? null : true);
+  } catch (e) { onDenied(e); }
+}
+async function addStatusComment(targetUid, rawComment, alsoSendToDm = true) {
+  const clean = String(rawComment || '').trim().slice(0, 280);
+  if (!clean || !S.me || !targetUid) return false;
+  const myUid = S.me.uid;
+  const cId = db.ref('statusMeta/' + targetUid + '/comments').push().key || ('c_' + Date.now());
+  const newCmt = {
+    id: cId,
+    uid: myUid,
+    name: S.me.name || nameOf(myUid),
+    text: clean,
+    ts: nowMs(),
+  };
+  const prevLocal = localStatusComments.get(targetUid) || [];
+  localStatusComments.set(targetUid, [...prevLocal.filter(x => x.id !== cId), newCmt]);
+  const curMeta = S.statusMeta.get(targetUid) || { views: {}, likes: {}, comments: [] };
+  const mergedCmts = [...(curMeta.comments || []).filter(x => x.id !== cId), newCmt].sort((a, b) => (a.ts || 0) - (b.ts || 0));
+  S.statusMeta.set(targetUid, { ...curMeta, comments: mergedCmts });
+  stripSig = ''; renderStrip();
+  if ($('#dlg-st-view').open && stViewUid === targetUid) { paintStatusFooter(targetUid); renderStatusCommentsPreview(targetUid); }
+  if ($('#dlg-st-comments') && $('#dlg-st-comments').open && commentSheetStatusUid === targetUid) renderStatusCommentsModal(targetUid);
+  if (activeProfileUid === targetUid) renderUserProfileScreen(targetUid);
+
+  db.ref('statusMeta/' + targetUid + '/comments/' + cId).set({
+    uid: myUid,
+    name: newCmt.name,
+    text: clean,
+    ts: TS,
+  }).catch(() => {});
+
+  if (alsoSendToDm && targetUid !== myUid && S.contacts.has(targetUid)) {
+    await sendDirectMessageToUser(targetUid, clean, targetUid);
+  } else {
+    toast('Comment posted 💬');
+  }
+  return true;
+}
+
 function renderStrip() {
   const strip = $('#strip');
   if (!strip || !S.me) return;
   strip.hidden = false;
   const myUid = S.me.uid;
   const mySt = S.statuses.get(myUid);
+  if (!strip || !S.me) return;
+  strip.hidden = false;
+  const myUid = S.me.uid;
+  const mySt = S.statuses.get(myUid);
   const hasMine = !!(mySt && mySt.ts && !expiredStatus(mySt.ts));
+  const myMeta = S.statusMeta.get(myUid) || { views: {}, likes: {}, comments: [] };
+  const myViewsSet = new Set([...Object.keys(myMeta.views || {}), ...Object.keys(myMeta.likes || {})]);
+  myViewsSet.delete(myUid);
+  const myViewsCount = myViewsSet.size;
+  const myLikesCount = Object.entries(myMeta.likes || {}).filter(([k, v]) => k !== myUid && v).length;
   const myMeta = S.statusMeta.get(myUid) || { views: {}, likes: {}, comments: [] };
   const myViewsSet = new Set([...Object.keys(myMeta.views || {}), ...Object.keys(myMeta.likes || {})]);
   myViewsSet.delete(myUid);
@@ -1635,10 +2147,76 @@ function renderStrip() {
       const iLiked = !!(fm.likes && fm.likes[myUid]);
       return u + ':' + st.ts + ':' + (st.text || '') + ':' + (isStSeen(u, st.ts) ? 1 : 0) + ':' + lCnt + ':' + cCnt + ':' + (iLiked ? 1 : 0) + ':' + nameOf(u);
     }).join(',');
+
+  const sig = (hasMine ? '1:' + mySt.ts + ':' + (mySt.text || '') + ':' + (mySt.type || '') + ':' + myViewsCount + ':' + myLikesCount : '0') + '|' +
+    friends.map(u => {
+      const st = S.statuses.get(u);
+      const fm = S.statusMeta.get(u) || { likes: {}, comments: [] };
+      const lCnt = Object.values(fm.likes || {}).filter(Boolean).length;
+      const cCnt = (fm.comments || []).length;
+      const iLiked = !!(fm.likes && fm.likes[myUid]);
+      return u + ':' + st.ts + ':' + (st.text || '') + ':' + (isStSeen(u, st.ts) ? 1 : 0) + ':' + lCnt + ':' + cCnt + ':' + (iLiked ? 1 : 0) + ':' + nameOf(u);
+    }).join(',');
   if (sig === stripSig) return;
   stripSig = sig;
   strip.textContent = '';
+  stripSig = sig;
+  strip.textContent = '';
 
+  // 1. MY STATUS CIRCLE (Instagram "Your status / note" item)
+  const myCol = document.createElement('div');
+  myCol.className = 'ig-story-col';
+  const myStage = document.createElement('div');
+  myStage.className = 'ig-circle-stage';
+
+  const myRing = document.createElement('div');
+  myRing.className = 'ig-ring' + (hasMine ? ' active-ring' : '');
+  const myInner = document.createElement('div');
+  myInner.className = 'ig-ring-inner';
+  if (hasMine && mySt.type === 'image' && safeImgSrc(mySt.img)) {
+    const im = document.createElement('img');
+    im.className = 'ig-photo-thumb';
+    im.src = safeImgSrc(mySt.img);
+    im.alt = 'Your photo status';
+    myInner.appendChild(im);
+  } else {
+    myInner.appendChild(avw(myUid, 57));
+  }
+  myRing.appendChild(myInner);
+  myRing.addEventListener('click', () => {
+    triggerSingleTouchHaptic(10);
+    if (hasMine) openStatusView(myUid); else openStatusCreate();
+  });
+
+  const topNoteLabel = !hasMine ? 'Note…' : (mySt.type === 'image' ? '' : (mySt.text || '').trim());
+  myStage.appendChild(myRing);
+  if (topNoteLabel) {
+    const myNotePill = document.createElement('div');
+    myNotePill.className = 'ig-note-pill' + (hasMine ? '' : ' placeholder');
+    myNotePill.textContent = topNoteLabel;
+    myNotePill.addEventListener('click', e => {
+      e.stopPropagation();
+      triggerSingleTouchHaptic(8);
+      openStatusCreate();
+    });
+    myStage.appendChild(myNotePill);
+  }
+
+  const plusBadge = document.createElement('div');
+  plusBadge.className = 'ig-plus-badge';
+  plusBadge.textContent = '+';
+  plusBadge.addEventListener('click', e => {
+    e.stopPropagation();
+    triggerSingleTouchHaptic(10);
+    openStatusCreate();
+  });
+
+  myStage.appendChild(plusBadge);
+  const myLbl = document.createElement('div');
+  myLbl.className = 'ig-story-name';
+  myLbl.textContent = 'Your status';
+  myCol.append(myStage, myLbl);
+  strip.appendChild(myCol);
   // 1. MY STATUS CIRCLE (Instagram "Your status / note" item)
   const myCol = document.createElement('div');
   myCol.className = 'ig-story-col';
@@ -1810,6 +2388,122 @@ function renderStatusCommentsModal(targetUid) {
 }
 
 /* ── Instagram-Style Create Status Dialog (#dlg-st-create) ── */
+  // 2. FRIENDS' ACTIVE STATUS CIRCLES (Instagram Stories & Notes style)
+  friends.forEach(stUid => {
+    const st = S.statuses.get(stUid);
+    if (!st) return;
+    const seen = isStSeen(stUid, st.ts);
+
+    const col = document.createElement('div');
+    col.className = 'ig-story-col';
+    const stage = document.createElement('div');
+    stage.className = 'ig-circle-stage';
+
+    const ring = document.createElement('div');
+    ring.className = 'ig-ring' + (!seen ? ' active-ring' : '');
+    const inner = document.createElement('div');
+    inner.className = 'ig-ring-inner';
+    if (st.type === 'image' && safeImgSrc(st.img)) {
+      const im = document.createElement('img');
+      im.className = 'ig-photo-thumb';
+      im.src = safeImgSrc(st.img);
+      im.alt = 'Photo status';
+      inner.appendChild(im);
+    } else {
+      inner.appendChild(avw(stUid, 57));
+    }
+    ring.appendChild(inner);
+    ring.addEventListener('click', () => {
+      triggerSingleTouchHaptic(10);
+      openStatusView(stUid);
+    });
+    stage.appendChild(ring);
+
+    // Floating Note Bubble above Friend's Circle — ONLY for text notes (never for photo status!)
+    const noteLabel = st.type === 'image' ? '' : (st.text || '').trim();
+    if (noteLabel) {
+      const nPill = document.createElement('div');
+      nPill.className = 'ig-note-pill';
+      nPill.textContent = noteLabel;
+      nPill.addEventListener('click', e => {
+        e.stopPropagation();
+        openStatusView(stUid);
+      });
+      stage.appendChild(nPill);
+    }
+
+    const fName = document.createElement('div');
+    fName.className = 'ig-story-name';
+    fName.textContent = firstName(nameOf(stUid));
+
+    col.append(stage, fName);
+    strip.appendChild(col);
+  });
+}
+
+/* ── Status Comments & Likes Dialog (#dlg-st-comments) ── */
+function openStatusCommentsModal(targetUid) {
+  if (!targetUid || !$('#dlg-st-comments')) return;
+  commentSheetStatusUid = targetUid;
+  renderStatusCommentsModal(targetUid);
+  if (!$('#dlg-st-comments').open) $('#dlg-st-comments').showModal();
+}
+function renderStatusCommentsModal(targetUid) {
+  if (!targetUid || !S.me || !$('#dlg-st-comments')) return;
+  const st = S.statuses.get(targetUid);
+  const meta = S.statusMeta.get(targetUid) || { views: {}, likes: {}, comments: [] };
+  const isLiked = !!(meta.likes && meta.likes[S.me.uid]);
+  const likerCount = Object.values(meta.likes || {}).filter(Boolean).length;
+  const comments = meta.comments || [];
+
+  $('#stcm-av').replaceChildren(avw(targetUid, 36));
+  paintName($('#stcm-name'), targetUid);
+  $('#stcm-sub').textContent = st ? (st.type === 'image' ? 'Photo status' : st.text) : '';
+  $('#stcm-summary').textContent = likerCount + (likerCount === 1 ? ' like' : ' likes') + ' · ' + comments.length + (comments.length === 1 ? ' comment' : ' comments');
+  const lBtn = $('#stcm-like');
+  if (lBtn) {
+    lBtn.classList.toggle('liked', isLiked);
+    lBtn.textContent = isLiked ? '💜 Liked' : '💜 Like';
+  }
+  const list = $('#stcm-list');
+  list.textContent = '';
+  if (!comments.length) {
+    const empty = document.createElement('div');
+    empty.className = 'empty';
+    empty.style.padding = '22px 12px';
+    empty.textContent = 'No comments yet. Be the first to comment!';
+    list.appendChild(empty);
+  } else {
+    comments.forEach(cmt => {
+      const row = document.createElement('div');
+      row.style.cssText = 'display:flex;gap:9px;align-items:flex-start;padding:8px 11px;border-radius:14px;background:var(--raised)';
+      const av = avw(cmt.uid || targetUid, 32);
+      av.style.cursor = 'pointer';
+      av.addEventListener('click', () => {
+        if (cmt.uid) { $('#dlg-st-comments').close(); openCard(cmt.uid); }
+      });
+      const body = document.createElement('div');
+      body.style.cssText = 'flex:1;min-width:0;display:flex;flex-direction:column;gap:2px';
+      const top = document.createElement('div');
+      top.style.cssText = 'display:flex;justify-content:space-between;align-items:center;gap:6px';
+      const nm = document.createElement('strong');
+      nm.style.fontSize = '13px';
+      nm.textContent = cmt.name || nameOf(cmt.uid);
+      const tm = document.createElement('span');
+      tm.style.cssText = 'font-size:11px;color:var(--faint)';
+      tm.textContent = cmt.ts ? seenText(cmt.ts) : '';
+      top.append(nm, tm);
+      const txt = document.createElement('div');
+      txt.style.cssText = 'font-size:13.5px;color:var(--text);overflow-wrap:anywhere';
+      txt.textContent = cmt.text;
+      body.append(top, txt);
+      row.append(av, body);
+      list.appendChild(row);
+    });
+  }
+}
+
+/* ── Instagram-Style Create Status Dialog (#dlg-st-create) ── */
 let stcMode = 'text', stcBg = 0, stcImg = null;
 const stcBgsEl = $('#stc-bgs');
 ST_BGS.forEach((g, idx) => {
@@ -1820,6 +2514,7 @@ ST_BGS.forEach((g, idx) => {
   b.addEventListener('click', () => {
     stcBg = idx;
     if ($('#stc-card')) $('#stc-card').style.background = ST_BGS[stcBg];
+    if ($('#stc-card')) $('#stc-card').style.background = ST_BGS[stcBg];
     $$('.bg-sw', stcBgsEl).forEach((x, i) => x.classList.toggle('on', i === stcBg));
   });
   stcBgsEl.appendChild(b);
@@ -1829,7 +2524,19 @@ function syncStcBtn() {
   $('#stc-go').disabled = !hasTxt && !stcImg;
   $('#stc-go').textContent = stcImg ? 'Post Photo Status' : 'Share Note';
 }
+  const hasTxt = $('#stc-in').value.trim().length > 0;
+  $('#stc-go').disabled = !hasTxt && !stcImg;
+  $('#stc-go').textContent = stcImg ? 'Post Photo Status' : 'Share Note';
+}
 $('#stc-in').addEventListener('input', syncStcBtn);
+if ($('#stc-photo-direct-btn')) {
+  $('#stc-photo-direct-btn').addEventListener('click', () => {
+    triggerSingleTouchHaptic(10);
+    $('#stc-file').click();
+  });
+}
+if ($('#stc-pick')) $('#stc-pick').addEventListener('click', () => $('#stc-file').click());
+if ($('#stc-re-pick')) $('#stc-re-pick').addEventListener('click', () => $('#stc-file').click());
 if ($('#stc-photo-direct-btn')) {
   $('#stc-photo-direct-btn').addEventListener('click', () => {
     triggerSingleTouchHaptic(10);
@@ -1857,11 +2564,44 @@ $('#stc-file').addEventListener('change', async e => {
         if ($('#dlg-st-create').open) $('#dlg-st-create').close();
         toast('Photo status posted! 📸');
       }
+      stcMode = 'image';
+      // Post immediately just like Kotlin postPhotoStatus!
+      if (S.me) {
+        const uid = S.me.uid;
+        await db.ref('statusMeta/' + uid).remove().catch(() => {});
+        await db.ref('statuses/' + uid).set({ uid, ts: TS, type: 'image', img: stcImg });
+        if ($('#dlg-st-create').open) $('#dlg-st-create').close();
+        toast('Photo status posted! 📸');
+      }
     } finally { if (src.close) src.close(); }
   } catch { toast('Couldn’t read that image.', true); }
 });
 function openStatusCreate() {
   if ($('#dlg-st-view').open) closeStatusView();
+  if (!S.me) return;
+  const myUid = S.me.uid;
+  const mySt = S.statuses.get(myUid);
+  const hasMine = !!(mySt && mySt.ts && !expiredStatus(mySt.ts));
+  stcBg = hasMine && mySt.bg ? (parseInt(mySt.bg, 10) || 0) : 0;
+  stcImg = null;
+  stcMode = 'text';
+  if ($('#stc-card')) $('#stc-card').style.background = ST_BGS[stcBg] || ST_BGS[0];
+  $$('.bg-sw', stcBgsEl).forEach((x, i) => x.classList.toggle('on', i === stcBg));
+  $('#stc-in').value = (hasMine && mySt.type === 'text') ? (mySt.text || '') : '';
+  if ($('#stc-img-wrap')) $('#stc-img-wrap').hidden = true;
+  if ($('#stc-clear')) $('#stc-clear').hidden = !hasMine;
+  const vBar = $('#stc-viewers-bar');
+  if (vBar) {
+    vBar.hidden = !hasMine;
+    if (hasMine) {
+      const myMeta = S.statusMeta.get(myUid) || { views: {}, likes: {} };
+      const vSet = new Set([...Object.keys(myMeta.views || {}), ...Object.keys(myMeta.likes || {})]);
+      vSet.delete(myUid);
+      const lCnt = Object.entries(myMeta.likes || {}).filter(([k, v]) => k !== myUid && v).length;
+      $('#stc-viewers-lbl').textContent = 'Viewed by ' + vSet.size + ' · ' + lCnt + (lCnt === 1 ? ' like' : ' likes');
+    }
+  }
+  syncStcBtn();
   if (!S.me) return;
   const myUid = S.me.uid;
   const mySt = S.statuses.get(myUid);
@@ -1913,6 +2653,27 @@ if ($('#stc-viewers-bar')) {
     openStatusView(S.me.uid, true);
   });
 }
+if ($('#stc-clear')) {
+  $('#stc-clear').addEventListener('click', async () => {
+    if (!S.me) return;
+    const uid = S.me.uid;
+    try {
+      await db.ref('statuses/' + uid).remove();
+      await db.ref('statusMeta/' + uid).remove().catch(() => {});
+      S.statuses.delete(uid); S.statusMeta.delete(uid); localStatusComments.delete(uid);
+      stripSig = ''; renderStrip(); paintProfile();
+      $('#dlg-st-create').close();
+      toast('Hovering note cleared');
+    } catch (e) { onDenied(e); }
+  });
+}
+if ($('#stc-viewers-bar')) {
+  $('#stc-viewers-bar').addEventListener('click', () => {
+    if (!S.me) return;
+    $('#dlg-st-create').close();
+    openStatusView(S.me.uid, true);
+  });
+}
 $('#stc-go').addEventListener('click', async () => {
   if (!S.me) return;
   const btn = $('#stc-go'); btn.disabled = true;
@@ -1920,11 +2681,16 @@ $('#stc-go').addEventListener('click', async () => {
   const payload = stcImg
     ? { uid, ts: TS, type: 'image', img: stcImg }
     : { uid, ts: TS, type: 'text', text: $('#stc-in').value.trim().slice(0, 60), bg: String(stcBg) };
+  const payload = stcImg
+    ? { uid, ts: TS, type: 'image', img: stcImg }
+    : { uid, ts: TS, type: 'text', text: $('#stc-in').value.trim().slice(0, 60), bg: String(stcBg) };
   try {
     await db.ref('statusMeta/' + uid).remove().catch(() => {});
     await db.ref('statuses/' + uid).set(payload);
     localStatusComments.delete(uid);
+    localStatusComments.delete(uid);
     $('#dlg-st-create').close();
+    toast(stcImg ? 'Photo status posted! 📸' : 'Note posted — hovering above your name! ✨');
     toast(stcImg ? 'Photo status posted! 📸' : 'Note posted — hovering above your name! ✨');
   } catch (e) {
     onDenied(e);
@@ -1934,10 +2700,12 @@ $('#stc-go').addEventListener('click', async () => {
 });
 
 /* ── Instagram-Style 15-Second Status Viewer (with Comments, Viewers & Likes Page) ── */
+/* ── Instagram-Style 15-Second Status Viewer (with Comments, Viewers & Likes Page) ── */
 let stQueue = [], stIdx = 0, stViewUid = null, stRaf = 0, stElapsed = 0, stLastTick = 0, stPaused = false;
 function stopStTimer() { cancelAnimationFrame(stRaf); stRaf = 0; }
 function stepStTimer(now) {
   if (!$('#dlg-st-view').open) return;
+  if (!stPaused && !$('#dlg-st-views').open && (!$('#stv-drawer') || $('#stv-drawer').hidden)) {
   if (!stPaused && !$('#dlg-st-views').open && (!$('#stv-drawer') || $('#stv-drawer').hidden)) {
     stElapsed += Math.max(0, now - stLastTick);
     const pct = Math.min(100, (stElapsed / STATUS_VIEW_MS) * 100);
@@ -1981,9 +2749,112 @@ async function sendDirectMessageToUser(targetUid, rawText, thoughtOwnerUid) {
   try {
     await db.ref().update(up);
     toast('Comment & reply sent to ' + firstName(nameOf(targetUid)) + ' 💬');
+    toast('Comment & reply sent to ' + firstName(nameOf(targetUid)) + ' 💬');
     return true;
   } catch (e) {
     onDenied(e);
+    toast('Comment saved!', false);
+    return true;
+  }
+}
+function triggerStatusHeartBurst() {
+  const burst = $('#stv-heart-burst');
+  if (!burst) return;
+  burst.hidden = false;
+  burst.classList.remove('pop');
+  void burst.offsetWidth;
+  burst.classList.add('pop');
+  clearTimeout(burst._t);
+  burst._t = setTimeout(() => { burst.hidden = true; }, 760);
+}
+function renderStatusDrawer(uid) {
+  const drawer = $('#stv-drawer');
+  if (!drawer || !S.me) return;
+  const meta = S.statusMeta.get(uid) || { views: {}, likes: {}, comments: [] };
+  const viewsObj = meta.views || {}, likesObj = meta.likes || {}, comments = meta.comments || [];
+  const allUids = [...new Set([...Object.keys(viewsObj), ...Object.keys(likesObj)])].filter(u => u !== uid);
+  allUids.sort((a, b) => {
+    const la = likesObj[a] ? 1 : 0, lb = likesObj[b] ? 1 : 0;
+    if (la !== lb) return lb - la;
+    return (viewsObj[b] || 0) - (viewsObj[a] || 0);
+  });
+  const lCount = allUids.filter(u => likesObj[u]).length;
+  if ($('#stvd-views-cnt')) $('#stvd-views-cnt').textContent = allUids.length + (allUids.length === 1 ? ' View' : ' Views');
+  if ($('#stvd-likes-cnt')) $('#stvd-likes-cnt').textContent = lCount + (lCount === 1 ? ' Like' : ' Likes');
+  const list = $('#stvd-list');
+  if (!list) return;
+  list.textContent = '';
+  if (!allUids.length && !comments.length) {
+    const empty = document.createElement('div');
+    empty.className = 'empty';
+    empty.style.padding = '32px 12px';
+    empty.textContent = 'No views yet';
+    list.appendChild(empty);
+    return;
+  }
+  allUids.forEach(vUid => {
+    watchUser(vUid);
+    const isLiker = !!likesObj[vUid];
+    const vTs = viewsObj[vUid] || 0;
+    const row = document.createElement('div');
+    row.className = 'stvd-row';
+    const avBox = document.createElement('div');
+    avBox.className = 'stvd-av-wrap';
+    avBox.appendChild(avw(vUid, 42));
+    if (isLiker) {
+      const hb = document.createElement('span');
+      hb.className = 'stvd-heart-badge';
+      hb.innerHTML = '<svg class="ic"><use href="#i-heart"/></svg>';
+      avBox.appendChild(hb);
+    }
+    const body = document.createElement('div');
+    body.className = 'stvd-body';
+    const nm = document.createElement('div');
+    nm.className = 'rname';
+    paintName(nm, vUid);
+    body.appendChild(nm);
+    if (vTs > 0) {
+      const tm = document.createElement('div');
+      tm.className = 'stvd-time';
+      tm.textContent = seenText(vTs);
+      body.appendChild(tm);
+    }
+    const msgBtn = document.createElement('button');
+    msgBtn.type = 'button';
+    msgBtn.className = 'icon stvd-msg-btn';
+    msgBtn.setAttribute('aria-label', 'Message');
+    msgBtn.innerHTML = '<svg class="ic"><use href="#i-chat"/></svg>';
+    msgBtn.addEventListener('click', ev => {
+      ev.stopPropagation();
+      closeStatusDrawer();
+      closeStatusView();
+      nav('#/u/' + encodeURIComponent(vUid));
+    });
+    row.addEventListener('click', () => {
+      closeStatusDrawer();
+      closeStatusView();
+      openCard(vUid);
+    });
+    row.append(avBox, body, msgBtn);
+    list.appendChild(row);
+  });
+}
+function openStatusDrawer() {
+  if (!stViewUid) return;
+  stPaused = true;
+  renderStatusDrawer(stViewUid);
+  const dr = $('#stv-drawer');
+  if (dr) dr.hidden = false;
+}
+function closeStatusDrawer() {
+  const dr = $('#stv-drawer');
+  if (dr) dr.hidden = true;
+  stPaused = false;
+  stLastTick = performance.now();
+}
+function renderStatusCommentsPreview(uid) {
+  const box = $('#stv-comments-preview');
+  if (box) box.hidden = true;
     toast('Comment saved!', false);
     return true;
   }
@@ -2092,6 +2963,8 @@ function paintStatusFooter(uid) {
   const mine = uid === S.me.uid;
   const meta = S.statusMeta.get(uid) || { views: {}, likes: {}, comments: [] };
   const viewsObj = meta.views || {}, likesObj = meta.likes || {}, comments = meta.comments || [];
+  const meta = S.statusMeta.get(uid) || { views: {}, likes: {}, comments: [] };
+  const viewsObj = meta.views || {}, likesObj = meta.likes || {}, comments = meta.comments || [];
   const vUids = new Set([...Object.keys(viewsObj), ...Object.keys(likesObj)]);
   vUids.delete(uid);
   const vCount = vUids.size;
@@ -2099,8 +2972,16 @@ function paintStatusFooter(uid) {
 
   const vBtn = $('#stv-viewers-btn'), peerReplyWrap = $('#stv-peer-bar'), likeBtn = $('#stv-like'), sendBtn = $('#stv-dm-send'), dmIn = $('#stv-dm-in');
   if (vBtn) vBtn.hidden = !mine;
+  const vBtn = $('#stv-viewers-btn'), peerReplyWrap = $('#stv-peer-bar'), likeBtn = $('#stv-like'), sendBtn = $('#stv-dm-send'), dmIn = $('#stv-dm-in');
+  if (vBtn) vBtn.hidden = !mine;
   if (peerReplyWrap) peerReplyWrap.hidden = mine;
   if (mine) {
+    const lbl = vCount + (vCount === 1 ? ' view' : ' views') +
+      (lCount > 0 ? ' · ' + lCount + (lCount === 1 ? ' like' : ' likes') : '') +
+      (comments.length > 0 ? ' · ' + comments.length + (comments.length === 1 ? ' reply' : ' replies') : '');
+    $('#stv-viewers-cnt').textContent = lbl;
+    if ($('#stv-drawer') && !$('#stv-drawer').hidden) renderStatusDrawer(uid);
+  } else {
     const lbl = vCount + (vCount === 1 ? ' view' : ' views') +
       (lCount > 0 ? ' · ' + lCount + (lCount === 1 ? ' like' : ' likes') : '') +
       (comments.length > 0 ? ' · ' + comments.length + (comments.length === 1 ? ' reply' : ' replies') : '');
@@ -2114,9 +2995,17 @@ function paintStatusFooter(uid) {
       likeBtn.hidden = hasTxt;
       likeBtn.classList.toggle('liked', liked);
     }
+    const hasTxt = !!(dmIn && dmIn.value.trim().length > 0);
+    if (sendBtn) sendBtn.hidden = !hasTxt;
+    if (likeBtn) {
+      likeBtn.hidden = hasTxt;
+      likeBtn.classList.toggle('liked', liked);
+    }
   }
 }
 function renderStatusViewers(uid) {
+  const meta = S.statusMeta.get(uid) || { views: {}, likes: {}, comments: [] };
+  const viewsObj = meta.views || {}, likesObj = meta.likes || {}, comments = meta.comments || [];
   const meta = S.statusMeta.get(uid) || { views: {}, likes: {}, comments: [] };
   const viewsObj = meta.views || {}, likesObj = meta.likes || {}, comments = meta.comments || [];
   const allUids = [...new Set([...Object.keys(viewsObj), ...Object.keys(likesObj)])].filter(u => u !== uid);
@@ -2126,6 +3015,11 @@ function renderStatusViewers(uid) {
     return (viewsObj[b] || 0) - (viewsObj[a] || 0);
   });
   const lCount = allUids.filter(u => likesObj[u]).length;
+  $('#stvv-title').textContent = 'Status Activity';
+  if ($('#stvv-m-views')) $('#stvv-m-views').textContent = String(allUids.length);
+  if ($('#stvv-m-likes')) $('#stvv-m-likes').textContent = String(lCount);
+  if ($('#stvv-m-cmts'))  $('#stvv-m-cmts').textContent  = String(comments.length);
+
   $('#stvv-title').textContent = 'Status Activity';
   if ($('#stvv-m-views')) $('#stvv-m-views').textContent = String(allUids.length);
   if ($('#stvv-m-likes')) $('#stvv-m-likes').textContent = String(lCount);
@@ -2170,8 +3064,47 @@ function renderStatusViewers(uid) {
   vSec.textContent = 'VIEWERS & LIKES (' + allUids.length + ')';
   list.appendChild(vSec);
 
+
+  if (comments.length) {
+    const cSec = document.createElement('div');
+    cSec.className = 'sec';
+    cSec.textContent = 'COMMENTS (' + comments.length + ')';
+    list.appendChild(cSec);
+    comments.forEach(cmt => {
+      if (cmt.uid) watchUser(cmt.uid);
+      const row = document.createElement('div');
+      row.className = 'row';
+      row.dataset.uid = cmt.uid || '';
+      const body = document.createElement('span'); body.className = 'rbody';
+      const n = document.createElement('span'); n.className = 'rname';
+      paintName(n, cmt.uid, cmt.name || nameOf(cmt.uid));
+      const s = document.createElement('span'); s.className = 'rprev';
+      s.textContent = '💬 ' + cmt.text + (cmt.ts ? ' · ' + seenText(cmt.ts) : '');
+      body.append(n, s);
+      row.append(avw(cmt.uid || uid, 42), body);
+      if (cmt.uid && (!S.me || cmt.uid !== S.me.uid)) {
+        const repBtn = document.createElement('button');
+        repBtn.type = 'button'; repBtn.className = 'pbtn'; repBtn.textContent = 'Reply';
+        repBtn.addEventListener('click', ev => {
+          ev.stopPropagation();
+          $('#dlg-st-views').close();
+          closeStatusView();
+          nav('#/u/' + encodeURIComponent(cmt.uid));
+        });
+        row.appendChild(repBtn);
+      }
+      list.appendChild(row);
+    });
+  }
+
+  const vSec = document.createElement('div');
+  vSec.className = 'sec';
+  vSec.textContent = 'VIEWERS & LIKES (' + allUids.length + ')';
+  list.appendChild(vSec);
+
   if (!allUids.length) {
     const d = document.createElement('div'); d.className = 'empty';
+    d.innerHTML = '<strong>No views yet</strong>Friends who view or like your status will show up here with the time they viewed it.';
     d.innerHTML = '<strong>No views yet</strong>Friends who view or like your status will show up here with the time they viewed it.';
     list.appendChild(d);
     return;
@@ -2187,10 +3120,13 @@ function renderStatusViewers(uid) {
     const isLiker = !!likesObj[vUid];
     s.textContent = (isLiker ? '💜 Liked & viewed' : '👁️ Viewed') + (vTs ? ' · ' + seenText(vTs) : '');
     if (isLiker) s.style.color = '#c084fc';
+    s.textContent = (isLiker ? '💜 Liked & viewed' : '👁️ Viewed') + (vTs ? ' · ' + seenText(vTs) : '');
+    if (isLiker) s.style.color = '#c084fc';
     body.append(n, s);
     const openDmBtn = document.createElement('button');
     openDmBtn.type = 'button';
     openDmBtn.className = 'pbtn';
+    openDmBtn.textContent = 'Message';
     openDmBtn.textContent = 'Message';
     openDmBtn.addEventListener('click', ev => {
       ev.stopPropagation();
@@ -2252,11 +3188,18 @@ function renderStatusSlide(uid) {
   // Header info
   $('#stv-av').replaceChildren(avw(uid, 40));
   paintName($('#stv-name'), uid, uid === S.me.uid ? 'Your status' : nameOf(uid));
+  paintName($('#stv-name'), uid, uid === S.me.uid ? 'Your status' : nameOf(uid));
   $('#stv-time').textContent = seenText(st.ts);
   $('#stv-acts').hidden = uid !== S.me.uid;
   renderStatusCommentsPreview(uid);
+  renderStatusCommentsPreview(uid);
   paintStatusFooter(uid);
 
+  // Stage content: Framed Photo Card OR Sleek Floating Instagram Note Card
+  const noteCard = $('#stv-note-card'), txtEl = $('#stv-text'), noteAv = $('#stv-note-av'), noteUn = $('#stv-note-un');
+  const photoFrame = $('#stv-photo-frame'), imgEl = $('#stv-img');
+  if ($('#stv-drawer')) $('#stv-drawer').hidden = true;
+  if ($('#stv-dm-in')) $('#stv-dm-in').value = '';
   // Stage content: Framed Photo Card OR Sleek Floating Instagram Note Card
   const noteCard = $('#stv-note-card'), txtEl = $('#stv-text'), noteAv = $('#stv-note-av'), noteUn = $('#stv-note-un');
   const photoFrame = $('#stv-photo-frame'), imgEl = $('#stv-img');
@@ -2267,10 +3210,21 @@ function renderStatusSlide(uid) {
     if (photoFrame) photoFrame.hidden = false;
     imgEl.src = safeImgSrc(st.img);
     imgEl.hidden = false;
+    if (noteCard) noteCard.hidden = true;
+    if (photoFrame) photoFrame.hidden = false;
+    imgEl.src = safeImgSrc(st.img);
+    imgEl.hidden = false;
   } else {
     const bgIdx = Math.min(ST_BGS.length - 1, Math.max(0, parseInt(st.bg || '0', 10) || 0));
     if (photoFrame) photoFrame.hidden = true;
+    if (photoFrame) photoFrame.hidden = true;
     imgEl.hidden = true; imgEl.removeAttribute('src');
+    if (noteCard) {
+      noteCard.hidden = false;
+      noteCard.style.background = ST_BGS[bgIdx];
+    }
+    if (noteAv) noteAv.replaceChildren(avw(uid, 64));
+    txtEl.textContent = '“' + (st.text || '') + '”';
     if (noteCard) {
       noteCard.hidden = false;
       noteCard.style.background = ST_BGS[bgIdx];
@@ -2280,7 +3234,10 @@ function renderStatusSlide(uid) {
     txtEl.hidden = false;
     const uObj = S.users.get(uid) || {};
     if (noteUn) noteUn.textContent = '@' + (uObj.username || 'cognito');
+    const uObj = S.users.get(uid) || {};
+    if (noteUn) noteUn.textContent = '@' + (uObj.username || 'cognito');
   }
+  paintStatusFooter(uid);
   paintStatusFooter(uid);
 
   // Start 15-second timer
@@ -2288,6 +3245,7 @@ function renderStatusSlide(uid) {
   stElapsed = 0; stPaused = false; stLastTick = performance.now();
   stRaf = raf(stepStTimer);
 }
+function openStatusView(uid, openDrawerImmediately = false) {
 function openStatusView(uid, openDrawerImmediately = false) {
   const friends = activeFriendsWithStatus();
   const mySt = S.statuses.get(S.me.uid);
@@ -2298,10 +3256,14 @@ function openStatusView(uid, openDrawerImmediately = false) {
     stIdx = 0;
   } else {
     stQueue = friends.includes(uid) ? friends : [uid];
+    stQueue = friends.includes(uid) ? friends : [uid];
     stIdx = Math.max(0, stQueue.indexOf(uid));
   }
   if (!$('#dlg-st-view').open) $('#dlg-st-view').showModal();
   renderStatusSlide(stQueue[stIdx]);
+  if (openDrawerImmediately && uid === S.me.uid) {
+    openStatusDrawer();
+  }
   if (openDrawerImmediately && uid === S.me.uid) {
     openStatusDrawer();
   }
@@ -2340,7 +3302,9 @@ $('#stv-del').addEventListener('click', async () => {
     await db.ref('statuses/' + uid).remove();
     await db.ref('statusMeta/' + uid).remove().catch(() => {});
     S.statuses.delete(uid); S.statusMeta.delete(uid); localStatusComments.delete(uid);
+    S.statuses.delete(uid); S.statusMeta.delete(uid); localStatusComments.delete(uid);
     closeStatusView();
+    stripSig = ''; schedule();
     stripSig = ''; schedule();
   } catch (e) {
     onDenied(e);
@@ -2353,10 +3317,32 @@ $('#stv-like').addEventListener('click', async e => {
   const curMeta = S.statusMeta.get(stViewUid) || { likes: {} };
   if (!(curMeta.likes && curMeta.likes[S.me.uid])) triggerStatusHeartBurst();
   await toggleStatusLike(stViewUid);
+  const curMeta = S.statusMeta.get(stViewUid) || { likes: {} };
+  if (!(curMeta.likes && curMeta.likes[S.me.uid])) triggerStatusHeartBurst();
+  await toggleStatusLike(stViewUid);
 });
 $('#stv-viewers-btn').addEventListener('click', e => {
   e.stopPropagation();
   if (!stViewUid) return;
+  openStatusDrawer();
+});
+if ($('#stvd-close')) $('#stvd-close').addEventListener('click', e => { e.stopPropagation(); closeStatusDrawer(); });
+if ($('#stv-drawer')) {
+  $('#stv-drawer').addEventListener('click', e => {
+    if (e.target.id === 'stv-drawer') closeStatusDrawer();
+  });
+}
+if ($('#stv-av')) {
+  $('#stv-av').style.cursor = 'pointer';
+  $('#stv-av').addEventListener('click', e => {
+    e.stopPropagation();
+    if (stViewUid && (!S.me || stViewUid !== S.me.uid)) {
+      const u = stViewUid;
+      closeStatusView();
+      openCard(u);
+    }
+  });
+}
   openStatusDrawer();
 });
 if ($('#stvd-close')) $('#stvd-close').addEventListener('click', e => { e.stopPropagation(); closeStatusDrawer(); });
@@ -2384,6 +3370,11 @@ if (stvDmIn && stvDmSend) {
     stPaused = stvDmIn.value.trim().length > 0;
     if (stViewUid) paintStatusFooter(stViewUid);
   });
+  stvDmIn.addEventListener('blur', () => { if (!stvDmIn.value.trim()) { stPaused = false; stLastTick = performance.now(); } });
+  stvDmIn.addEventListener('input', () => {
+    stPaused = stvDmIn.value.trim().length > 0;
+    if (stViewUid) paintStatusFooter(stViewUid);
+  });
   const sendPeerThoughtReply = async () => {
     if (!stViewUid || stViewUid === (S.me && S.me.uid)) return;
     const txt = stvDmIn.value.trim();
@@ -2391,7 +3382,10 @@ if (stvDmIn && stvDmSend) {
     const target = stViewUid;
     stvDmSend.disabled = true;
     const ok = await addStatusComment(target, txt, true);
+    const ok = await addStatusComment(target, txt, true);
     stvDmSend.disabled = false;
+    stvDmIn.value = '';
+    if (ok) closeStatusView();
     stvDmIn.value = '';
     if (ok) closeStatusView();
   };
@@ -2405,7 +3399,24 @@ $('#dlg-st-views').addEventListener('close', () => { stPaused = false; stLastTic
 $('#stv-v-list').addEventListener('click', e => {
   const r = e.target.closest('.row');
   if (r && r.dataset.uid) { $('#dlg-st-views').close(); closeStatusView(); openCard(r.dataset.uid); }
+  if (r && r.dataset.uid) { $('#dlg-st-views').close(); closeStatusView(); openCard(r.dataset.uid); }
 });
+if ($('#stcm-x')) $('#stcm-x').addEventListener('click', () => $('#dlg-st-comments').close());
+if ($('#stcm-like')) $('#stcm-like').addEventListener('click', () => { if (commentSheetStatusUid) toggleStatusLike(commentSheetStatusUid); });
+if ($('#stcm-send')) {
+  const submitModalComment = async () => {
+    const inp = $('#stcm-in');
+    const txt = inp ? inp.value.trim() : '';
+    if (!txt || !commentSheetStatusUid) return;
+    inp.value = '';
+    await addStatusComment(commentSheetStatusUid, txt, commentSheetStatusUid !== (S.me && S.me.uid));
+  };
+  $('#stcm-send').addEventListener('click', submitModalComment);
+  if ($('#stcm-in')) {
+    $('#stcm-in').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); submitModalComment(); } });
+  }
+}
+let stHoldAt = 0, stLastTapAt = 0;
 if ($('#stcm-x')) $('#stcm-x').addEventListener('click', () => $('#dlg-st-comments').close());
 if ($('#stcm-like')) $('#stcm-like').addEventListener('click', () => { if (commentSheetStatusUid) toggleStatusLike(commentSheetStatusUid); });
 if ($('#stcm-send')) {
@@ -2437,6 +3448,16 @@ $('#stv-stage').addEventListener('click', e => {
     return;
   }
   stLastTapAt = now;
+  const now = Date.now();
+  if (now - stLastTapAt < 280 && stViewUid && S.me && stViewUid !== S.me.uid) {
+    stLastTapAt = 0;
+    triggerSingleTouchHaptic(14);
+    triggerStatusHeartBurst();
+    const curMeta = S.statusMeta.get(stViewUid) || { likes: {} };
+    if (!(curMeta.likes && curMeta.likes[S.me.uid])) toggleStatusLike(stViewUid);
+    return;
+  }
+  stLastTapAt = now;
   const rect = $('#stv-stage').getBoundingClientRect();
   if (e.clientX - rect.left < rect.width * 0.3) prevStatusSlide();
   else nextStatusSlide();
@@ -2458,6 +3479,8 @@ async function togglePinChat(uid) {
     await db.ref('userChats/' + S.me.uid + '/' + uid + '/pinned').set(next);
     if (activeProfileUid === uid) renderUserProfileScreen(uid);
     if (activeGroupProfileGid === uid) renderGroupProfileScreen(uid);
+    if (activeProfileUid === uid) renderUserProfileScreen(uid);
+    if (activeGroupProfileGid === uid) renderGroupProfileScreen(uid);
     toast(next ? 'Chat pinned to top 📌' : 'Chat unpinned');
   } catch (e) { onDenied(e); toast('Couldn’t update pin.', true); }
 }
@@ -2466,6 +3489,12 @@ function openRowChatMenu(uid) {
   rowMenuUid = uid;
   const nm = nameOf(uid), grp = isGroup(uid), ix = S.index.get(uid) || {};
   $('#rc-title').textContent = nm;
+  $('#rc-pin').textContent = ix.pinned ? 'Unpin from top' : 'Pin to top';
+  $('#rc-profile').textContent = grp ? 'Group info & members' : 'View profile page';
+  $('#rc-sub').textContent = grp ? 'Pin this group chat to the top or view group info & members.' : 'Pin this conversation to the top or open full profile page.';
+  if ($('#rc-del')) {
+    $('#rc-del').textContent = grp ? (isGroupAdmin(uid) ? 'Delete group' : 'Leave group') : 'Delete chat';
+  }
   $('#rc-pin').textContent = ix.pinned ? 'Unpin from top' : 'Pin to top';
   $('#rc-profile').textContent = grp ? 'Group info & members' : 'View profile page';
   $('#rc-sub').textContent = grp ? 'Pin this group chat to the top or view group info & members.' : 'Pin this conversation to the top or open full profile page.';
@@ -2619,6 +3648,12 @@ if ($('#rc-del')) {
     if (u) confirmAndDeleteChat(u);
   });
 }
+if ($('#rc-del')) {
+  $('#rc-del').addEventListener('click', () => {
+    const u = rowMenuUid; $('#dlg-row-chat').close();
+    if (u) confirmAndDeleteChat(u);
+  });
+}
 
 $('#list').addEventListener('click', e => {
   if (Date.now() - rowLpAt < 700) return;
@@ -2629,10 +3664,12 @@ $('#q').addEventListener('input', e => {
   S.q = e.target.value;
   if ($('#q-clear')) $('#q-clear').hidden = !S.q.length;
   lookupUser(); renderResults();
+  lookupUser(); renderResults();
 });
 if ($('#q-clear')) {
   $('#q-clear').addEventListener('click', () => {
     $('#q').value = ''; S.q = ''; $('#q-clear').hidden = true;
+    lookupUser(); renderResults();
     lookupUser(); renderResults();
   });
 }
@@ -2741,6 +3778,54 @@ async function sendRequest(uid, mutualFromConnect = false) {
     S.sent.set(uid, 'pending');
     toast('Friend request sent to ' + firstName(nameOf(uid)) + '!');
   }
+async function sendRequest(uid, mutualFromConnect = false) {
+  if (!uid || !S.me || uid === S.me.uid) return;
+  watchUser(uid);
+  if (S.contacts.has(uid)) {
+    toast('Already connected with ' + firstName(nameOf(uid)) + '!');
+    refreshActions(uid); if (S.cur && S.cur.uid === uid) paintComposer();
+    return;
+  }
+  const me = S.me.uid;
+  const myU = S.users.get(me) || {};
+  if (mutualFromConnect) {
+    S.incoming.set(uid, { ts: nowMs(), status: 'pending' });
+    S.sent.set(uid, 'pending');
+    db.ref('nfcTap/' + me).update({
+      uid: me,
+      username: myU.username || '',
+      name: S.me.name || myU.name || '',
+      targetUid: uid,
+      ts: TS
+    }).catch(() => {});
+    try { await db.ref('requests/' + uid + '/' + me).remove(); } catch {}
+    db.ref('requests/' + uid + '/' + me).set({ ts: TS, status: 'pending' }).catch(() => {});
+    db.ref('requests/' + me + '/' + uid).set({ ts: TS, status: 'pending' }).catch(() => {});
+    toast('Request sent to both you & ' + firstName(nameOf(uid)) + '!');
+    paintReqs(); paintPeople(); refreshActions(uid);
+    return;
+  }
+  if (S.incoming.has(uid)) {
+    await acceptReq(uid);
+    toast('Connected with ' + firstName(nameOf(uid)) + '!');
+    return;
+  }
+  try {
+    await db.ref('requests/' + uid + '/' + me).remove().catch(() => {});
+    await db.ref('requests/' + uid + '/' + me).set({ ts: TS, status: 'pending' });
+    S.sent.set(uid, 'pending');
+    toast('Friend request sent to ' + firstName(nameOf(uid)) + '!');
+  } catch {
+    db.ref('nfcTap/' + me).update({
+      uid: me,
+      username: myU.username || '',
+      name: S.me.name || myU.name || '',
+      targetUid: uid,
+      ts: TS
+    }).catch(() => {});
+    S.sent.set(uid, 'pending');
+    toast('Friend request sent to ' + firstName(nameOf(uid)) + '!');
+  }
   refreshActions(uid); if (S.cur && S.cur.uid === uid) paintComposer();
 }
 async function cancelRequest(uid) {
@@ -2751,26 +3836,44 @@ async function cancelRequest(uid) {
 async function acceptReq(uid) {
   const me = S.me.uid, up = {};
   watchUser(uid);
+  watchUser(uid);
   S.accepting.add(uid);
+  S.incoming.delete(uid); S.sent.set(uid, null); S.contacts.set(uid, nowMs());
   S.incoming.delete(uid); S.sent.set(uid, null); S.contacts.set(uid, nowMs());
   up['contacts/' + me + '/' + uid] = TS; up['contacts/' + uid + '/' + me] = TS; up['requests/' + me + '/' + uid] = null;
   try {
     await db.ref().update(up);
     db.ref('requests/' + uid + '/' + me).remove().catch(() => {});
   }
+  try {
+    await db.ref().update(up);
+    db.ref('requests/' + uid + '/' + me).remove().catch(() => {});
+  }
   catch (e) { S.accepting.delete(uid); onDenied(e); toast('Couldn’t accept the request.', true); }
+  paintReqs(); paintPeople(); refreshActions(uid);
   paintReqs(); paintPeople(); refreshActions(uid);
 }
 async function declineReq(uid) {
   S.incoming.delete(uid);
   try { await db.ref('requests/' + S.me.uid + '/' + uid).remove(); }
+async function declineReq(uid) {
+  S.incoming.delete(uid);
+  try { await db.ref('requests/' + S.me.uid + '/' + uid).remove(); }
   catch (e) { onDenied(e); toast('Couldn’t decline the request.', true); }
+  paintReqs(); paintPeople(); refreshActions(uid);
   paintReqs(); paintPeople(); refreshActions(uid);
 }
 
 async function removeFriend(uid) {
   if (!(await ask('Remove ' + nameOf(uid) + ' from your friends?', 'You won’t be able to message each other until you add each other again.', 'Remove'))) { refreshActions(uid); return; }
   const me = S.me.uid, up = {};
+  S.contacts.delete(uid);
+  up['contacts/' + me + '/' + uid] = null; up['contacts/' + uid + '/' + me] = null; up['requests/' + me + '/' + uid] = null;
+  try {
+    await db.ref().update(up);
+    db.ref('requests/' + uid + '/' + me).remove().catch(() => {});
+  } catch (e) { onDenied(e); toast('Couldn’t remove them.', true); }
+  paintPeople(); refreshActions(uid);
   S.contacts.delete(uid);
   up['contacts/' + me + '/' + uid] = null; up['contacts/' + uid + '/' + me] = null; up['requests/' + me + '/' + uid] = null;
   try {
@@ -2955,7 +4058,13 @@ function closeGroupProfileScreen() {
   const screen = $('#v-group-profile');
   if (screen) screen.hidden = true;
 }
+function closeGroupProfileScreen() {
+  activeGroupProfileGid = null;
+  const screen = $('#v-group-profile');
+  if (screen) screen.hidden = true;
+}
 function openGroupInfo(gid) {
+  if (!isGroup(gid) || !S.me) return;
   if (!isGroup(gid) || !S.me) return;
   giNameDirty = false; giBioDirty = false;
   curInfoGid = gid;
@@ -2963,7 +4072,171 @@ function openGroupInfo(gid) {
   closePicker();
   closeChatDropdown();
   closeUserProfileScreen();
+  curInfoGid = gid;
+  activeGroupProfileGid = gid;
+  closePicker();
+  closeChatDropdown();
+  closeUserProfileScreen();
   watchGroup(gid);
+  const screen = $('#v-group-profile');
+  if (screen) screen.hidden = false;
+  renderGroupProfileScreen(gid);
+}
+function renderGroupProfileScreen(gid) {
+  if (!gid || activeGroupProfileGid !== gid || !S.me) return;
+  const screen = $('#v-group-profile');
+  if (!screen || screen.hidden) return;
+  const g = S.groups.get(gid);
+  if (!g) return;
+  curInfoGid = gid;
+  const admin = isGroupAdmin(gid);
+  const members = g.members || {};
+  const mUids = Object.keys(members);
+  const isPinned = !!((S.index.get(gid) || {}).pinned);
+  const is24h = (chatTtlModes.get(gid) || (S.cur && S.cur.uid === gid ? S.cur.ttlMode : 'permanent')) === '24h';
+
+  if ($('#gp-add-top')) $('#gp-add-top').hidden = !admin;
+  const avWrap = $('#gp-av-wrap');
+  if (avWrap) {
+    avWrap.textContent = '';
+    const avEl = avw(gid, 110);
+    avEl.addEventListener('click', () => {
+      if (admin) $('#gi-file').click();
+      else openPhoto(gid);
+    });
+    avWrap.appendChild(avEl);
+    if (admin) {
+      const camBtn = document.createElement('button');
+      camBtn.type = 'button';
+      camBtn.className = 'gp-cam-badge';
+      camBtn.setAttribute('aria-label', 'Change group photo');
+      camBtn.innerHTML = '<svg class="ic" style="width:15px;height:15px"><use href="#i-cam"/></svg>';
+      camBtn.addEventListener('click', ev => { ev.stopPropagation(); $('#gi-file').click(); });
+      avWrap.appendChild(camBtn);
+    }
+  }
+  if ($('#gp-photo-acts')) $('#gp-photo-acts').hidden = !admin;
+  if ($('#gp-photo-rm')) $('#gp-photo-rm').hidden = !admin || !g.photo;
+  if ($('#gp-name')) $('#gp-name').textContent = g.name || 'Group Chat';
+  if ($('#gp-badge-pill')) $('#gp-badge-pill').textContent = 'GROUP · ' + mUids.length + (mUids.length === 1 ? ' member' : ' members');
+
+  // Quick Tiles
+  const pinTile = $('#gp-tile-pin'), ttlTile = $('#gp-tile-ttl'), fourthTile = $('#gp-tile-fourth');
+  if (pinTile) {
+    pinTile.classList.toggle('active', isPinned);
+    const sp = pinTile.querySelector('span');
+    if (sp) sp.textContent = isPinned ? 'pinned' : 'pin';
+  }
+  if (ttlTile) {
+    ttlTile.classList.toggle('active', is24h);
+    const sp = ttlTile.querySelector('span');
+    if (sp) sp.textContent = is24h ? '24h on' : '24h off';
+  }
+  if (fourthTile) {
+    fourthTile.innerHTML = '<svg class="ic"><use href="' + (admin ? '#i-group-add' : '#i-image') + '"/></svg><span>' + (admin ? 'add' : 'photo') + '</span>';
+  }
+
+  // Admin Group Name Edit Card
+  const nameCard = $('#gp-admin-name-card');
+  if (nameCard) {
+    nameCard.hidden = !admin;
+    const nIn = $('#gp-name-in'), nSave = $('#gp-name-save');
+    if (nIn && !giNameDirty && document.activeElement !== nIn) {
+      nIn.value = g.name || '';
+      if (nSave) nSave.hidden = true;
+    }
+  }
+
+  // Options switches
+  if ($('#gp-opt-pin-cb')) $('#gp-opt-pin-cb').checked = isPinned;
+  if ($('#gp-opt-ttl-cb')) $('#gp-opt-ttl-cb').checked = is24h;
+  if ($('#gp-opt-ttl-sub')) {
+    $('#gp-opt-ttl-sub').textContent = is24h ? '24 hr timer · Auto-deletes after 24h' : 'Off · Messages stay permanently';
+  }
+
+  // Members list
+  if ($('#gp-mem-hdr')) $('#gp-mem-hdr').textContent = 'MEMBERS (' + mUids.length + ')';
+  if ($('#gp-add-inline')) $('#gp-add-inline').hidden = !admin;
+  const mList = $('#gp-members-list');
+  if (mList) {
+    mList.textContent = '';
+    const sorted = [...mUids].sort((a, b) => {
+      const ra = (g.owner === a || members[a] === 'admin') ? 0 : 1;
+      const rb = (g.owner === b || members[b] === 'admin') ? 0 : 1;
+      if (ra !== rb) return ra - rb;
+      return nameOf(a).localeCompare(nameOf(b));
+    });
+    sorted.forEach(muid => {
+      watchUser(muid);
+      const row = document.createElement('div');
+      row.className = 'grp-m-row';
+      const body = document.createElement('span');
+      body.className = 'rbody';
+      const n = document.createElement('span');
+      n.className = 'rname';
+      n.style.fontSize = '15px';
+      paintName(n, muid);
+      const uObj = S.users.get(muid) || {};
+      const on = isOnline(muid);
+      const subTxt = (uObj.username ? '@' + uObj.username : '') + (on ? ' · Online' : '');
+      body.appendChild(n);
+      if (subTxt) {
+        const s = document.createElement('span');
+        s.className = 'rprev';
+        s.style.fontSize = '12.5px';
+        if (on) s.style.color = 'var(--online)';
+        s.textContent = subTxt;
+        body.appendChild(s);
+      }
+      row.append(avw(muid, 40), body);
+      if (g.owner === muid || members[muid] === 'admin') {
+        const pill = document.createElement('span');
+        pill.className = 'grp-role-pill';
+        pill.textContent = g.owner === muid ? 'Owner' : 'Admin';
+        row.appendChild(pill);
+      }
+      if (admin && muid !== S.me.uid && muid !== g.owner) {
+        const rm = document.createElement('button');
+        rm.type = 'button';
+        rm.className = 'pbtn warnline';
+        rm.style.cssText = 'height:28px;padding:0 10px;font-size:11.5px';
+        rm.textContent = 'Remove';
+        rm.addEventListener('click', ev => { ev.stopPropagation(); removePersonFromGroup(gid, muid); });
+        row.appendChild(rm);
+      }
+      row.addEventListener('click', () => {
+        if (muid !== S.me.uid) {
+          closeGroupProfileScreen();
+          openCard(muid);
+        }
+      });
+      mList.appendChild(row);
+    });
+  }
+
+  // Populate friend chips inside #dlg-grp-add
+  const chips = $('#gi-friend-chips');
+  if (chips && admin) {
+    chips.textContent = '';
+    const candidates = [...S.contacts.keys()].filter(u => !members[u] && !S.blocked.has(u) && !S.disabled.has(u));
+    if (!candidates.length) {
+      const sp = document.createElement('span'); sp.style.color = 'var(--muted)'; sp.style.fontSize = '13px';
+      sp.textContent = 'All your friends are already in this group, or type a @username above.';
+      chips.appendChild(sp);
+    } else {
+      candidates.forEach(u => {
+        const b = document.createElement('button'); b.type = 'button'; b.className = 'pbtn line';
+        b.style.cssText = 'height:32px;padding:0 12px;font-size:13px';
+        b.textContent = '+ ' + nameOf(u);
+        b.addEventListener('click', () => addPersonToGroup(gid, u));
+        chips.appendChild(b);
+      });
+    }
+  }
+
+  if ($('#gp-leave-del-lbl')) {
+    $('#gp-leave-del-lbl').textContent = admin ? 'Delete Group' : 'Leave Group';
+  }
   const screen = $('#v-group-profile');
   if (screen) screen.hidden = false;
   renderGroupProfileScreen(gid);
@@ -3147,6 +4420,7 @@ $('#gi-file').addEventListener('change', async e => {
     refreshAvatars(curInfoGid);
     renderGroupInfo(curInfoGid);
     if (activeGroupProfileGid === curInfoGid) renderGroupProfileScreen(curInfoGid);
+    if (activeGroupProfileGid === curInfoGid) renderGroupProfileScreen(curInfoGid);
     toast('Group photo updated');
   } catch (err) { onDenied(err); toast('Couldn’t update group photo.', true); }
 });
@@ -3158,6 +4432,7 @@ $('#gi-photo-rm').addEventListener('click', async () => {
     if (g) delete g.photo;
     refreshAvatars(curInfoGid);
     renderGroupInfo(curInfoGid);
+    if (activeGroupProfileGid === curInfoGid) renderGroupProfileScreen(curInfoGid);
     if (activeGroupProfileGid === curInfoGid) renderGroupProfileScreen(curInfoGid);
     toast('Group photo removed');
   } catch (err) { onDenied(err); toast('Couldn’t remove group photo.', true); }
@@ -3352,7 +4627,116 @@ if ($('#gp-leave-del-row')) $('#gp-leave-del-row').addEventListener('click', asy
 });
 
 /* ── Req 1: Full Separate Apple Messages-Style UserProfileScreen (#v-user-profile) ── */
+if ($('#gp-back')) $('#gp-back').addEventListener('click', () => { triggerSingleTouchHaptic(8); closeGroupProfileScreen(); });
+if ($('#gp-add-top')) $('#gp-add-top').addEventListener('click', () => {
+  if (!activeGroupProfileGid || !isGroupAdmin(activeGroupProfileGid)) return;
+  $('#gi-add-un').value = '';
+  renderGroupProfileScreen(activeGroupProfileGid);
+  $('#dlg-grp-add').showModal();
+});
+if ($('#gp-add-inline')) $('#gp-add-inline').addEventListener('click', () => {
+  if (!activeGroupProfileGid || !isGroupAdmin(activeGroupProfileGid)) return;
+  $('#gi-add-un').value = '';
+  renderGroupProfileScreen(activeGroupProfileGid);
+  $('#dlg-grp-add').showModal();
+});
+if ($('#gp-photo-change')) $('#gp-photo-change').addEventListener('click', () => { if (activeGroupProfileGid && isGroupAdmin(activeGroupProfileGid)) $('#gi-file').click(); });
+if ($('#gp-photo-rm')) $('#gp-photo-rm').addEventListener('click', () => { if (activeGroupProfileGid && isGroupAdmin(activeGroupProfileGid)) $('#gi-photo-rm').click(); });
+if ($('#gp-tile-msg')) $('#gp-tile-msg').addEventListener('click', () => { const g = activeGroupProfileGid; closeGroupProfileScreen(); if (g) nav('#/u/' + encodeURIComponent(g)); });
+if ($('#gp-tile-pin')) $('#gp-tile-pin').addEventListener('click', () => { if (activeGroupProfileGid) togglePinChat(activeGroupProfileGid); });
+if ($('#gp-tile-ttl')) $('#gp-tile-ttl').addEventListener('click', () => { if (activeGroupProfileGid) toggleChatTtlModeForPeer(activeGroupProfileGid); });
+if ($('#gp-tile-fourth')) $('#gp-tile-fourth').addEventListener('click', () => {
+  if (!activeGroupProfileGid) return;
+  if (isGroupAdmin(activeGroupProfileGid)) {
+    $('#gi-add-un').value = '';
+    renderGroupProfileScreen(activeGroupProfileGid);
+    $('#dlg-grp-add').showModal();
+  } else {
+    openPhoto(activeGroupProfileGid);
+  }
+});
+if ($('#gp-name-in')) {
+  $('#gp-name-in').addEventListener('input', () => {
+    giNameDirty = true;
+    const g = S.groups.get(activeGroupProfileGid) || {};
+    const v = $('#gp-name-in').value.trim();
+    if ($('#gp-name-save')) $('#gp-name-save').hidden = v.length < 2 || v === (g.name || '');
+  });
+  $('#gp-name-in').addEventListener('keydown', e => {
+    if (e.key === 'Enter') { e.preventDefault(); if ($('#gp-name-save') && !$('#gp-name-save').hidden) $('#gp-name-save').click(); }
+  });
+}
+if ($('#gp-name-save')) {
+  $('#gp-name-save').addEventListener('click', async () => {
+    if (!activeGroupProfileGid || !S.me) return;
+    const name = $('#gp-name-in').value.trim().slice(0, 50);
+    if (name.length < 2) return;
+    try {
+      await db.ref('groups/' + activeGroupProfileGid + '/name').set(name);
+      const g = S.groups.get(activeGroupProfileGid);
+      if (g) g.name = name;
+      giNameDirty = false;
+      $('#gp-name-save').hidden = true;
+      renderGroupProfileScreen(activeGroupProfileGid);
+      if (S.cur && S.cur.uid === activeGroupProfileGid) paintHeader();
+      schedule();
+      toast('Group name saved');
+    } catch (e) { onDenied(e); toast('Couldn’t update group name.', true); }
+  });
+}
+if ($('#gp-opt-pin-row')) $('#gp-opt-pin-row').addEventListener('click', e => {
+  if (e.target.tagName === 'INPUT') return;
+  if (activeGroupProfileGid) togglePinChat(activeGroupProfileGid);
+});
+if ($('#gp-opt-pin-cb')) $('#gp-opt-pin-cb').addEventListener('change', () => { if (activeGroupProfileGid) togglePinChat(activeGroupProfileGid); });
+if ($('#gp-opt-ttl-row')) $('#gp-opt-ttl-row').addEventListener('click', e => {
+  if (e.target.tagName === 'INPUT') return;
+  if (activeGroupProfileGid) toggleChatTtlModeForPeer(activeGroupProfileGid);
+});
+if ($('#gp-opt-ttl-cb')) $('#gp-opt-ttl-cb').addEventListener('change', () => { if (activeGroupProfileGid) toggleChatTtlModeForPeer(activeGroupProfileGid); });
+if ($('#gp-leave-del-row')) $('#gp-leave-del-row').addEventListener('click', async () => {
+  if (activeGroupProfileGid) {
+    const gid = activeGroupProfileGid;
+    await handleGroupLeaveOrDelete(gid);
+    if (!S.groups.has(gid) || !S.index.has(gid)) closeGroupProfileScreen();
+  }
+});
+
+/* ── Req 1: Full Separate Apple Messages-Style UserProfileScreen (#v-user-profile) ── */
 function seenLine(p) { return p ? (p.online ? 'Online' : (p.lastSeen ? 'Last seen ' + seenText(p.lastSeen) : '')) : ''; }
+function closeUserProfileScreen() {
+  activeProfileUid = null;
+  activeProfileHeartGlow = false;
+  const screen = $('#v-user-profile');
+  if (screen) screen.hidden = true;
+}
+function openCard(uid, heartGlow = false) {
+  if (!uid || !S.me) return;
+  if (isGroup(uid)) { openGroupInfo(uid); return; }
+  closePicker();
+  closeChatDropdown();
+  closeGroupProfileScreen();
+  activeProfileUid = uid;
+  activeProfileHeartGlow = !!heartGlow;
+  watchUser(uid);
+  watchPresence(uid);
+  watchStatus(uid);
+  ensureSent(uid);
+  if (!S.contacts.has(uid)) {
+    db.ref('presencePub/' + uid).once('value').then(s => {
+      if (s.val()) S.presencePub.set(uid, s.val());
+      if (activeProfileUid === uid) renderUserProfileScreen(uid);
+    }).catch(() => {});
+  }
+  const screen = $('#v-user-profile');
+  if (screen) screen.hidden = false;
+  renderUserProfileScreen(uid);
+}
+function renderUserProfileScreen(uid) {
+  if (!uid || activeProfileUid !== uid || !S.me) return;
+  const screen = $('#v-user-profile');
+  if (!screen || screen.hidden) return;
+  const u = S.users.get(uid) || { uid };
 function closeUserProfileScreen() {
   activeProfileUid = null;
   activeProfileHeartGlow = false;
@@ -3577,6 +4961,196 @@ if ($('#up-opt-block-row')) $('#up-opt-block-row').addEventListener('click', asy
     renderUserProfileScreen(u);
   }
 });
+  const stObj = S.statuses.get(uid);
+  const hasActiveSt = !!(stObj && stObj.ts && !expiredStatus(stObj.ts));
+  const stMeta = S.statusMeta.get(uid) || { views: {}, likes: {}, comments: [] };
+  const inDm = !!(S.cur && S.cur.uid === uid && (S.cur.partnerInChat || S.cur.typing));
+  const pres = S.contacts.has(uid) ? S.presence.get(uid) : (S.presence.get(uid) || S.presencePub.get(uid));
+  const online = !!(inDm || (pres && pres.online));
+  const rel = relOf(uid);
+  const isBlocked = S.blocked.has(uid);
+  const isPinned = !!((S.index.get(uid) || {}).pinned);
+  const cid = chatId(S.me.uid, uid);
+  const is24h = (chatTtlModes.get(cid) || (S.cur && S.cur.uid === uid ? S.cur.ttlMode : 'permanent')) === '24h';
+
+  const avWrap = $('#up-av-wrap');
+  if (avWrap) {
+    avWrap.textContent = '';
+    avWrap.classList.toggle('online-glow', online && !activeProfileHeartGlow);
+    avWrap.classList.toggle('heart-glow', !!activeProfileHeartGlow);
+    avWrap.classList.toggle('has-note', !!stTxt);
+    if (stTxt) {
+      const hb = document.createElement('button');
+      hb.type = 'button';
+      hb.className = 'prof-st-bubble lg-bubble';
+      hb.textContent = stTxt.replace(/^💭\s*/, '').trim();
+      hb.addEventListener('click', ev => {
+        ev.stopPropagation();
+        if (hasActiveSt) openStatusView(uid);
+      });
+      avWrap.appendChild(hb);
+    }
+    const avEl = avw(uid, 110);
+    avEl.addEventListener('click', () => openPhoto(uid));
+    avWrap.appendChild(avEl);
+  }
+
+  paintName($('#up-name'), uid);
+  $('#up-un').textContent = '@' + (u.username || 'member');
+
+  // Show ONLY "Online" when online, OR "Last seen ..." when offline (never both together!)
+  const seenPill = $('#up-seen-pill');
+  if (seenPill) {
+    seenPill.textContent = '';
+    const labelTxt = online
+      ? 'Online'
+      : (pres && pres.lastSeen ? 'Last seen ' + seenText(pres.lastSeen) : '');
+    seenPill.hidden = !labelTxt;
+    seenPill.classList.toggle('online', online);
+    if (labelTxt) {
+      if (online) {
+        const dot = document.createElement('span');
+        dot.className = 'up-seen-dot';
+        seenPill.appendChild(dot);
+      }
+      seenPill.appendChild(document.createTextNode(labelTxt));
+    }
+  }
+
+  // Quick Tiles
+  const pinTile = $('#up-tile-pin'), ttlTile = $('#up-tile-ttl');
+  if (pinTile) {
+    pinTile.classList.toggle('active', isPinned);
+    const sp = pinTile.querySelector('span');
+    if (sp) sp.textContent = isPinned ? 'pinned' : 'pin';
+  }
+  if (ttlTile) {
+    ttlTile.classList.toggle('active', is24h);
+    const sp = ttlTile.querySelector('span');
+    if (sp) sp.textContent = is24h ? '24h on' : '24h off';
+  }
+
+  // Active Status Card
+  const stCard = $('#up-status-card');
+  if (stCard) {
+    stCard.hidden = !hasActiveSt;
+    if (hasActiveSt) {
+      $('#up-status-time').textContent = seenText(stObj.ts);
+      $('#up-status-txt').textContent = stObj.type === 'image' ? 'Shared a status photo · Tap to view' : stObj.text;
+      const isLiked = !!(stMeta.likes && stMeta.likes[S.me.uid]);
+      const likesCnt = Object.values(stMeta.likes || {}).filter(Boolean).length;
+      const likePill = $('#up-status-like');
+      if (likePill) {
+        likePill.classList.toggle('liked', isLiked);
+        likePill.textContent = '💜 ' + (likesCnt > 0 ? likesCnt : (isLiked ? 'Liked' : 'Like'));
+      }
+      const cList = $('#up-cmt-list');
+      if (cList) {
+        cList.textContent = '';
+        const recent = (stMeta.comments || []).slice(-3);
+        cList.hidden = !recent.length;
+        recent.forEach(c => {
+          const d = document.createElement('div');
+          d.textContent = (c.name || nameOf(c.uid)) + ': ' + c.text;
+          cList.appendChild(d);
+        });
+      }
+    }
+  }
+
+  // Connection Actions Card
+  const connBox = $('#up-conn-btns');
+  if (connBox) {
+    connBox.textContent = '';
+    const mkBtn = (lbl, cls, fn) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'pbtn ' + cls;
+      b.textContent = lbl;
+      if (!fn) b.disabled = true;
+      else b.addEventListener('click', () => fn(uid));
+      return b;
+    };
+    if (rel === 'blocked') {
+      connBox.appendChild(mkBtn('Unblock ' + firstName(nameOf(uid)), 'line', unblockUser));
+    } else if (rel === 'contact') {
+      connBox.appendChild(mkBtn('Send Message', '', uId => { closeUserProfileScreen(); nav('#/u/' + encodeURIComponent(uId)); }));
+      connBox.appendChild(mkBtn('Remove Friend', 'warnline', removeFriend));
+    } else if (rel === 'incoming') {
+      connBox.appendChild(mkBtn('Accept', '', acceptReq));
+      connBox.appendChild(mkBtn('Decline', 'line', declineReq));
+    } else if (rel.startsWith('sent')) {
+      connBox.appendChild(mkBtn('Request Sent', 'ghost', null));
+      if (rel === 'sent:pending') connBox.appendChild(mkBtn('Cancel Request', 'line', cancelRequest));
+    } else {
+      connBox.appendChild(mkBtn('Add Friend', '', sendRequest));
+    }
+  }
+
+  // Chat Options Switches
+  if ($('#up-opt-pin-cb')) $('#up-opt-pin-cb').checked = isPinned;
+  if ($('#up-opt-ttl-cb')) $('#up-opt-ttl-cb').checked = is24h;
+  if ($('#up-opt-ttl-sub')) {
+    $('#up-opt-ttl-sub').textContent = is24h ? '24 hr timer · Auto-deletes after 24h' : 'Off · Messages stay permanently';
+  }
+
+  // Danger Card
+  const blkLbl = $('#up-opt-block-lbl');
+  if (blkLbl) {
+    blkLbl.textContent = (isBlocked ? 'Unblock ' : 'Block ') + firstName(nameOf(uid));
+    blkLbl.style.color = isBlocked ? 'var(--accent-text)' : 'var(--danger)';
+  }
+}
+
+if ($('#up-back')) $('#up-back').addEventListener('click', () => { triggerSingleTouchHaptic(8); closeUserProfileScreen(); });
+if ($('#up-tile-msg')) $('#up-tile-msg').addEventListener('click', () => { const u = activeProfileUid; closeUserProfileScreen(); if (u) nav('#/u/' + encodeURIComponent(u)); });
+if ($('#up-tile-pin')) $('#up-tile-pin').addEventListener('click', () => { if (activeProfileUid) togglePinChat(activeProfileUid); });
+if ($('#up-tile-ttl')) $('#up-tile-ttl').addEventListener('click', () => { if (activeProfileUid) toggleChatTtlModeForPeer(activeProfileUid); });
+if ($('#up-tile-photo')) $('#up-tile-photo').addEventListener('click', () => { if (activeProfileUid) openPhoto(activeProfileUid); });
+if ($('#up-status-box')) $('#up-status-box').addEventListener('click', e => {
+  if (e.target.closest('#up-status-like')) return;
+  if (activeProfileUid && S.statuses.has(activeProfileUid)) openStatusView(activeProfileUid);
+});
+if ($('#up-status-like')) $('#up-status-like').addEventListener('click', e => {
+  e.stopPropagation();
+  if (activeProfileUid) toggleStatusLike(activeProfileUid);
+});
+if ($('#up-cmt-send')) {
+  const sendUpCmt = async () => {
+    const inp = $('#up-cmt-in');
+    const txt = inp ? inp.value.trim() : '';
+    if (!txt || !activeProfileUid) return;
+    inp.value = '';
+    await addStatusComment(activeProfileUid, txt, true);
+  };
+  $('#up-cmt-send').addEventListener('click', sendUpCmt);
+  if ($('#up-cmt-in')) $('#up-cmt-in').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); sendUpCmt(); } });
+}
+if ($('#up-opt-pin-row')) $('#up-opt-pin-row').addEventListener('click', e => {
+  if (e.target.tagName === 'INPUT') return;
+  if (activeProfileUid) togglePinChat(activeProfileUid);
+});
+if ($('#up-opt-pin-cb')) $('#up-opt-pin-cb').addEventListener('change', () => { if (activeProfileUid) togglePinChat(activeProfileUid); });
+if ($('#up-opt-ttl-row')) $('#up-opt-ttl-row').addEventListener('click', e => {
+  if (e.target.tagName === 'INPUT') return;
+  if (activeProfileUid) toggleChatTtlModeForPeer(activeProfileUid);
+});
+if ($('#up-opt-ttl-cb')) $('#up-opt-ttl-cb').addEventListener('change', () => { if (activeProfileUid) toggleChatTtlModeForPeer(activeProfileUid); });
+if ($('#up-opt-del-row')) $('#up-opt-del-row').addEventListener('click', async () => {
+  const u = activeProfileUid; if (!u) return;
+  if (await ask('Delete chat with ' + nameOf(u) + '?', 'This will permanently clear all messages in this chat for both you and ' + firstName(nameOf(u)) + '.', 'Delete chat')) {
+    await deleteChatForBoth(u);
+    closeUserProfileScreen();
+  }
+});
+if ($('#up-opt-block-row')) $('#up-opt-block-row').addEventListener('click', async () => {
+  const u = activeProfileUid; if (!u) return;
+  if (S.blocked.has(u)) { await unblockUser(u); renderUserProfileScreen(u); return; }
+  if (await ask('Block ' + nameOf(u) + '?', 'They won’t be able to message you or send you requests, and they won’t see your photo, last seen or online status.', 'Block')) {
+    await blockUser(u);
+    renderUserProfileScreen(u);
+  }
+});
 $('#card-x').addEventListener('click', () => $('#dlg-card').close());
 $('#dlg-card').addEventListener('click', e => { if (e.target.id === 'dlg-card') $('#dlg-card').close(); });
 
@@ -3595,9 +5169,11 @@ function paintPeople() {
   reqEntries.forEach(({ u }) => {
     const stTxt = activeStatusText(u.uid);
     rl.appendChild(personRow(u, '@' + (u.username || 'unknown') + (stTxt ? ' · ' + stTxt : '')));
+    rl.appendChild(personRow(u, '@' + (u.username || 'unknown') + (stTxt ? ' · ' + stTxt : '')));
   });
 
   const fl = $('#fr-list'); fl.textContent = '';
+  const allFriends = [...S.contacts.keys()].map(id => { watchUser(id); return S.users.get(id) || { uid: id, name: 'Member', username: '' }; }).filter(u => u && !S.blocked.has(u.uid) && !S.disabled.has(u.uid));
   const allFriends = [...S.contacts.keys()].map(id => { watchUser(id); return S.users.get(id) || { uid: id, name: 'Member', username: '' }; }).filter(u => u && !S.blocked.has(u.uid) && !S.disabled.has(u.uid));
   const friends = allFriends.filter(match)
     .sort((a, b) => (isOnline(b.uid) - isOnline(a.uid)) || (a.name || '').localeCompare(b.name || ''));
@@ -3611,6 +5187,7 @@ function paintPeople() {
   }
   friends.forEach(u => {
     const stTxt = activeStatusText(u.uid);
+    const sub = '@' + (u.username || '') + (isOnline(u.uid) ? ' · Online' : '') + (stTxt ? ' · ' + stTxt : '');
     const sub = '@' + (u.username || '') + (isOnline(u.uid) ? ' · Online' : '') + (stTxt ? ' · ' + stTxt : '');
     fl.appendChild(personRow(u, sub));
   });
@@ -3645,6 +5222,13 @@ function openPhoto(uid) {
   $('#dlg-photo').showModal();
 }
 document.addEventListener('click', e => {
+  const cAv = e.target.closest('#c-av .avw');
+  if (cAv && S.cur) {
+    if (isGroup(S.cur.uid)) openGroupInfo(S.cur.uid);
+    else openCard(S.cur.uid, !!msgsEl.querySelector('.msg.heart-spotlight'));
+    return;
+  }
+  const a = e.target.closest('.pcard .avw');
   const cAv = e.target.closest('#c-av .avw');
   if (cAv && S.cur) {
     if (isGroup(S.cur.uid)) openGroupInfo(S.cur.uid);
@@ -3786,6 +5370,7 @@ function renderBadges() {                       // everyone, tap a person to man
     const s = document.createElement('span'); s.className = 'rprev';
     s.textContent = (u.username ? '@' + u.username : 'no username yet') +
       (meta && meta.loc ? ' · ' + meta.loc : '') +
+      (meta && meta.loc ? ' · ' + meta.loc : '') +
       (S.disabled.has(u.uid) ? ' · login disabled' : '') +
       (S.passes.has(u.uid) ? ' · can change username' : '');
     body.append(n, s); r.append(avw(u.uid, 44), body); list.appendChild(r);
@@ -3805,6 +5390,7 @@ function paintAdminCard() {
   if (meta && (meta.loc || meta.dev || meta.ip)) {
     const line1 = document.createElement('strong');
     line1.textContent = 'Last login: ' + (meta.loc || 'Unknown location');
+    line1.textContent = 'Last login: ' + (meta.loc || 'Unknown location');
     locBox.appendChild(line1);
     const details = [meta.ip ? 'IP: ' + meta.ip : '', meta.dev || '', meta.tz || ''].filter(Boolean).join(' · ');
     if (details) {
@@ -3815,9 +5401,11 @@ function paintAdminCard() {
     if (meta.ts) {
       const line3 = document.createElement('span');
       line3.textContent = 'Logged in ' + seenText(meta.ts);
+      line3.textContent = 'Logged in ' + seenText(meta.ts);
       locBox.appendChild(line3);
     }
   } else {
+    locBox.textContent = 'Last login location will appear after this user next opens Cognito.';
     locBox.textContent = 'Last login location will appear after this user next opens Cognito.';
   }
 
@@ -3956,6 +5544,40 @@ function syncIcebreaker() {
     icebreakerEl.append(sp, h3, p, row);
   }
 }
+const icebreakerEl = $('#empty-icebreaker');
+function clearRows() {
+  while (msgsEl.lastChild && msgsEl.lastChild !== moreWrap && msgsEl.lastChild !== icebreakerEl) {
+    msgsEl.lastChild.remove();
+  }
+}
+function syncIcebreaker() {
+  if (!icebreakerEl) return;
+  const c = S.cur;
+  if (!c || !c.ready) { icebreakerEl.hidden = true; return; }
+  const visibleCount = c.msgs.filter(m => !c.hidden.has(m.key) && !expired(m.timestamp, c.cid)).length;
+  if (visibleCount > 0) { icebreakerEl.hidden = true; return; }
+  icebreakerEl.hidden = false;
+  if (icebreakerEl.dataset.uid !== c.uid) {
+    icebreakerEl.dataset.uid = c.uid;
+    icebreakerEl.innerHTML = '';
+    const sp = document.createElement('div'); sp.style.fontSize = '28px'; sp.textContent = '✨';
+    const h3 = document.createElement('h3'); h3.textContent = 'Say hello to ' + firstName(nameOf(c.uid)) + '!';
+    const p = document.createElement('p'); p.textContent = 'Tap a quick icebreaker below or send a purple heart 💜 and hold it together.';
+    const row = document.createElement('div'); row.className = 'icebreaker-chips';
+    ['💜', 'Hey! 👋', 'What’s up? ✨'].forEach(chipTxt => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'icebreaker-chip';
+      btn.textContent = chipTxt;
+      btn.addEventListener('click', () => {
+        triggerSingleTouchHaptic(12);
+        sendQuickText(chipTxt);
+      });
+      row.appendChild(btn);
+    });
+    icebreakerEl.append(sp, h3, p, row);
+  }
+}
 
 function openChat(uid) {
   if (S.cur && S.cur.uid === uid) { markRead(); return; }
@@ -3976,8 +5598,25 @@ function openChat(uid) {
   }
   $('#chat-empty').hidden = true; $('#conv').hidden = false;
   clearRows(); moreWrap.hidden = true; if (icebreakerEl) icebreakerEl.hidden = true; $('#jump').hidden = true; clearCtxBar();
+  clearRows(); moreWrap.hidden = true; if (icebreakerEl) icebreakerEl.hidden = true; $('#jump').hidden = true; clearCtxBar();
   paintHeader();
   $('#in').value = ''; autosize();
+
+  // Req 3: Immediately hydrate cached messages from Phone Memory / LocalStorage (0ms wait!)
+  const cachedMsgs = loadChatMessagesFromPhoneMemorySync(cid);
+  if (cachedMsgs.length) {
+    cachedMsgs.forEach(m => {
+      if (!c.keys.has(m.key)) {
+        c.keys.add(m.key);
+        c.queue.push({ ...m, _live: false });
+      }
+    });
+    flush();
+    msgsEl.style.opacity = '1';
+    toBottom();
+  } else {
+    msgsEl.style.opacity = '1';
+  }
 
   // Req 3: Immediately hydrate cached messages from Phone Memory / LocalStorage (0ms wait!)
   const cachedMsgs = loadChatMessagesFromPhoneMemorySync(cid);
@@ -4000,9 +5639,11 @@ function openChat(uid) {
   const q = db.ref(base + '/messages').orderByChild('timestamp').limitToLast(PAGE);
   on(q, 'child_added', s => {
     if (s.key && (s.key.startsWith('cs_') || s.key.startsWith('csv_'))) return;
+    if (s.key && (s.key.startsWith('cs_') || s.key.startsWith('csv_'))) return;
     const m = s.val(); if (!m || c.keys.has(s.key)) return;
     c.keys.add(s.key); m.key = s.key;
     if (typeof m.timestamp !== 'number') m.timestamp = Date.now();
+    if (expired(m.timestamp, c.cid)) return;
     if (expired(m.timestamp, c.cid)) return;
     m._live = c.ready;
     c.queue.push(m);
@@ -4014,9 +5655,11 @@ function openChat(uid) {
     if (m.del && !old.del) {                      // deleted for everyone → turn it into a tombstone
       ['text', 'th', 'iw', 'ih', 'replyTo', 'edited'].forEach(k => delete old[k]); old.del = true;
       imgCache.delete(c.base + '/' + s.key); rerender(); saveChatMessagesToPhoneMemory(c.cid, c.msgs); return;
+      imgCache.delete(c.base + '/' + s.key); rerender(); saveChatMessagesToPhoneMemory(c.cid, c.msgs); return;
     }
     if (m.edited && (m.text !== old.text || !old.edited)) {
       old.text = m.text; old.edited = true;
+      rerender(); saveChatMessagesToPhoneMemory(c.cid, c.msgs); return;
       rerender(); saveChatMessagesToPhoneMemory(c.cid, c.msgs); return;
     }
     if (old.timestamp === m.timestamp) return;    // server confirmed its timestamp
@@ -4024,12 +5667,14 @@ function openChat(uid) {
     const row = c.els.get(s.key);
     if (row) { row.dataset.ts = m.timestamp; row.querySelector('time').textContent = fmtTime(m.timestamp); tickState(row); }
     saveChatMessagesToPhoneMemory(c.cid, c.msgs);
+    saveChatMessagesToPhoneMemory(c.cid, c.msgs);
   });
   on(q, 'child_removed', s => {
     if (!c.keys.has(s.key)) return;
     c.keys.delete(s.key);
     c.msgs = c.msgs.filter(x => x.key !== s.key);
     imgCache.delete(c.base + '/' + s.key);
+    if (c.ready) { rerender(); syncIcebreaker(); saveChatMessagesToPhoneMemory(c.cid, c.msgs); }
     if (c.ready) { rerender(); syncIcebreaker(); saveChatMessagesToPhoneMemory(c.cid, c.msgs); }
   });
   q.once('value').then(s => {
@@ -4040,11 +5685,14 @@ function openChat(uid) {
     c.ready = true;
     syncIcebreaker();
     saveChatMessagesToPhoneMemory(c.cid, c.msgs);
+    syncIcebreaker();
+    saveChatMessagesToPhoneMemory(c.cid, c.msgs);
     toBottom();
     msgsEl.style.opacity = '1';
     raf(() => { if (S.cur === c) toBottom(); });
     markRead();
     purgeChat(c.base); scheduleHousekeeping();
+  }).catch(e => { c.ready = true; syncIcebreaker(); msgsEl.style.opacity = '1'; onDenied(e); });
   }).catch(e => { c.ready = true; syncIcebreaker(); msgsEl.style.opacity = '1'; onDenied(e); });
 
   // reactions (per-message deltas + mutual heart-hold sync h_<key>), partner typing, partner read-time
@@ -4092,6 +5740,7 @@ function openChat(uid) {
     const pb = $('#pin-bar');
     if (c.pinnedMsg && c.pinnedMsg.text) {
       $('#pin-bar-txt').textContent = formatMessagePreview(c.pinnedMsg.text);
+      $('#pin-bar-txt').textContent = formatMessagePreview(c.pinnedMsg.text);
       pb.hidden = false;
     } else {
       pb.hidden = true;
@@ -4118,6 +5767,7 @@ $('#pin-bar-x').addEventListener('click', e => {
 });
 $('#c-who').addEventListener('click', () => {
   const c = S.cur; if (!c) return;
+  if (isGroup(c.uid)) openGroupInfo(c.uid); else openCard(c.uid, !!msgsEl.querySelector('.msg.heart-spotlight'));
   if (isGroup(c.uid)) openGroupInfo(c.uid); else openCard(c.uid, !!msgsEl.querySelector('.msg.heart-spotlight'));
 });
 
@@ -4193,6 +5843,7 @@ function paintHeader() {
   let hb = slot.querySelector('.prof-st-bubble');
   const stTxt = !isGroup(c.uid) ? activeStatusText(c.uid) : '';
   slot.classList.toggle('has-note', !!stTxt);
+  slot.classList.toggle('has-note', !!stTxt);
   if (stTxt) {
     if (!hb) {
       hb = document.createElement('button');
@@ -4210,23 +5861,37 @@ function paintHeader() {
 function paintStatus() {
   const c = S.cur; if (!c) return;
   const el = $('#c-status'), whoEl = $('#c-who');
+  const el = $('#c-status'), whoEl = $('#c-who');
   syncTypingRow();
   const cAv = $('#c-av');
+  // Stationary Name Tag Pill — ONLY the name is shown (nothing below the name!)
+  if (el) { el.textContent = ''; el.hidden = true; }
   // Stationary Name Tag Pill — ONLY the name is shown (nothing below the name!)
   if (el) { el.textContent = ''; el.hidden = true; }
   if (isGroup(c.uid)) {
     if (cAv) cAv.classList.remove('online-glow', 'indm-glow');
     if (whoEl) whoEl.classList.remove('online-pill', 'indm-pill');
     if (activeGroupProfileGid === c.uid) renderGroupProfileScreen(c.uid);
+    if (whoEl) whoEl.classList.remove('online-pill', 'indm-pill');
+    if (activeGroupProfileGid === c.uid) renderGroupProfileScreen(c.uid);
     return;
   }
   const p = S.presence.get(c.uid) || S.presencePub.get(c.uid) || {};
+  const p = S.presence.get(c.uid) || S.presencePub.get(c.uid) || {};
   const inDm = !!(c.partnerInChat || c.typing);
+  const online = !!(isEffectiveOnline(c.uid, p) || inDm);
   const online = !!(isEffectiveOnline(c.uid, p) || inDm);
   if (cAv) {
     cAv.classList.toggle('online-glow', online);
     cAv.classList.remove('indm-glow');
+    cAv.classList.toggle('online-glow', online);
+    cAv.classList.remove('indm-glow');
   }
+  if (whoEl) {
+    whoEl.classList.toggle('online-pill', online);
+    whoEl.classList.remove('indm-pill');
+  }
+  if (activeProfileUid === c.uid) renderUserProfileScreen(c.uid);
   if (whoEl) {
     whoEl.classList.toggle('online-pill', online);
     whoEl.classList.remove('indm-pill');
@@ -4244,6 +5909,7 @@ function rerender() {                           // rebuild the rows (after a del
   c.msgs.forEach(m => { if (c.hidden.has(m.key)) return; build(m, prev, frag); prev = m; });
   msgsEl.appendChild(frag);
   syncIcebreaker();
+  syncIcebreaker();
   if (bottom) toBottom(); else msgsEl.scrollTop = msgsEl.scrollHeight - dist;
 }
 function scheduleFlush() { const c = S.cur; if (c && !c.raf) c.raf = raf(() => { c.raf = 0; flush(); }); }
@@ -4255,7 +5921,13 @@ function flush() {
   items.forEach(m => { const prev = lastVisible(c); c.msgs.push(m); if (!c.hidden.has(m.key)) build(m, prev, frag); });
   msgsEl.appendChild(frag);
   syncIcebreaker();
+  syncIcebreaker();
   syncTypingRow();
+  if (c.ready) saveChatMessagesToPhoneMemory(c.cid, c.msgs);
+  if (stick) {
+    toBottom();
+    setTimeout(() => { if (S.cur === c && stick) toBottom(); }, 45);
+  }
   if (c.ready) saveChatMessagesToPhoneMemory(c.cid, c.msgs);
   if (stick) {
     toBottom();
@@ -4316,8 +5988,56 @@ function build(m, prev, parent) {
       qw.textContent = m.replyTo.uid === S.me.uid ? 'You' : nameOf(m.replyTo.uid);
       const qt = document.createElement('span'); qt.className = 'qr-txt';
       qt.textContent = formatMessagePreview(m.replyTo.text, true);
+      qt.textContent = formatMessagePreview(m.replyTo.text, true);
       qr.append(qw, qt); b.appendChild(qr);
     }
+    const pollPayload = !m.del && isPollMessage(m.text) ? parsePollPayload(m.text) : null;
+    const callPayload = !m.del && isCallMessage(m.text) ? parseCallPayload(m.text) : null;
+    const is1xPhoto = !m.del && isOneTimePhotoMessage(m.text, m.th);
+    if (pollPayload) {
+      b.classList.add('poll-bub');
+      row.dataset.poll = '1';
+      buildPollCardDOM(b, m, pollPayload);
+    } else if (callPayload) {
+      row.dataset.call = '1';
+      const callWrap = document.createElement('div');
+      callWrap.style.cssText = 'display:flex;align-items:center;gap:10px;padding:4px 2px;cursor:pointer;';
+      const icBox = document.createElement('span');
+      icBox.style.cssText = 'width:34px;height:34px;border-radius:50%;background:rgba(255,255,255,0.14);display:grid;place-items:center;font-size:16px;';
+      icBox.textContent = callPayload.callType === 'video' ? '📹' : '📞';
+      const txtCol = document.createElement('div');
+      txtCol.style.cssText = 'display:flex;flex-direction:column;gap:1px;';
+      const t1 = document.createElement('strong');
+      t1.style.fontSize = '14px';
+      t1.textContent = callPayload.callType === 'video' ? 'Video Call' : 'Voice Call';
+      const t2 = document.createElement('span');
+      t2.style.cssText = 'font-size:12px;opacity:0.78;';
+      t2.textContent = formatMessagePreview(m.text);
+      txtCol.append(t1, t2);
+      callWrap.append(icBox, txtCol);
+      callWrap.addEventListener('click', ev => {
+        ev.stopPropagation();
+        if (window.__cognitoStartCall && S.cur && !isGroup(S.cur.uid)) {
+          window.__cognitoStartCall(S.cur.uid, callPayload.callType);
+        }
+      });
+      b.appendChild(callWrap);
+    } else if (is1xPhoto) {
+      row.dataset.onetime = '1';
+      const opened = isOneTimePhotoOpened(m.key, c.reacts[m.key]);
+      const pill = document.createElement('div');
+      pill.className = 'one-time-pill' + (opened ? ' opened' : '');
+      pill.innerHTML = '<span class="one-time-badge">1×</span><span style="font-weight:700;font-size:14px">' + (opened ? 'Opened' : 'Photo · Tap to view once') + '</span>';
+      pill.addEventListener('click', ev => {
+        ev.stopPropagation();
+        if (isOneTimePhotoOpened(m.key, c.reacts[m.key])) {
+          toast('This one-time photo has already been viewed.');
+          return;
+        }
+        openImage(m.key, true);
+      });
+      b.appendChild(pill);
+    } else if (safeImgSrc(m.th)) {                         // photo message: small preview now, full photo on tap
     const pollPayload = !m.del && isPollMessage(m.text) ? parsePollPayload(m.text) : null;
     const callPayload = !m.del && isCallMessage(m.text) ? parseCallPayload(m.text) : null;
     const is1xPhoto = !m.del && isOneTimePhotoMessage(m.text, m.th);
@@ -4416,10 +6136,56 @@ function build(m, prev, parent) {
         lastTapAt = now;
       }
     }, { passive: false });
+        const displayHeart = String(m.text || '💜')
+          .replace(/❤️/g, '💜')
+          .replace(/❤/g, '💜')
+          .replace(/♥️/g, '💜')
+          .replace(/♥/g, '💜');
+        const bigEmo = document.createElement('span');
+        bigEmo.className = 'heart-big-emo';
+        bigEmo.textContent = displayHeart;
+        b.appendChild(bigEmo);
+      } else {
+        linkify(b, m.text || '');
+      }
+    }
+  }
+  // Req 12: Double-tap purple heart burst animation & reaction on any non-heart, non-poll message bubble
+  if (!m.del && row.dataset.heart !== '1' && row.dataset.poll !== '1') {
+    let lastTapAt = 0;
+    const triggerDoubleTapHeart = () => {
+      triggerSingleTouchHaptic(16);
+      const burst = document.createElement('span');
+      burst.className = 'dbl-heart-burst';
+      burst.textContent = '💜';
+      b.style.position = 'relative';
+      b.appendChild(burst);
+      setTimeout(() => burst.remove(), 860);
+      toggleReact(m.key, '💜');
+    };
+    b.addEventListener('dblclick', e => {
+      e.preventDefault();
+      e.stopPropagation();
+      triggerDoubleTapHeart();
+    });
+    b.addEventListener('touchend', e => {
+      const now = Date.now();
+      if (now - lastTapAt < 280 && now - lastTapAt > 30) {
+        e.preventDefault();
+        lastTapAt = 0;
+        triggerDoubleTapHeart();
+      } else {
+        lastTapAt = now;
+      }
+    }, { passive: false });
   }
   const meta = document.createElement('span'); meta.className = 'meta';
   if (row.dataset.poll === '1') meta.hidden = true;
+  if (row.dataset.poll === '1') meta.hidden = true;
   if (m.edited && !m.del) { const ed = document.createElement('em'); ed.className = 'ed-tag'; ed.textContent = 'edited'; meta.appendChild(ed); }
+  const t = document.createElement('time');
+  t.textContent = row.dataset.heart === '1' ? ('Hold 💜 · ' + fmtTime(m.timestamp)) : fmtTime(m.timestamp);
+  meta.appendChild(t);
   const t = document.createElement('time');
   t.textContent = row.dataset.heart === '1' ? ('Hold 💜 · ' + fmtTime(m.timestamp)) : fmtTime(m.timestamp);
   meta.appendChild(t);
@@ -4466,6 +6232,7 @@ function tickState(row, isLatestMine) {
     ? 'Not Delivered · Tap to retry'
     : st === 'pend'
       ? 'Sending…'
+      : (isLatestMine ? (st === 'seen' ? 'Seen ✨' : 'Delivered') : '');
       : (isLatestMine ? (st === 'seen' ? 'Seen ✨' : 'Delivered') : '');
   const stateSig = st + '|' + (showLabel ? '1' : '0') + '|' + label;
   if (k.dataset.sig !== stateSig) {
@@ -4613,12 +6380,138 @@ function sendPollMessage(question, options) {
   clearCtxBar();
   post({ text: encodedText, replyTo, customPreview: 'Poll: ' + cleanQ.slice(0, 90) });
 }
+function buildPollCardDOM(b, m, poll) {
+  const card = document.createElement('div');
+  card.className = 'poll-card';
+  card.dataset.msgKey = m.key;
+
+  const hdr = document.createElement('div');
+  hdr.className = 'poll-hdr';
+  const badge = document.createElement('span');
+  badge.className = 'poll-badge';
+  badge.innerHTML = '<svg class="ic" style="width:13px;height:13px"><use href="#i-poll"/></svg><span>POLL</span>';
+  const votesCnt = document.createElement('span');
+  votesCnt.className = 'poll-votes-cnt';
+  votesCnt.textContent = '0 votes';
+  hdr.append(badge, votesCnt);
+
+  const qEl = document.createElement('div');
+  qEl.className = 'poll-q';
+  qEl.textContent = poll.question;
+
+  const optsWrap = document.createElement('div');
+  optsWrap.className = 'poll-opts';
+  poll.options.forEach((optText, idx) => {
+    const optBtn = document.createElement('button');
+    optBtn.type = 'button';
+    optBtn.className = 'poll-opt';
+    optBtn.dataset.idx = String(idx);
+    optBtn.innerHTML =
+      '<span class="poll-opt-fill" style="width:0%"></span>' +
+      '<span class="poll-opt-row">' +
+        '<span class="poll-opt-radio"><svg class="ic" style="width:12px;height:12px"><use href="#i-check"/></svg></span>' +
+        '<span class="poll-opt-txt"></span>' +
+        '<span class="poll-opt-pct" hidden>0%</span>' +
+      '</span>';
+    optBtn.querySelector('.poll-opt-txt').textContent = optText;
+    optBtn.addEventListener('click', ev => {
+      ev.stopPropagation();
+      triggerSingleTouchHaptic(12);
+      voteOnPoll(m.key, idx);
+    });
+    optsWrap.appendChild(optBtn);
+  });
+
+  const foot = document.createElement('div');
+  foot.className = 'poll-foot';
+  const hint = document.createElement('span');
+  hint.className = 'poll-hint';
+  hint.textContent = 'Tap an option to vote';
+  const tm = document.createElement('span');
+  tm.className = 'poll-time';
+  tm.textContent = fmtTime(m.timestamp);
+  foot.append(hint, tm);
+
+  card.append(hdr, qEl, optsWrap, foot);
+  b.appendChild(card);
+}
+function syncPollCardVotes(row, key) {
+  const c = S.cur; if (!c || !S.me) return;
+  const card = row.querySelector('.poll-card');
+  if (!card) return;
+  const rawReacts = c.reacts[key] || {};
+  const pollVotes = Object.entries(rawReacts).filter(([, v]) => typeof v === 'string' && v.startsWith('poll_'));
+  const totalVotes = pollVotes.length;
+  const myVoteStr = rawReacts[S.me.uid];
+  const myVotedIdx = (typeof myVoteStr === 'string' && myVoteStr.startsWith('poll_'))
+    ? parseInt(myVoteStr.slice(5), 10)
+    : -1;
+
+  const votesCntEl = card.querySelector('.poll-votes-cnt');
+  if (votesCntEl) votesCntEl.textContent = totalVotes + (totalVotes === 1 ? ' vote' : ' votes');
+
+  $$('.poll-opt', card).forEach(optBtn => {
+    const idx = parseInt(optBtn.dataset.idx, 10);
+    const votesForOpt = pollVotes.filter(([, v]) => v === 'poll_' + idx).length;
+    const ratio = totalVotes > 0 ? Math.min(1, Math.max(0, votesForOpt / totalVotes)) : 0;
+    const pct = Math.round(ratio * 100);
+    const isSel = myVotedIdx === idx;
+    optBtn.classList.toggle('selected', isSel);
+    const fill = optBtn.querySelector('.poll-opt-fill');
+    if (fill) fill.style.width = pct + '%';
+    const pctEl = optBtn.querySelector('.poll-opt-pct');
+    if (pctEl) {
+      pctEl.hidden = totalVotes === 0;
+      pctEl.textContent = pct + '%';
+    }
+  });
+
+  const hintEl = card.querySelector('.poll-hint');
+  if (hintEl) hintEl.textContent = myVotedIdx >= 0 ? 'Tap to change vote' : 'Tap an option to vote';
+}
+function voteOnPoll(msgKey, optionIndex) {
+  const c = S.cur;
+  if (!c || !S.me || !msgKey || optionIndex < 0 || optionIndex > 3) return;
+  const voteVal = 'poll_' + optionIndex;
+  const curMap = { ...(c.reacts[msgKey] || {}) };
+  const currentVote = curMap[S.me.uid];
+  const ref = db.ref(c.base + '/reactions/' + msgKey + '/' + S.me.uid);
+  if (currentVote === voteVal) {
+    delete curMap[S.me.uid];
+    c.reacts[msgKey] = curMap;
+    ref.remove().catch(onDenied);
+  } else {
+    curMap[S.me.uid] = voteVal;
+    c.reacts[msgKey] = curMap;
+    ref.set(voteVal).catch(onDenied);
+  }
+  paintReacts(msgKey);
+}
+function sendPollMessage(question, options) {
+  const c = S.cur;
+  if (!c || !S.me) return;
+  const cleanQ = String(question || '').trim().slice(0, 160);
+  const cleanOpts = [...new Set((options || []).map(o => String(o || '').trim().slice(0, 80)).filter(Boolean))].slice(0, 4);
+  if (!cleanQ || cleanOpts.length < 2) {
+    toast('Enter a question and at least 2 options.', true);
+    return;
+  }
+  const encodedText = POLL_PREFIX + JSON.stringify({ q: cleanQ, opts: cleanOpts });
+  const replyTo = c.replyingTo;
+  clearCtxBar();
+  post({ text: encodedText, replyTo, customPreview: 'Poll: ' + cleanQ.slice(0, 90) });
+}
 function paintReacts(key) {
   const c = S.cur; if (!c) return;
   const row = c.els.get(key); if (!row) return;
   if (row.classList.contains('gone')) { row.querySelector('.reacts').hidden = true; return; }
   if (row.dataset.poll === '1') syncPollCardVotes(row, key);
+  if (row.dataset.poll === '1') syncPollCardVotes(row, key);
   const box = row.querySelector('.reacts'), counts = {};
+  Object.entries(c.reacts[key] || {}).forEach(([u, e]) => {
+    if (typeof e === 'string' && e.startsWith('poll_')) return;
+    (counts[e] = counts[e] || []).push(u);
+  });
   Object.entries(c.reacts[key] || {}).forEach(([u, e]) => {
     if (typeof e === 'string' && e.startsWith('poll_')) return;
     (counts[e] = counts[e] || []).push(u);
@@ -4676,9 +6569,21 @@ function markRead() {
 
 /* ── composer (Req 11 & 12: Enhanced with 1-Tap Purple Heart Button) ── */
 const inEl = $('#in'), sendBtn = $('#send'), sendHeartBtn = $('#send-heart');
+/* ── composer (Req 11 & 12: Enhanced with 1-Tap Purple Heart Button) ── */
+const inEl = $('#in'), sendBtn = $('#send'), sendHeartBtn = $('#send-heart');
 function autosize() {
   inEl.style.height = 'auto';
   inEl.style.height = Math.min(inEl.scrollHeight, 120) + 'px';
+  const hasTxt = !!inEl.value.trim();
+  sendBtn.disabled = !hasTxt;
+  sendBtn.hidden = !hasTxt;
+  if (sendHeartBtn) sendHeartBtn.hidden = hasTxt;
+}
+function sendQuickText(txt) {
+  if (!S.cur) return;
+  inEl.value = txt;
+  autosize();
+  send();
   const hasTxt = !!inEl.value.trim();
   sendBtn.disabled = !hasTxt;
   sendBtn.hidden = !hasTxt;
@@ -4706,8 +6611,17 @@ inEl.addEventListener('keydown', e => {
 });
 inEl.addEventListener('focus', () => { setTimeout(() => { toBottom(); }, 220); });
 if (window.visualViewport) visualViewport.addEventListener('resize', () => { if (S.cur) toBottom(); });
+inEl.addEventListener('focus', () => { setTimeout(() => { toBottom(); }, 220); });
+if (window.visualViewport) visualViewport.addEventListener('resize', () => { if (S.cur) toBottom(); });
 sendBtn.addEventListener('pointerdown', e => e.preventDefault());       // keep keyboard open
 sendBtn.addEventListener('click', () => send());
+if (sendHeartBtn) {
+  sendHeartBtn.addEventListener('pointerdown', e => e.preventDefault());
+  sendHeartBtn.addEventListener('click', () => {
+    triggerSingleTouchHaptic(14);
+    sendQuickText('💜');
+  });
+}
 if (sendHeartBtn) {
   sendHeartBtn.addEventListener('pointerdown', e => e.preventDefault());
   sendHeartBtn.addEventListener('click', () => {
@@ -4728,6 +6642,7 @@ function startReply(m) {
   c.replyingTo = {
     key: m.key,
     uid: m.uid,
+    text: formatMessagePreview(m.text, !!m.th).slice(0, 140),
     text: formatMessagePreview(m.text, !!m.th).slice(0, 140),
   };
   $('#ctx-title').textContent = 'Replying to ' + (m.uid === S.me.uid ? 'yourself' : nameOf(m.uid));
@@ -4801,6 +6716,7 @@ async function post(p) {
   if (prefs.notif && 'Notification' in window && Notification.permission === 'default') Notification.requestPermission().catch(() => {});
 
   const key = db.ref(c.base + '/messages').push().key;
+  const me = S.me.uid, other = c.uid, preview = (p.customPreview || (p.img ? '📷 ' + (text || 'Photo') : formatMessagePreview(text))).slice(0, 120);
   const me = S.me.uid, other = c.uid, preview = (p.customPreview || (p.img ? '📷 ' + (text || 'Photo') : formatMessagePreview(text))).slice(0, 120);
   c.pending.add(key);
   const msg = { uid: me, timestamp: TS }, up = {};
@@ -4987,6 +6903,83 @@ if ($('#poll-send-btn')) {
     sendPollMessage(q, validOpts);
   });
 }
+let pollOptionsState = ['', ''];
+function renderPollModalOptions() {
+  const box = $('#poll-opts-box');
+  const lbl = $('#poll-opts-lbl');
+  const addBtn = $('#poll-add-opt');
+  if (!box) return;
+  if (lbl) lbl.textContent = 'OPTIONS (' + pollOptionsState.length + '/4)';
+  if (addBtn) addBtn.hidden = pollOptionsState.length >= 4;
+  box.textContent = '';
+  pollOptionsState.forEach((val, idx) => {
+    const row = document.createElement('div');
+    row.className = 'poll-create-opt-row';
+    const inp = document.createElement('input');
+    inp.type = 'text';
+    inp.maxLength = 70;
+    inp.placeholder = 'Option ' + (idx + 1);
+    inp.value = val;
+    inp.addEventListener('input', () => {
+      pollOptionsState[idx] = inp.value;
+      syncPollSubmitBtn();
+    });
+    row.appendChild(inp);
+    if (pollOptionsState.length > 2) {
+      const rm = document.createElement('button');
+      rm.type = 'button';
+      rm.className = 'icon poll-rm-opt';
+      rm.setAttribute('aria-label', 'Remove option');
+      rm.innerHTML = '<svg class="ic" style="width:16px;height:16px"><use href="#i-x"/></svg>';
+      rm.addEventListener('click', () => {
+        pollOptionsState.splice(idx, 1);
+        renderPollModalOptions();
+        syncPollSubmitBtn();
+      });
+      row.appendChild(rm);
+    }
+    box.appendChild(row);
+  });
+}
+function syncPollSubmitBtn() {
+  const q = ($('#poll-q-in') ? $('#poll-q-in').value.trim() : '');
+  const validOpts = [...new Set(pollOptionsState.map(s => s.trim()).filter(Boolean))];
+  if ($('#poll-send-btn')) $('#poll-send-btn').disabled = !(q.length > 0 && validOpts.length >= 2);
+}
+function openCreatePollModal() {
+  if (!S.cur || !$('#dlg-poll-create')) return;
+  triggerSingleTouchHaptic(10);
+  pollOptionsState = ['', ''];
+  if ($('#poll-q-in')) $('#poll-q-in').value = '';
+  renderPollModalOptions();
+  syncPollSubmitBtn();
+  $('#dlg-poll-create').showModal();
+  if ($('#poll-q-in')) $('#poll-q-in').focus();
+}
+if ($('#poll-btn')) $('#poll-btn').addEventListener('click', openCreatePollModal);
+if ($('#poll-x')) $('#poll-x').addEventListener('click', () => $('#dlg-poll-create').close());
+if ($('#poll-no')) $('#poll-no').addEventListener('click', () => $('#dlg-poll-create').close());
+if ($('#poll-q-in')) $('#poll-q-in').addEventListener('input', syncPollSubmitBtn);
+if ($('#poll-add-opt')) {
+  $('#poll-add-opt').addEventListener('click', () => {
+    if (pollOptionsState.length < 4) {
+      triggerSingleTouchHaptic(8);
+      pollOptionsState.push('');
+      renderPollModalOptions();
+      syncPollSubmitBtn();
+    }
+  });
+}
+if ($('#poll-send-btn')) {
+  $('#poll-send-btn').addEventListener('click', () => {
+    const q = ($('#poll-q-in') ? $('#poll-q-in').value.trim() : '');
+    const validOpts = [...new Set(pollOptionsState.map(s => s.trim()).filter(Boolean))];
+    if (!q || validOpts.length < 2) return;
+    triggerSingleTouchHaptic(12);
+    $('#dlg-poll-create').close();
+    sendPollMessage(q, validOpts);
+  });
+}
 $('#img-file').addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; pickImage(f); });
 inEl.addEventListener('paste', e => {                       // paste a screenshot or copied image (desktop)
   const f = [...((e.clipboardData && e.clipboardData.files) || [])].find(x => /^image\//.test(x.type));
@@ -5006,11 +6999,32 @@ $('#snd-cap').addEventListener('keydown', e => { if (e.key === 'Enter') { e.prev
 
 async function openImage(key, isOneTime = false) {
   const c = S.cur, m = c && c.msgs.find(x => x.key === key); if (!m || (!m.th && !isOneTime)) return;
+async function openImage(key, isOneTime = false) {
+  const c = S.cur, m = c && c.msgs.find(x => x.key === key); if (!m || (!m.th && !isOneTime)) return;
   const ck = c.base + '/' + key, img = $('#iv-img'), st = $('#iv-st'), save = $('#iv-save');
+  img.dataset.k = ck; img.src = (m.th && m.th !== '1x') ? m.th : ''; save.hidden = true; st.textContent = 'Loading photo…'; st.hidden = false;
   img.dataset.k = ck; img.src = (m.th && m.th !== '1x') ? m.th : ''; save.hidden = true; st.textContent = 'Loading photo…'; st.hidden = false;
   $('#dlg-img').showModal();
   try {
     let full = imgCache.get(ck);
+    if (!full) { full = (await db.ref(c.base + '/images/' + key).once('value')).val(); if (full && !isOneTime) cacheImage(ck, full); }
+    if (img.dataset.k !== ck) return;
+    if (full) {
+      img.src = full;
+      save.href = full;
+      save.hidden = !!isOneTime;
+      st.hidden = true;
+      if (isOneTime) {
+        openedOneTimeKeys.add(key);
+        c.reacts[key] = { ...(c.reacts[key] || {}), [S.me.uid]: '1x_open' };
+        db.ref(c.base + '/reactions/' + key + '/' + S.me.uid).set('1x_open').catch(() => {});
+        db.ref(c.base + '/images/' + key).remove().catch(() => {});
+        imgCache.delete(ck);
+        rerender();
+      }
+    } else {
+      st.textContent = isOneTime ? 'This one-time photo has already been opened.' : 'The full photo isn’t available.';
+    }
     if (!full) { full = (await db.ref(c.base + '/images/' + key).once('value')).val(); if (full && !isOneTime) cacheImage(ck, full); }
     if (img.dataset.k !== ck) return;
     if (full) {
@@ -5036,6 +7050,7 @@ $('#dlg-img').addEventListener('click', e => { if (e.target.id === 'dlg-img') $(
 $('#dlg-img').addEventListener('close', () => { const i = $('#iv-img'); i.removeAttribute('src'); i.dataset.k = ''; });
 
 /* ── reactions + copy (long-press on touch, right-click on desktop) ── */
+const EMOJI = ['💜', '❤️', '😂', '😮', '😢', '🔥', '👍'];
 const EMOJI = ['💜', '❤️', '😂', '😮', '😢', '🔥', '👍'];
 function toggleReact(key, emoji) {
   const c = S.cur; if (!c) return;
@@ -5076,13 +7091,18 @@ function openPicker(row) {
     if (!isOneTimePhotoMessage(msgObj.text, msgObj.th) && window.__cognitoOpenForward) {
       acts.appendChild(mkAct('Forward', '#i-up', false, () => { closePicker(); window.__cognitoOpenForward(msgObj); }));
     }
+    if (!isOneTimePhotoMessage(msgObj.text, msgObj.th) && window.__cognitoOpenForward) {
+      acts.appendChild(mkAct('Forward', '#i-up', false, () => { closePicker(); window.__cognitoOpenForward(msgObj); }));
+    }
     const isPinned = c.pinnedMsg && c.pinnedMsg.key === key;
     acts.appendChild(mkAct(isPinned ? 'Unpin' : 'Pin', '#i-pin', false, () => {
       closePicker();
       if (isPinned) db.ref(c.base + '/pinned').remove().catch(onDenied);
       else db.ref(c.base + '/pinned').set({ key, uid: msgObj.uid, by: S.me.uid, ts: TS, text: formatMessagePreview(msgObj.text, !!msgObj.th).slice(0, 200) }).catch(onDenied);
+      else db.ref(c.base + '/pinned').set({ key, uid: msgObj.uid, by: S.me.uid, ts: TS, text: formatMessagePreview(msgObj.text, !!msgObj.th).slice(0, 200) }).catch(onDenied);
     }));
   }
+  if (msgObj && msgObj.uid === S.me.uid && !msgObj.del && !c.pending.has(key) && !c.failed.has(key) && !isPollMessage(msgObj.text)) {
   if (msgObj && msgObj.uid === S.me.uid && !msgObj.del && !c.pending.has(key) && !c.failed.has(key) && !isPollMessage(msgObj.text)) {
     acts.appendChild(mkAct('Edit', '#i-edit', false, () => { closePicker(); startEdit(msgObj); }));
   }
@@ -5136,6 +7156,7 @@ let heartFloatInterval = 0;
 let heartRepeatBeatInterval = 0;
 let heartClimaxCleanupTimer = 0;
 const syncedHeartBursts = new Set();
+const ROMANTIC_PARTICLES = ['💜', '💜', '✨', '🔮', '💜', '💫', '🪻', '✨'];
 const ROMANTIC_PARTICLES = ['💜', '💜', '✨', '🔮', '💜', '💫', '🪻', '✨'];
 
 let hapticsSwitchLbl = null;
@@ -5324,8 +7345,15 @@ function syncHeartHoldState(key) {
     pill.textContent = bothHolding
       ? '💜 Hearts Connected ×3 ✨'
       : (iAmHolding ? '💜 Holding… waiting for partner' : '🔮 Partner is holding 💜 Hold too!');
+      ? '💜 Hearts Connected ×3 ✨'
+      : (iAmHolding ? '💜 Holding… waiting for partner' : '🔮 Partner is holding 💜 Hold too!');
   } else if (pill && !b.classList.contains('heart-sync-active')) {
     pill.remove();
+  }
+  const timeEl = b.querySelector('time');
+  if (timeEl) {
+    const ts = Number(row.dataset.ts) || Date.now();
+    timeEl.textContent = anyHolding ? 'Holding 💜' : ('Hold 💜 · ' + fmtTime(ts));
   }
   const timeEl = b.querySelector('time');
   if (timeEl) {
@@ -5559,6 +7587,11 @@ async function deleteForMe(key) {
     row.classList.add('tg-disintegrating');
     await new Promise(r => setTimeout(r, 320));
   }
+  const row = c.els.get(key);
+  if (row) {
+    row.classList.add('tg-disintegrating');
+    await new Promise(r => setTimeout(r, 320));
+  }
   try {
     await db.ref(c.base + '/hidden/' + S.me.uid + '/' + key).set(true);
     if (!c.hidden.has(key)) { c.hidden.add(key); rerender(); }
@@ -5619,6 +7652,18 @@ async function toggleChatTtlModeForPeer(peerUid) {
   if (activeGroupProfileGid === peerUid) renderGroupProfileScreen(peerUid);
   try {
     await db.ref('chats/' + cid + '/ttlMode').set(next);
+async function toggleChatTtlModeForPeer(peerUid) {
+  if (!S.me || !peerUid) return;
+  const cid = chatId(S.me.uid, peerUid);
+  const cur = chatTtlModes.get(cid) || (S.cur && S.cur.uid === peerUid ? S.cur.ttlMode : 'permanent');
+  const next = cur === '24h' ? 'permanent' : '24h';
+  chatTtlModes.set(cid, next);
+  if (S.cur && S.cur.uid === peerUid) S.cur.ttlMode = next;
+  syncTtlBannerText(cid);
+  if (activeProfileUid === peerUid) renderUserProfileScreen(peerUid);
+  if (activeGroupProfileGid === peerUid) renderGroupProfileScreen(peerUid);
+  try {
+    await db.ref('chats/' + cid + '/ttlMode').set(next);
     toast(next === '24h' ? 'Disappearing messages: 24 hr ⏱️' : 'Disappearing messages: Off');
   } catch (e) {
     onDenied(e);
@@ -5629,10 +7674,15 @@ async function toggleChatTtlMode() {
   const c = S.cur; if (!c) return;
   await toggleChatTtlModeForPeer(c.uid);
 }
+async function toggleChatTtlMode() {
+  const c = S.cur; if (!c) return;
+  await toggleChatTtlModeForPeer(c.uid);
+}
 $('#ttl-note').addEventListener('click', () => {
   if (navigator.vibrate) navigator.vibrate(8);
   toggleChatTtlMode();
 });
+if ($('#c-more')) $('#c-more').addEventListener('click', e => {
 if ($('#c-more')) $('#c-more').addEventListener('click', e => {
   e.stopPropagation();
   const c = S.cur; if (!c) return;
@@ -5739,8 +7789,21 @@ function incoming(uid, v) {
     return;
   }
   if (isChatMuted(uid)) return;
+  const rawLast = String((v && v.last) || '');
+  if (rawLast === 'Call connected' || rawLast === 'Voice call' || rawLast === 'Video call') return;
+  if (rawLast.includes('Incoming video call') || rawLast.includes('Incoming voice call')) {
+    const callType = rawLast.toLowerCase().includes('video') ? 'video' : 'audio';
+    const callKey = rawLast.includes('|') ? rawLast.split('|').pop().trim() : '';
+    if (window.__cognitoTriggerIncomingCall) {
+      window.__cognitoTriggerIncomingCall(uid, callType, callKey, v.ts || Date.now());
+    }
+    return;
+  }
+  if (isChatMuted(uid)) return;
   if (isViewing(uid) && document.hasFocus()) return;
   const title = nameOf(uid);
+  const cleanLast = formatMessagePreview(rawLast);
+  const body = (isGroup(uid) && v.senderName ? v.senderName + ': ' : '') + (cleanLast || 'New message');
   const cleanLast = formatMessagePreview(rawLast);
   const body = (isGroup(uid) && v.senderName ? v.senderName + ': ' : '') + (cleanLast || 'New message');
   chime();
@@ -5847,13 +7910,18 @@ function paintProfile() {
   if (!S.me) return;
   const slot = $('#pf-av'), old = slot.querySelector('.avw');
   if (!old) slot.prepend(avw(S.me.uid, 104));
+  if (!old) slot.prepend(avw(S.me.uid, 104));
   paintName($('#pf-title'), S.me.uid);
   $('#pf-admin').hidden = !S.isAdmin; const admHdr = $('#pf-admin-hdr'); if (admHdr) admHdr.hidden = !S.isAdmin;
   $('#pf-seen').value = S.seen; $('#pf-photo').value = S.photoMode;
   $('#pf-blocked-n').textContent = S.blocked.size ? (S.blocked.size + ' blocked') : 'None';
+  $('#pf-blocked-n').textContent = S.blocked.size ? (S.blocked.size + ' blocked') : 'None';
   if (!nameDirty) $('#pf-name').value = S.me.name;
   $('#pf-email').textContent = S.me.email;
   const rec = S.users.get(S.me.uid) || {};
+  if ($('#pf-hero-un')) {
+    $('#pf-hero-un').textContent = rec.username ? ('@' + rec.username) : '';
+    $('#pf-hero-un').hidden = !rec.username;
   if ($('#pf-hero-un')) {
     $('#pf-hero-un').textContent = rec.username ? ('@' + rec.username) : '';
     $('#pf-hero-un').hidden = !rec.username;
@@ -5863,11 +7931,17 @@ function paintProfile() {
   updateSave();
   if ($('#pf-sound')) $('#pf-sound').checked = !!prefs.sound;
   const upSub = $('#pf-update-sub'), upBtn = $('#pf-update-pill');
+  const upSub = $('#pf-update-sub'), upBtn = $('#pf-update-pill');
   if (upSub) {
     const u = S.appUpdate;
     const hasNew = !!(u && u.versionCode && u.versionCode > APP_VERSION_CODE && u.apkUrl);
     upSub.textContent = hasNew ? ('Update v' + u.versionName + ' available') : ('Version ' + APP_VERSION_NAME + ' · Up to date');
+    upSub.textContent = hasNew ? ('Update v' + u.versionName + ' available') : ('Version ' + APP_VERSION_NAME + ' · Up to date');
     upSub.style.color = hasNew ? 'var(--accent-text)' : '';
+    if (upBtn) {
+      upBtn.textContent = hasNew ? 'Update' : 'Check';
+      upBtn.classList.toggle('primary', hasNew);
+    }
     if (upBtn) {
       upBtn.textContent = hasNew ? 'Update' : 'Check';
       upBtn.classList.toggle('primary', hasNew);
@@ -5882,9 +7956,22 @@ if ($('#pf-hover-st')) {
     if (inp) { inp.focus(); inp.select(); }
   });
 }
+if ($('#pf-hover-st')) {
+  $('#pf-hover-st').addEventListener('click', () => {
+    const inp = $('#pf-st-note');
+    if (inp) { inp.focus(); inp.select(); }
+  });
+}
 if ($('#pf-st-likes-btn')) {
   $('#pf-st-likes-btn').addEventListener('click', () => {
     if (!S.me) return;
+    openStatusView(S.me.uid, true);
+  });
+}
+if ($('#pf-st-note')) $('#pf-st-note').addEventListener('input', () => { bioDirty = true; updateSave(); });
+if ($('#pf-st-save')) $('#pf-st-save').addEventListener('click', saveStatusNote);
+if ($('#pf-st-note')) $('#pf-st-note').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); saveStatusNote(); } });
+if ($('#pf-st-clear')) $('#pf-st-clear').addEventListener('click', async () => {
     openStatusView(S.me.uid, true);
   });
 }
@@ -5918,6 +8005,7 @@ async function saveStatusNote() {
   } catch (e) { onDenied(e); toast('Couldn’t post note.', true); }
 }
 if ($('#pf-install')) {
+  $('#pf-install').addEventListener('click', () => { $('#dlg-install').showModal(); });
   $('#pf-install').addEventListener('click', () => { $('#dlg-install').showModal(); });
 }
 $('#inst-x').addEventListener('click', () => $('#dlg-install').close());
@@ -6020,6 +8108,7 @@ $('#pf-sound').addEventListener('change', e => { prefs.sound = e.target.checked;
 
 $('#pf-reset').addEventListener('click', async () => {
   if (!S.me.email) return toast('No email on this account.', true);
+  try { await auth.sendPasswordResetEmail(S.me.email); const b = $('#pf-reset'); b.innerHTML = '<span style="color:var(--muted)">Password reset email sent</span>'; b.disabled = true; }
   try { await auth.sendPasswordResetEmail(S.me.email); const b = $('#pf-reset'); b.innerHTML = '<span style="color:var(--muted)">Password reset email sent</span>'; b.disabled = true; }
   catch { toast('Couldn’t send the reset email.', true); }
 });
@@ -6197,6 +8286,7 @@ $('#pf-check-update').addEventListener('click', async () => {
       openAppUpdateModal();
     } else {
       toast('You’re on the latest version (v' + APP_VERSION_NAME + ')');
+      toast('You’re on the latest version (v' + APP_VERSION_NAME + ')');
     }
   } catch (e) {
     onDenied(e);
@@ -6206,6 +8296,7 @@ $('#pf-check-update').addEventListener('click', async () => {
 $('#pf-admin-update').addEventListener('click', () => {
   const cur = S.appUpdate || {};
   $('#adu-code').value = cur.versionCode ? String(cur.versionCode + 1) : String(APP_VERSION_CODE + 1);
+  $('#adu-name').value = cur.versionName || '2.6.0';
   $('#adu-name').value = cur.versionName || '2.6.0';
   $('#adu-url').value = cur.apkUrl || '';
   $('#adu-notes').value = cur.notes || '';
@@ -6230,6 +8321,7 @@ $('#adu-go').addEventListener('click', async () => {
   const notes = $('#adu-notes').value.trim().slice(0, 600);
   const force = !!$('#adu-force').checked;
   if (!versionCode || versionCode < 1) { setMsg('#adu-err', 'Enter a valid build number (e.g. 2, 3, 4).', 'bad'); return; }
+  if (!versionName) { setMsg('#adu-err', 'Enter a version name (e.g. 2.7.0).', 'bad'); return; }
   if (!versionName) { setMsg('#adu-err', 'Enter a version name (e.g. 2.7.0).', 'bad'); return; }
   if (!/^https:\/\//i.test(apkUrl)) { setMsg('#adu-err', 'APK URL must start with https:// (e.g. GitHub Release or direct link).', 'bad'); return; }
   const btn = $('#adu-go'); btn.disabled = true; setMsg('#adu-err', '');
@@ -7217,14 +9309,20 @@ export default function App() {
   <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
   <symbol id="i-check" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></symbol>
   <symbol id="i-poll" viewBox="0 0 24 24"><rect x="4" y="12" width="4" height="8" rx="1"/><rect x="10" y="4" width="4" height="16" rx="1"/><rect x="16" y="8" width="4" height="12" rx="1"/></symbol>
+  <symbol id="i-filter" viewBox="0 0 24 24"><line x1="2.4" y1="6.2" x2="21.6" y2="6.2" strokeWidth="2.1"/><line x1="5.3" y1="12" x2="18.7" y2="12" strokeWidth="2.1"/><line x1="8.4" y1="17.8" x2="15.6" y2="17.8" strokeWidth="2.1"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></symbol>
+  <symbol id="i-poll" viewBox="0 0 24 24"><rect x="4" y="12" width="4" height="8" rx="1"/><rect x="10" y="4" width="4" height="16" rx="1"/><rect x="16" y="8" width="4" height="12" rx="1"/></symbol>
 </defs></svg>
 
+<div id="boot"><img className="mark" alt="" src="/logo.png?v=3.4" /></div>
 <div id="boot"><img className="mark" alt="" src="/logo.png?v=3.4" /></div>
 
 
 <main id="auth" hidden>
   <div id="auth-box">
     <div className="auth-brand">
+      <img className="mark" alt="" src="/logo.png?v=3.4" />
       <img className="mark" alt="" src="/logo.png?v=3.4" />
       <h1 data-app="">Cognito</h1>
       <p>Fast, private, ephemeral messaging</p>
@@ -7274,6 +9372,7 @@ export default function App() {
   <nav id="nav" aria-label="Main">
     <button className="tab on" id="t-chats" data-t="chats" type="button" aria-label="Chats"><svg className="ic"><use href="#i-chat"/></svg><b className="tbadge" id="tb-chats" hidden></b></button>
     <button className="tab" id="t-search" data-t="search" type="button" aria-label="Search"><svg className="ic"><use href="#i-search"/></svg></button>
+    <button className="tab" id="t-search" data-t="search" type="button" aria-label="Search"><svg className="ic"><use href="#i-search"/></svg></button>
     <button className="tab" id="t-people" data-t="people" type="button" aria-label="People"><svg className="ic"><use href="#i-users"/></svg><b className="tbadge" id="tb-people" hidden></b></button>
     <button className="tab" id="b-me" data-t="me" type="button" aria-label="Your profile"></button>
   </nav>
@@ -7281,6 +9380,21 @@ export default function App() {
   <aside id="side">
 
     <section id="v-list" className="page">
+      <header className="bar">
+        <h1 data-app="">Cognito</h1>
+        <div className="hdr-filter-wrap">
+          <button type="button" id="filter-active-chip" className="filter-active-chip" hidden></button>
+          <button type="button" id="filter-btn" aria-label="Filter messages"><svg className="ic" style={{ width: '20px', height: '20px' }}><use href="#i-filter"/></svg></button>
+          <div id="filter-dropdown" role="menu" hidden>
+            <button type="button" className="fd-item on" data-f="all"><span className="fd-item-left"><span>All Messages</span></span><svg className="ic fd-check" style={{ width: '17px', height: '17px' }}><use href="#i-check"/></svg></button>
+            <div className="fd-sep"></div>
+            <button type="button" className="fd-item" data-f="unread"><span className="fd-item-left"><span>Unread</span><span className="fd-badge" id="fd-unread-cnt" hidden></span></span><svg className="ic fd-check" style={{ width: '17px', height: '17px' }} hidden><use href="#i-check"/></svg></button>
+            <div className="fd-sep"></div>
+            <button type="button" className="fd-item" data-f="online"><span className="fd-item-left"><span>Online</span><span className="fd-badge" id="fd-online-cnt" hidden></span></span><svg className="ic fd-check" style={{ width: '17px', height: '17px' }} hidden><use href="#i-check"/></svg></button>
+          </div>
+        </div>
+      </header>
+      <div id="strip" aria-label="Status updates"></div>
       <header className="bar">
         <h1 data-app="">Cognito</h1>
         <div className="hdr-filter-wrap">
@@ -7309,17 +9423,29 @@ export default function App() {
 
     <section id="v-search" className="page" hidden>
       <header className="bar"><h1>Search</h1></header>
+      <div id="list" className="scroll"></div>
+      <div id="list-empty" className="empty" hidden></div>
+    </section>
+
+    <section id="v-search" className="page" hidden>
+      <header className="bar"><h1>Search</h1></header>
       <div id="searchrow" className="ios26-search">
         <svg className="ic search-ic"><use href="#i-search"/></svg>
         <input id="q" type="search" placeholder="Search people" autoComplete="off" autoCapitalize="off" spellCheck="false" aria-label="Search people" />
+        <input id="q" type="search" placeholder="Search people" autoComplete="off" autoCapitalize="off" spellCheck="false" aria-label="Search people" />
         <button type="button" id="q-clear" className="ios26-clear" hidden aria-label="Clear search">✕</button>
       </div>
+      <div id="results" className="scroll"></div>
       <div id="results" className="scroll"></div>
     </section>
 
     <section id="v-people" className="page" hidden>
       <header className="bar">
         <h1>People</h1>
+        <div style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
+          <button className="pbtn line" id="people-connect-btn" type="button" style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>Connect</button>
+          <button className="pbtn line" id="people-grp-btn" type="button" style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}><svg className="ic" style={{ width: '17px', height: '17px' }}><use href="#i-group-add"/></svg>New Group</button>
+        </div>
         <div style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
           <button className="pbtn line" id="people-connect-btn" type="button" style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>Connect</button>
           <button className="pbtn line" id="people-grp-btn" type="button" style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}><svg className="ic" style={{ width: '17px', height: '17px' }}><use href="#i-group-add"/></svg>New Group</button>
@@ -7342,6 +9468,7 @@ export default function App() {
       <header className="bar">
         <h1>Settings</h1>
         <button className="theme-toggle" id="theme-btn" type="button" title="Switch theme" aria-label="Switch theme"><svg className="ic" id="theme-ic"><use href="#i-sun"/></svg></button>
+        <button className="theme-toggle" id="theme-btn" type="button" title="Switch theme" aria-label="Switch theme"><svg className="ic" id="theme-ic"><use href="#i-sun"/></svg></button>
       </header>
       <div className="pad scroll">
         <div className="pf-card-hero">
@@ -7350,7 +9477,10 @@ export default function App() {
           </div>
           <div className="pf-name-big" id="pf-title"></div>
           <div className="pf-hero-un" id="pf-hero-un" hidden></div>
+          <div className="pf-hero-un" id="pf-hero-un" hidden></div>
           <div className="pf-actions">
+            <button className="link" id="pf-change" type="button">Set new photo</button>
+            <button className="link danger" id="pf-remove" type="button" hidden>Remove photo</button>
             <button className="link" id="pf-change" type="button">Set new photo</button>
             <button className="link danger" id="pf-remove" type="button" hidden>Remove photo</button>
           </div>
@@ -7358,22 +9488,35 @@ export default function App() {
         </div>
 
         <div className="pf-sec-title">ACCOUNT</div>
+        <div className="pf-sec-title">ACCOUNT</div>
         <div className="group">
           <label className="field"><span>Name</span><input id="pf-name" maxLength="40" autoComplete="name" placeholder="Your name" /><button className="btn primary" id="pf-save" type="button" hidden>Save</button></label>
           <div className="field"><span>Username</span><div className="val" id="pf-un"></div><button className="btn" id="pf-un-btn" type="button">Change</button></div>
           <div className="field"><span>Email</span><div className="val" id="pf-email"></div><button className="btn" id="pf-em-btn" type="button">Change</button></div>
           <div className="field" id="pf-namedrop-row" style={{ cursor: 'pointer' }}><span>Connect</span><div className="val" style={{ color: 'var(--text)', fontWeight: '500' }}>Tap to connect nearby</div><button className="btn" id="pf-namedrop-btn" type="button">Open</button></div>
+          <div className="field" id="pf-namedrop-row" style={{ cursor: 'pointer' }}><span>Connect</span><div className="val" style={{ color: 'var(--text)', fontWeight: '500' }}>Tap to connect nearby</div><button className="btn" id="pf-namedrop-btn" type="button">Open</button></div>
         </div>
 
+        <div className="pf-sec-title">PRIVACY &amp; SECURITY</div>
         <div className="pf-sec-title">PRIVACY &amp; SECURITY</div>
         <div className="group">
           <label className="field sel2"><span>Last seen &amp; online</span><select id="pf-seen"><option value="everyone">Everyone</option><option value="contacts">Contacts</option><option value="nobody">Only me</option></select></label>
           <label className="field sel2"><span>Profile photo</span><select id="pf-photo"><option value="everyone">Everyone</option><option value="contacts">Contacts</option><option value="nobody">Only me</option></select></label>
           <button className="row-btn" id="pf-blocked" type="button"><span>Blocked users</span><small id="pf-blocked-n">None</small></button>
+          <button className="row-btn" id="pf-blocked" type="button"><span>Blocked users</span><small id="pf-blocked-n">None</small></button>
         </div>
 
         <div className="pf-sec-title">PREFERENCES &amp; UPDATES</div>
+        <div className="pf-sec-title">PREFERENCES &amp; UPDATES</div>
         <div className="group">
+          <label className="toggle"><span>Message sound<small>Play a tone for incoming messages</small></span><input type="checkbox" id="pf-sound" /><i></i></label>
+          <div className="field" id="pf-check-update" style={{ cursor: 'pointer' }}>
+            <div style={{ flex: '1', minWidth: '0', display: 'flex', flexDirection: 'column', gap: '2px' }}>
+              <span style={{ fontSize: '15px', fontWeight: '500', color: 'var(--text)' }}>App updates</span>
+              <small id="pf-update-sub" style={{ fontSize: '12.5px', color: 'var(--muted)' }}>Version 3.4.0 · Up to date</small>
+            </div>
+            <button className="btn" id="pf-update-pill" type="button">Check</button>
+          </div>
           <label className="toggle"><span>Message sound<small>Play a tone for incoming messages</small></span><input type="checkbox" id="pf-sound" /><i></i></label>
           <div className="field" id="pf-check-update" style={{ cursor: 'pointer' }}>
             <div style={{ flex: '1', minWidth: '0', display: 'flex', flexDirection: 'column', gap: '2px' }}>
@@ -7385,6 +9528,7 @@ export default function App() {
         </div>
 
         <div className="pf-sec-title" id="pf-admin-hdr" hidden>ADMINISTRATION</div>
+        <div className="pf-sec-title" id="pf-admin-hdr" hidden>ADMINISTRATION</div>
         <div className="group" id="pf-admin" hidden>
           <button className="row-btn" id="pf-bg" type="button"><span>Manage users &amp; badges</span><small>Admin</small></button>
           <button className="row-btn" id="pf-admin-update" type="button"><span>Push app update (APK)</span><small>OTA Updater</small></button>
@@ -7392,7 +9536,11 @@ export default function App() {
 
         <div className="pf-sec-title">SESSION</div>
         <div className="group" style={{ marginBottom: '28px' }}>
+        <div className="pf-sec-title">SESSION</div>
+        <div className="group" style={{ marginBottom: '28px' }}>
           <button className="row-btn" id="pf-reset" type="button"><span>Send password reset email</span></button>
+          <button className="row-btn danger" id="pf-out" type="button"><span style={{ fontWeight: '600' }}>Sign out</span></button>
+          <button className="row-btn danger" id="pf-del" type="button"><span>Delete account</span><small>Permanent</small></button>
           <button className="row-btn danger" id="pf-out" type="button"><span style={{ fontWeight: '600' }}>Sign out</span></button>
           <button className="row-btn danger" id="pf-del" type="button"><span>Delete account</span><small>Permanent</small></button>
         </div>
@@ -7403,6 +9551,7 @@ export default function App() {
 
   <section id="chat">
     <div id="chat-empty">
+      <img className="mark" alt="" src="/logo.png?v=3.4" />
       <img className="mark" alt="" src="/logo.png?v=3.4" />
       <strong data-app="">Cognito</strong>
       <span>Select a chat to start messaging.</span>
@@ -7415,6 +9564,10 @@ export default function App() {
         <div className="chat-center-stack">
           <span id="c-av"></span>
           <div className="who" id="c-who" style={{ cursor: 'pointer' }}><div id="c-name"></div><div id="c-status"></div></div>
+        </div>
+        <div className="chat-call-actions" id="c-call-actions">
+          <button className="chat-call-btn" id="c-call-audio" type="button" title="Voice Call" aria-label="Voice Call">📞</button>
+          <button className="chat-call-btn" id="c-call-video" type="button" title="Video Call" aria-label="Video Call">📹</button>
         </div>
         <div className="chat-call-actions" id="c-call-actions">
           <button className="chat-call-btn" id="c-call-audio" type="button" title="Voice Call" aria-label="Voice Call">📞</button>
@@ -7441,6 +9594,7 @@ export default function App() {
         <div id="ttl-note"></div>
         <div id="more-wrap" hidden><button id="more" type="button">Load earlier messages</button></div>
         <div id="empty-icebreaker" className="icebreaker-card" hidden></div>
+        <div id="empty-icebreaker" className="icebreaker-card" hidden></div>
       </div>
       <button className="jump" id="jump" hidden aria-label="Jump to latest message"><svg className="ic"><use href="#i-down"/></svg></button>
       <div id="notice" hidden><span id="notice-t"></span><button className="pbtn" id="notice-b" type="button"></button></div>
@@ -7459,11 +9613,149 @@ export default function App() {
           <button type="button" className="attach-pop-item" id="ap-poll"><span className="attach-pop-ic"><svg className="ic" style={{ width: '17px', height: '17px' }}><use href="#i-poll"/></svg></span><span>Poll</span></button>
         </div>
         <button className="icon" id="poll-btn" type="button" hidden aria-label="Create a poll"><svg className="ic"><use href="#i-poll"/></svg></button>
+        <button className="icon" id="attach" type="button" aria-label="Add attachment"><svg className="ic"><use href="#i-plus"/></svg></button>
+        <div id="attach-popover" className="attach-popover" hidden>
+          <button type="button" className="attach-pop-item" id="ap-photo"><span className="attach-pop-ic"><svg className="ic" style={{ width: '17px', height: '17px' }}><use href="#i-image"/></svg></span><span>Photo</span></button>
+          <button type="button" className="attach-pop-item" id="ap-poll"><span className="attach-pop-ic"><svg className="ic" style={{ width: '17px', height: '17px' }}><use href="#i-poll"/></svg></span><span>Poll</span></button>
+        </div>
+        <button className="icon" id="poll-btn" type="button" hidden aria-label="Create a poll"><svg className="ic"><use href="#i-poll"/></svg></button>
         <input type="file" id="img-file" accept="image/*" hidden />
         <textarea id="in" rows="1" placeholder="Message…" maxLength="4000" aria-label="Message" enterKeyHint="enter"></textarea>
         <button className="send" id="send" type="button" aria-label="Send" disabled hidden><svg className="ic"><use href="#i-up"/></svg></button>
         <button id="send-heart" type="button" aria-label="Send purple heart">💜</button>
+        <textarea id="in" rows="1" placeholder="Message…" maxLength="4000" aria-label="Message" enterKeyHint="enter"></textarea>
+        <button className="send" id="send" type="button" aria-label="Send" disabled hidden><svg className="ic"><use href="#i-up"/></svg></button>
+        <button id="send-heart" type="button" aria-label="Send purple heart">💜</button>
       </footer>
+    </div>
+  </section>
+
+  <section id="v-user-profile" hidden aria-label="Contact Info">
+    <header className="up-topbar">
+      <button type="button" className="up-back-pill" id="up-back"><svg className="ic" style={{ width: '15px', height: '15px' }}><use href="#i-back"/></svg>Back</button>
+      <span className="up-topbar-title">Contact Info</span>
+      <span style={{ width: '68px' }}></span>
+    </header>
+    <div className="up-hero">
+      <div className="up-av-wrap" id="up-av-wrap"></div>
+      <div className="up-name" id="up-name"></div>
+      <div className="up-un" id="up-un"></div>
+      <div className="up-seen-pill" id="up-seen-pill"></div>
+    </div>
+    <div className="up-tiles-row">
+      <button type="button" className="up-tile" id="up-tile-msg"><svg className="ic"><use href="#i-chat"/></svg><span>message</span></button>
+      <button type="button" className="up-tile" id="up-tile-pin"><svg className="ic"><use href="#i-pin"/></svg><span>pin</span></button>
+      <button type="button" className="up-tile" id="up-tile-ttl"><svg className="ic"><use href="#i-clock"/></svg><span>24h off</span></button>
+      <button type="button" className="up-tile" id="up-tile-photo"><svg className="ic"><use href="#i-image"/></svg><span>photo</span></button>
+    </div>
+    <div className="up-card" id="up-status-card" hidden>
+      <div className="up-card-pad">
+        <div className="up-card-hdr"><span>CURRENT STATUS</span><span id="up-status-time" style={{ textTransform: 'none', fontWeight: '500' }}></span></div>
+        <div className="up-status-box" id="up-status-box">
+          <div className="up-status-txt" id="up-status-txt"></div>
+          <button type="button" className="up-like-pill" id="up-status-like">💜 Like</button>
+        </div>
+        <div className="up-cmt-list" id="up-cmt-list" hidden></div>
+        <div className="up-cmt-row">
+          <input id="up-cmt-in" maxLength="240" placeholder="Comment on status…" autoComplete="off" />
+          <button type="button" className="up-cmt-send" id="up-cmt-send" aria-label="Comment"><svg className="ic" style={{ width: '17px', height: '17px' }}><use href="#i-up"/></svg></button>
+        </div>
+      </div>
+    </div>
+    <div className="up-card">
+      <div className="up-card-pad">
+        <div className="up-card-hdr"><span>CONNECTION</span></div>
+        <div className="up-conn-btns" id="up-conn-btns"></div>
+      </div>
+    </div>
+    <div className="up-card">
+      <label className="toggle up-opt-row" id="up-opt-pin-row">
+        <svg className="ic" style={{ color: 'var(--accent-text)' }}><use href="#i-pin"/></svg>
+        <span className="up-opt-body">
+          <span className="up-opt-title">Pin Conversation</span>
+          <span className="up-opt-sub">Keep this chat at the top of your list</span>
+        </span>
+        <input type="checkbox" id="up-opt-pin-cb" /><i></i>
+      </label>
+      <label className="toggle up-opt-row" id="up-opt-ttl-row">
+        <svg className="ic" style={{ color: '#38bdf8' }}><use href="#i-clock"/></svg>
+        <span className="up-opt-body">
+          <span className="up-opt-title">Disappearing Messages</span>
+          <span className="up-opt-sub" id="up-opt-ttl-sub">Off · Messages stay permanently</span>
+        </span>
+        <input type="checkbox" id="up-opt-ttl-cb" /><i></i>
+      </label>
+    </div>
+    <div className="up-card">
+      <button type="button" className="up-opt-row" id="up-opt-del-row">
+        <svg className="ic" style={{ color: 'var(--danger)' }}><use href="#i-trash"/></svg>
+        <span className="up-opt-title" style={{ color: 'var(--danger)' }}>Delete Conversation</span>
+      </button>
+      <button type="button" className="up-opt-row" id="up-opt-block-row">
+        <svg className="ic" style={{ color: 'var(--danger)' }}><use href="#i-shield"/></svg>
+        <span className="up-opt-title" id="up-opt-block-lbl" style={{ color: 'var(--danger)' }}>Block</span>
+      </button>
+    </div>
+  </section>
+
+  <section id="v-group-profile" hidden aria-label="Group Info">
+    <header className="up-topbar">
+      <button type="button" className="up-back-pill" id="gp-back"><svg className="ic" style={{ width: '15px', height: '15px' }}><use href="#i-back"/></svg>Back</button>
+      <span className="up-topbar-title">Group Info</span>
+      <button type="button" className="up-top-icon-btn" id="gp-add-top" aria-label="Add member" hidden><svg className="ic" style={{ width: '19px', height: '19px', color: 'var(--accent-text)' }}><use href="#i-group-add"/></svg></button>
+    </header>
+    <div className="up-hero">
+      <div className="up-av-wrap" id="gp-av-wrap"></div>
+      <div id="gp-photo-acts" style={{ display: 'flex', gap: '16px', marginTop: '8px', fontSize: '13.5px', fontWeight: '600' }} hidden>
+        <button type="button" className="link" id="gp-photo-change">Change photo</button>
+        <button type="button" className="link danger" id="gp-photo-rm" hidden>Remove photo</button>
+      </div>
+      <div className="up-name" id="gp-name"></div>
+      <div className="up-seen-pill" id="gp-badge-pill" style={{ color: 'var(--accent-text)', fontWeight: '700' }}>GROUP · 0 members</div>
+    </div>
+    <div className="up-tiles-row">
+      <button type="button" className="up-tile" id="gp-tile-msg"><svg className="ic"><use href="#i-chat"/></svg><span>message</span></button>
+      <button type="button" className="up-tile" id="gp-tile-pin"><svg className="ic"><use href="#i-pin"/></svg><span>pin</span></button>
+      <button type="button" className="up-tile" id="gp-tile-ttl"><svg className="ic"><use href="#i-clock"/></svg><span>24h off</span></button>
+      <button type="button" className="up-tile" id="gp-tile-fourth"><svg className="ic"><use href="#i-image"/></svg><span>photo</span></button>
+    </div>
+    <div className="up-card" id="gp-admin-name-card" hidden>
+      <div className="up-card-pad" style={{ padding: '10px 16px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', height: '44px' }}>
+          <span style={{ fontSize: '14px', fontWeight: '500', color: 'var(--muted)' }}>Group Name</span>
+          <input id="gp-name-in" maxLength="50" placeholder="Enter name" autoComplete="off" style={{ flex: '1', minWidth: '0', fontSize: '15px', fontWeight: '600', color: 'var(--text)' }} />
+          <button type="button" className="btn primary" id="gp-name-save" style={{ height: '32px', padding: '0 14px', fontSize: '12.5px' }} hidden>Save</button>
+        </div>
+      </div>
+    </div>
+    <div className="up-card">
+      <label className="toggle up-opt-row" id="gp-opt-pin-row">
+        <svg className="ic" style={{ color: 'var(--accent-text)' }}><use href="#i-pin"/></svg>
+        <span className="up-opt-body">
+          <span className="up-opt-title">Pin Conversation</span>
+          <span className="up-opt-sub">Keep this group at the top of your list</span>
+        </span>
+        <input type="checkbox" id="gp-opt-pin-cb" /><i></i>
+      </label>
+      <label className="toggle up-opt-row" id="gp-opt-ttl-row">
+        <svg className="ic" style={{ color: '#38bdf8' }}><use href="#i-clock"/></svg>
+        <span className="up-opt-body">
+          <span className="up-opt-title">Disappearing Messages</span>
+          <span className="up-opt-sub" id="gp-opt-ttl-sub">Off · Messages stay permanently</span>
+        </span>
+        <input type="checkbox" id="gp-opt-ttl-cb" /><i></i>
+      </label>
+    </div>
+    <div className="gp-sec-hdr-row">
+      <span id="gp-mem-hdr">MEMBERS (0)</span>
+      <button type="button" className="link" id="gp-add-inline" style={{ fontSize: '12.5px', fontWeight: '700' }} hidden>+ Add Member</button>
+    </div>
+    <div className="up-card" id="gp-members-list" style={{ marginTop: '4px' }}></div>
+    <div className="up-card">
+      <button type="button" className="up-opt-row" id="gp-leave-del-row">
+        <svg className="ic" style={{ color: 'var(--danger)' }}><use href="#i-trash"/></svg>
+        <span className="up-opt-title" id="gp-leave-del-lbl" style={{ color: 'var(--danger)' }}>Leave Group</span>
+      </button>
     </div>
   </section>
 
@@ -7662,6 +9954,9 @@ export default function App() {
     <button className="btn primary" id="rc-pin" type="button">Pin to top 📌</button>
     <button className="btn" id="rc-profile" type="button">View profile page</button>
     <button className="btn warn" id="rc-del" type="button">Delete chat</button>
+    <button className="btn primary" id="rc-pin" type="button">Pin to top 📌</button>
+    <button className="btn" id="rc-profile" type="button">View profile page</button>
+    <button className="btn warn" id="rc-del" type="button">Delete chat</button>
     <button className="btn" id="rc-no" type="button">Cancel</button>
   </div>
 </dialog>
@@ -7741,7 +10036,17 @@ export default function App() {
 
 <dialog id="dlg-st-create" aria-label="Create Status">
   <div className="dlg-h"><h2>Create Status</h2><button className="icon" id="stc-x" type="button" aria-label="Close"><svg className="ic"><use href="#i-x"/></svg></button></div>
+<dialog id="dlg-st-create" aria-label="Create Status">
+  <div className="dlg-h"><h2>Create Status</h2><button className="icon" id="stc-x" type="button" aria-label="Close"><svg className="ic"><use href="#i-x"/></svg></button></div>
   <div className="dlg-b">
+    <button type="button" className="ig-photo-post-btn" id="stc-photo-direct-btn">
+      <svg className="ic" style={{ width: '19px', height: '19px' }}><use href="#i-cam"/></svg>
+      <span>Post Photo Status from Gallery</span>
+    </button>
+    <input type="file" id="stc-file" accept="image/*" hidden />
+    <div style={{ fontSize: '11px', fontWeight: '700', letterSpacing: '0.06em', color: 'var(--muted)', marginTop: '2px' }}>OR SHARE A THOUGHT NOTE (24H)</div>
+    <div id="stc-card" style={{ minHeight: '110px', padding: '14px' }}>
+      <textarea id="stc-in" rows="2" maxLength="60" placeholder="Share a thought…"></textarea>
     <button type="button" className="ig-photo-post-btn" id="stc-photo-direct-btn">
       <svg className="ic" style={{ width: '19px', height: '19px' }}><use href="#i-cam"/></svg>
       <span>Post Photo Status from Gallery</span>
@@ -7759,9 +10064,41 @@ export default function App() {
       <span id="stc-viewers-lbl">Viewed by 0 · 0 likes</span>
       <span style={{ color: 'var(--accent-text)', fontWeight: '700' }}>View list ›</span>
     </button>
+    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+      <span style={{ fontSize: '12.5px', fontWeight: '600', color: 'var(--muted)' }}>Theme:</span>
+      <div id="stc-bgs" aria-label="Background color" style={{ display: 'flex', gap: '8px' }}></div>
+    </div>
+    <button type="button" className="stc-viewers-bar" id="stc-viewers-bar" hidden>
+      <span id="stc-viewers-lbl">Viewed by 0 · 0 likes</span>
+      <span style={{ color: 'var(--accent-text)', fontWeight: '700' }}>View list ›</span>
+    </button>
     <div className="dlg-act">
       <button className="btn warn" id="stc-clear" type="button" hidden>Clear</button>
+      <button className="btn warn" id="stc-clear" type="button" hidden>Clear</button>
       <button className="btn" id="stc-no" type="button">Cancel</button>
+      <button className="btn primary" id="stc-go" type="button" disabled>Share Note</button>
+    </div>
+  </div>
+</dialog>
+
+<dialog id="dlg-st-comments" aria-label="Status comments and likes">
+  <div className="dlg-h">
+    <span id="stcm-av"></span>
+    <div style={{ flex: '1', minWidth: '0' }}>
+      <div id="stcm-name" style={{ fontWeight: '700', fontSize: '15.5px' }}></div>
+      <div id="stcm-sub" style={{ fontSize: '12.5px', color: 'var(--muted)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}></div>
+    </div>
+    <button className="icon" id="stcm-x" type="button" aria-label="Close"><svg className="ic"><use href="#i-x"/></svg></button>
+  </div>
+  <div className="dlg-b">
+    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '8px 12px', borderRadius: '14px', background: 'var(--raised)' }}>
+      <span id="stcm-summary" style={{ fontSize: '13px', fontWeight: '600', color: 'var(--text)' }}>💜 0 likes · 💬 0 comments</span>
+      <button type="button" className="up-like-pill" id="stcm-like">💜 Like</button>
+    </div>
+    <div id="stcm-list" className="scroll" style={{ maxHeight: '260px', display: 'flex', flexDirection: 'column', gap: '8px' }}></div>
+    <div className="up-cmt-row">
+      <input id="stcm-in" maxLength="260" placeholder="Write a comment…" autoComplete="off" />
+      <button type="button" className="up-cmt-send" id="stcm-send" aria-label="Send comment"><svg className="ic" style={{ width: '18px', height: '18px' }}><use href="#i-up"/></svg></button>
       <button className="btn primary" id="stc-go" type="button" disabled>Share Note</button>
     </div>
   </div>
@@ -7799,10 +10136,25 @@ export default function App() {
     </div>
     <div id="stv-acts" hidden>
       <button type="button" className="icon stv-trash-btn" id="stv-del" aria-label="Delete status"><svg className="ic"><use href="#i-trash"/></svg></button>
+      <button type="button" className="icon stv-trash-btn" id="stv-del" aria-label="Delete status"><svg className="ic"><use href="#i-trash"/></svg></button>
     </div>
+    <button className="icon stv-close-btn" id="stv-x" type="button" aria-label="Close"><svg className="ic"><use href="#i-x"/></svg></button>
     <button className="icon stv-close-btn" id="stv-x" type="button" aria-label="Close"><svg className="ic"><use href="#i-x"/></svg></button>
   </header>
   <div id="stv-stage">
+    <div id="stv-note-card" className="stv-note-card" hidden>
+      <div id="stv-note-av" className="stv-note-av"></div>
+      <div id="stv-text"></div>
+      <div id="stv-note-un" className="stv-note-un">@cognito</div>
+    </div>
+    <div id="stv-photo-frame" className="stv-photo-frame" hidden>
+      <img id="stv-img" alt="Status photo" hidden />
+    </div>
+    <div id="stv-heart-burst" className="stv-heart-burst" hidden>
+      <svg className="ic"><use href="#i-heart"/></svg>
+    </div>
+  </div>
+  <div id="stv-comments-preview" className="stv-comments-preview" hidden></div>
     <div id="stv-note-card" className="stv-note-card" hidden>
       <div id="stv-note-av" className="stv-note-av"></div>
       <div id="stv-text"></div>
@@ -7822,7 +10174,15 @@ export default function App() {
       <span id="stv-viewers-cnt">0 views</span>
       <svg className="ic" style={{ width: '16px', height: '16px', opacity: '0.8' }}><use href="#i-up"/></svg>
     </button>
+    <button type="button" id="stv-viewers-btn" className="stv-mine-activity-pill" hidden>
+      <svg className="ic" style={{ width: '17px', height: '17px' }}><use href="#i-eye"/></svg>
+      <span id="stv-viewers-cnt">0 views</span>
+      <svg className="ic" style={{ width: '16px', height: '16px', opacity: '0.8' }}><use href="#i-up"/></svg>
+    </button>
     <div id="stv-peer-bar" className="stv-peer-bar" hidden>
+      <input id="stv-dm-in" type="text" maxLength="300" placeholder="Send message…" autoComplete="off" />
+      <button type="button" id="stv-dm-send" className="stv-dm-send" aria-label="Send" hidden><svg className="ic"><use href="#i-up"/></svg></button>
+      <button type="button" id="stv-like" className="stv-heart-circle" aria-label="Like"><svg className="ic"><use href="#i-heart"/></svg></button>
       <input id="stv-dm-in" type="text" maxLength="300" placeholder="Send message…" autoComplete="off" />
       <button type="button" id="stv-dm-send" className="stv-dm-send" aria-label="Send" hidden><svg className="ic"><use href="#i-up"/></svg></button>
       <button type="button" id="stv-like" className="stv-heart-circle" aria-label="Like"><svg className="ic"><use href="#i-heart"/></svg></button>
@@ -7841,8 +10201,51 @@ export default function App() {
       <div id="stvd-list" className="scroll stvd-list"></div>
     </div>
   </div>
+  <div id="stv-drawer" className="stv-drawer-backdrop" hidden>
+    <div className="stv-drawer-sheet">
+      <div className="stv-drawer-handle"></div>
+      <div className="stv-drawer-hdr">
+        <div className="stv-drawer-metrics">
+          <span className="stv-dm-item"><svg className="ic" style={{ color: 'var(--accent-text)' }}><use href="#i-eye"/></svg><strong id="stvd-views-cnt">0 Views</strong></span>
+          <span className="stv-dm-item"><svg className="ic" style={{ color: '#c084fc', fill: '#c084fc' }}><use href="#i-heart"/></svg><strong id="stvd-likes-cnt">0 Likes</strong></span>
+        </div>
+        <button type="button" className="icon" id="stvd-close" aria-label="Close"><svg className="ic"><use href="#i-x"/></svg></button>
+      </div>
+      <div id="stvd-list" className="scroll stvd-list"></div>
+    </div>
+  </div>
 </dialog>
 
+<dialog id="dlg-poll-create" aria-label="Create Poll">
+  <div className="dlg-h">
+    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flex: '1', minWidth: '0' }}>
+      <span className="poll-dlg-icon"><svg className="ic" style={{ width: '18px', height: '18px' }}><use href="#i-poll"/></svg></span>
+      <h2>Create Poll</h2>
+    </div>
+    <button className="icon" id="poll-x" type="button" aria-label="Close"><svg className="ic"><use href="#i-x"/></svg></button>
+  </div>
+  <div className="dlg-b scroll" style={{ maxHeight: '68dvh' }}>
+    <div className="poll-sec-lbl">QUESTION</div>
+    <input id="poll-q-in" maxLength="140" placeholder="Ask a question…" autoComplete="off" />
+    <div className="poll-sec-lbl" id="poll-opts-lbl">OPTIONS (2/4)</div>
+    <div id="poll-opts-box" className="poll-opts-box"></div>
+    <button type="button" id="poll-add-opt" className="poll-add-opt-btn">+ Add Option</button>
+    <div className="dlg-act" style={{ marginTop: '4px' }}>
+      <button className="btn" id="poll-no" type="button">Cancel</button>
+      <button className="btn primary" id="poll-send-btn" type="button" disabled>Send Poll</button>
+    </div>
+  </div>
+</dialog>
+
+<dialog id="dlg-st-views" aria-label="Status Activity">
+  <div className="dlg-h"><h2 id="stvv-title">Status Activity</h2><button className="icon" id="stvv-x" type="button" aria-label="Close"><svg className="ic"><use href="#i-x"/></svg></button></div>
+  <div className="stv-metrics-row" id="stvv-metrics">
+    <div className="stv-metric-col"><strong id="stvv-m-views">0</strong><span>👁️ Views</span></div>
+    <div style={{ width: '1px', height: '28px', background: 'var(--line)' }}></div>
+    <div className="stv-metric-col"><strong id="stvv-m-likes" style={{ color: '#c084fc' }}>0</strong><span>💜 Likes</span></div>
+    <div style={{ width: '1px', height: '28px', background: 'var(--line)' }}></div>
+    <div className="stv-metric-col"><strong id="stvv-m-cmts" style={{ color: 'var(--accent-text)' }}>0</strong><span>💬 Comments</span></div>
+  </div>
 <dialog id="dlg-poll-create" aria-label="Create Poll">
   <div className="dlg-h">
     <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flex: '1', minWidth: '0' }}>
@@ -7911,6 +10314,7 @@ export default function App() {
   <div className="dlg-b snd-composer-wrap">
     <div className="snd-composer-row">
       <input id="snd-cap" placeholder="Add a caption…" maxLength="1000" autoComplete="off" />
+      <button className="snd-1x-toggle" id="snd-1x-btn" type="button" title="One-Time View (1×)">1×</button>
       <button className="snd-1x-toggle" id="snd-1x-btn" type="button" title="One-Time View (1×)">1×</button>
       <button className="send" id="snd-go" type="button" aria-label="Send photo"><svg className="ic"><use href="#i-up"/></svg></button>
     </div>

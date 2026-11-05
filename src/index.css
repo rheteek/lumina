@@ -1969,8 +1969,12 @@ html[data-theme="light"] {
 /* 2. Glowing Green Online Avatar Ring (#30d158) & Warm Red In-Chat Avatar Ring (#ff453a) — No Corner Dot! */
 .avw.on .dot,
 .avw.in-dm .dot {
+/* 2. Glowing Green Online Avatar Ring (#30d158) & Warm Red In-Chat Avatar Ring (#ff453a) — No Corner Dot! */
+.avw.on .dot,
+.avw.in-dm .dot {
   display: none !important;
 }
+.avw.on:not(.in-dm) .av {
 .avw.on:not(.in-dm) .av {
   border: 2.2px solid #30d158 !important;
   box-shadow:
@@ -1978,6 +1982,9 @@ html[data-theme="light"] {
     0 0 16px rgba(48, 209, 88, 0.82),
     0 0 32px rgba(48, 209, 88, 0.42) !important;
 }
+#c-av.online-glow:not(.indm-glow) .avw .av,
+#c-av:not(.indm-glow) .avw.on:not(.in-dm) .av,
+#pcard.online-glow:not(.indm-glow) .pcard-av-wrap .avw .av {
 #c-av.online-glow:not(.indm-glow) .avw .av,
 #c-av:not(.indm-glow) .avw.on:not(.in-dm) .av,
 #pcard.online-glow:not(.indm-glow) .pcard-av-wrap .avw .av {
@@ -2004,7 +2011,33 @@ dialog#dlg-card:has(#pcard.online-glow:not(.indm-glow)) {
     0 0 0 3px rgba(255, 69, 58, 0.38),
     0 0 20px rgba(255, 59, 48, 0.92),
     0 0 42px rgba(255, 94, 58, 0.58) !important;
+#c-who.online-pill {
+  border-color: rgba(48, 209, 88, 0.65) !important;
 }
+dialog#dlg-card:has(#pcard.online-glow:not(.indm-glow)) {
+  border: 2px solid #30d158 !important;
+}
+
+/* Warm Red In-Chat (In-DM) Glow Ring & Pill Border (Matches Kotlin inDmWarmRed #FF453A) */
+.avw.in-dm .av,
+#c-av.indm-glow .avw .av,
+#c-av .avw.in-dm .av,
+#pcard.indm-glow .pcard-av-wrap .avw .av {
+  border: 2.4px solid #ff453a !important;
+  box-shadow:
+    0 0 0 3px rgba(255, 69, 58, 0.38),
+    0 0 20px rgba(255, 59, 48, 0.92),
+    0 0 42px rgba(255, 94, 58, 0.58) !important;
+}
+#c-who.indm-pill {
+  border-color: rgba(255, 69, 58, 0.72) !important;
+  box-shadow: 0 4px 16px rgba(255, 69, 58, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.38) !important;
+}
+#pcard.indm-glow .pcard-banner {
+  background: linear-gradient(135deg, #ff6961 0%, #ff3b30 52%, #9e1b12 100%) !important;
+}
+dialog#dlg-card:has(#pcard.indm-glow) {
+  border: 2px solid #ff453a !important;
 #c-who.indm-pill {
   border-color: rgba(255, 69, 58, 0.72) !important;
   box-shadow: 0 4px 16px rgba(255, 69, 58, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.38) !important;
