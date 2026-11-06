@@ -4919,3 +4919,34 @@ dialog [hidden],
 .fd-badge[hidden] {
   display: none !important;
 }
+
+
+/* ── Call buttons in chat header: iOS glass circles with accent icons ── */
+.chat-call-actions { gap: 8px; }
+.chat-call-btn {
+  width: 38px !important;
+  height: 38px !important;
+  padding: 0 !important;
+  border-radius: 50% !important;
+  background: var(--glass-strong) !important;
+  color: var(--accent) !important;
+  display: grid !important;
+  place-items: center !important;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform .15s ease, background .15s ease, color .15s ease !important;
+}
+.chat-call-btn svg { display: block; pointer-events: none; }
+.chat-call-btn:hover { background: var(--hover) !important; }
+.chat-call-btn:active { transform: scale(.9) !important; background: var(--accent) !important; color: var(--accent-ink) !important; }
+
+/* ── Search page: remove the extra top/bottom lines (container was getting glass border) ── */
+#searchrow.ios26-search,
+#fr-searchrow.ios26-search {
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  border-radius: 0 !important;
+}
