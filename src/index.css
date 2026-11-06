@@ -4950,3 +4950,87 @@ dialog [hidden],
   -webkit-backdrop-filter: none !important;
   border-radius: 0 !important;
 }
+
+
+/* ═══ Pro header: one glass capsule with flat call icons (Instagram / iMessage style) ═══ */
+.chat-bar { grid-template-columns: 1fr auto 1fr !important; }
+.chat-bar #c-back { justify-self: start; }
+.chat-bar .chat-call-actions {
+  grid-column: 3;
+  justify-self: end;
+  margin-top: 4px;
+  height: 40px;
+  padding: 0 4px;
+  gap: 0 !important;
+  border-radius: 999px;
+  background: var(--hdr-pill-bg);
+  border: 1px solid var(--hdr-pill-border);
+  box-shadow: 0 4px 14px rgba(0,0,0,0.10), inset 0 1px 0 rgba(255,255,255,0.45);
+  backdrop-filter: blur(20px) saturate(180%);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+}
+.chat-bar .chat-call-btn {
+  width: 38px !important;
+  height: 38px !important;
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  color: var(--hdr-pill-text) !important;
+  border-radius: 50% !important;
+}
+.chat-bar .chat-call-btn + .chat-call-btn { position: relative; }
+.chat-bar .chat-call-btn + .chat-call-btn::before {
+  content: "";
+  position: absolute;
+  left: -1px; top: 10px; bottom: 10px;
+  width: 1px;
+  background: var(--hdr-pill-border);
+}
+.chat-bar .chat-call-btn:hover { background: rgba(255,255,255,0.18) !important; }
+.chat-bar .chat-call-btn:active {
+  background: rgba(255,255,255,0.28) !important;
+  color: var(--hdr-pill-text) !important;
+  transform: scale(.88) !important;
+}
+
+/* ═══ Pro call screen ═══ */
+#dlg-call {
+  background:
+    radial-gradient(120% 70% at 50% 0%, rgba(124,58,237,0.38) 0%, rgba(11,11,14,0) 60%),
+    radial-gradient(90% 60% at 50% 100%, rgba(79,70,229,0.28) 0%, rgba(11,11,14,0) 65%),
+    #0b0b0e;
+}
+.call-top-info { margin-top: 18px; gap: 8px; }
+.call-peer-name { font-size: 28px; font-weight: 700; letter-spacing: -0.02em; text-shadow: 0 2px 12px rgba(0,0,0,0.45); }
+.call-state-txt { font-size: 15px; font-weight: 500; letter-spacing: 0.01em; font-variant-numeric: tabular-nums; }
+.call-e2e-pill { font-weight: 500; background: rgba(255,255,255,0.08); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
+.call-center-avatar .avw, .call-center-avatar .av { box-shadow: 0 18px 50px rgba(0,0,0,0.5), 0 0 0 4px rgba(255,255,255,0.10); border-radius: 50%; }
+.call-pulse-ring { background: rgba(167,139,250,0.10); border-color: rgba(196,181,253,0.35); }
+.call-bottom-bar { max-width: 420px; margin-bottom: 8px; }
+.call-controls-pill {
+  padding: 16px 12px;
+  border-radius: 34px;
+  gap: 4px;
+  background: rgba(28,28,32,0.62);
+  border: 1px solid rgba(255,255,255,0.14);
+  box-shadow: 0 20px 50px rgba(0,0,0,0.5), inset 0 1px 0 rgba(255,255,255,0.10);
+  backdrop-filter: blur(28px) saturate(180%);
+  -webkit-backdrop-filter: blur(28px) saturate(180%);
+}
+.call-ctrl-btn { font-size: 11.5px; font-weight: 500; gap: 7px; cursor: pointer; -webkit-tap-highlight-color: transparent; transition: transform .15s ease; }
+.call-ctrl-btn:active { transform: scale(.92); }
+.call-ctrl-circle { width: 54px; height: 54px; background: rgba(255,255,255,0.12); border: 0; transition: background .18s ease, color .18s ease; }
+.call-ctrl-circle svg { display: block; }
+.call-ctrl-btn.on .call-ctrl-circle { background: #fff; color: #111; }
+.call-ctrl-btn.end .call-ctrl-circle { background: #ef4444; color: #fff; box-shadow: 0 8px 22px rgba(239,68,68,0.45); }
+.call-big-circle { width: 72px; height: 72px; border: 0; cursor: pointer; transition: transform .15s ease; }
+.call-big-circle:active { transform: scale(.92); }
+.call-big-circle.accept { background: #22c55e; box-shadow: 0 10px 30px rgba(34,197,94,0.5); animation: callAcceptPulse 1.6s ease-in-out infinite; }
+.call-big-circle.decline { background: #ef4444; box-shadow: 0 10px 30px rgba(239,68,68,0.45); }
+@keyframes callAcceptPulse {
+  0%, 100% { box-shadow: 0 10px 30px rgba(34,197,94,0.5), 0 0 0 0 rgba(34,197,94,0.45); }
+  50% { box-shadow: 0 10px 30px rgba(34,197,94,0.5), 0 0 0 14px rgba(34,197,94,0); }
+}
+.call-local-pip { border-radius: 20px; border: 1.5px solid rgba(255,255,255,0.4); }
