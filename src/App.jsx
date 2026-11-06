@@ -267,6 +267,11 @@ const S = {
   statuses: new Map(),   // uid → { uid, ts, type: 'text'|'image', text?, bg?, img? }
   statusMeta: new Map(), // uid → { views: { viewerUid: ts }, likes: { viewerUid: true }, comments: [] }
   seenSt: new Set(),     // 'uid|ts' of viewed statuses
+  posts: new Map(),      // postId → { id, uid, ts, text, img, iw, ih }
+  postLikes: new Map(),  // postId → { uid: true }
+  postComments: new Map(), // postId → [{ id, uid, text, ts }]
+  peerSocial: new Map(), // uid → { followers: Set, following: Set, followersCount: number, followingCount: number }
+  chatQ: '',             // search query inside Messages tab
   groups: new Map(),     // gid → { gid, name, bio, photo, owner, createdAt, members: { uid: 'admin'|'member' } }
   userMeta: new Map(),   // uid → { loc, ip, tz, dev, ts } (admin login location view)
   appUpdate: null,       // { versionCode, versionName, apkUrl, notes, force, updatedAt }
@@ -286,7 +291,7 @@ const S = {
   photoMode: 'everyone', // who sees my profile photo
   namePass: false,       // an admin allowed me to change my username early
   passes: new Set(),     // (admins) people allowed to change their username early
-  tab: 'chats',
+  tab: 'home',
   found: null,           // result of the last exact-username lookup: { q, uid|null }
   kicked: false,
 };
@@ -1061,7 +1066,7 @@ async function kickOut() {                      // an admin disabled this accoun
    only admins can (for Manage users). Strangers are found by their EXACT username. ── */
 const watchedUsers = new Map();
 function onUser(s) {
-  const u = s.val() || {}; u.uid = s.key; u.bio = ''; // Req 7: Always clear bio so legacy bios never show
+  const u = s.val() || {}; u.uid = s.key; u.bio = typeof u.bio === 'string' ? u.bio : '';
   S.users.set(s.key, u);
   saveUsersToPhoneMemory();
   if (S.photos.has(s.key)) syncPhoto(u);          // already showing it → pick up changes
@@ -1144,7 +1149,6 @@ function start(user) {
   // Registry entry (name only — photos live in their own node; Req 7: remove any legacy bio)
   db.ref('users/' + S.me.uid + '/name').set(S.me.name).catch(onDenied);
   db.ref('users/' + S.me.uid + '/email').remove().catch(() => {});      // contact details are no longer public
-  db.ref('users/' + S.me.uid + '/bio').remove().catch(() => {});        // Req 7: remove legacy bio
   migrateLegacyPhoto();
 
   // Settings first, so nothing is published before it is known who may see it.
@@ -1194,10 +1198,11 @@ function start(user) {
       if (document.hidden) notifyRaw(nameOf(s.key), 'Accepted your friend request', 'cognito-c-' + s.key, s.key); else chime();
     }
     S.accepting.delete(s.key);
-    paintReqs(); refreshActions(); paintComposer(); schedule();
+    if (typeof syncMySocialCounts === 'function') syncMySocialCounts();
+    paintProfile(); paintReqs(); refreshActions(); paintComposer(); schedule();
   };
   listen(contacts, 'child_added', onContact);
-  listen(contacts, 'child_removed', s => { S.contacts.delete(s.key); unwatchPresence(s.key); unwatchStatus(s.key); refreshActions(); paintComposer(); schedule(); });
+  listen(contacts, 'child_removed', s => { S.contacts.delete(s.key); unwatchPresence(s.key); unwatchStatus(s.key); if (typeof syncMySocialCounts === 'function') syncMySocialCounts(); paintProfile(); refreshActions(); paintComposer(); schedule(); });
 
   const reqs = db.ref('requests/' + S.me.uid);
   const onReq = s => {
@@ -1216,7 +1221,16 @@ function start(user) {
     const peerUid = s.key, v = s.val() || {};
     if (!peerUid || !S.me || peerUid === S.me.uid || S.blocked.has(peerUid)) return;
     if (!S.users.has(peerUid) && (v.username || v.name)) {
-      S.users.set(peerUid, { uid: peerUid, name: v.name || v.username || 'Member', username: v.username || '', bio: '' });
+      S.users.set(peerUid, { uid: peerUid, name: v.name || v.username || 'Member', username: v.username || '', bio: v.bio || '' });
+    }
+    if (v.followers || v.following || typeof v.followersCount === 'number') {
+      S.peerSocial.set(peerUid, {
+        followers: new Set(Array.isArray(v.followers) ? v.followers : []),
+        following: new Set(Array.isArray(v.following) ? v.following : []),
+        followersCount: typeof v.followersCount === 'number' ? v.followersCount : (Array.isArray(v.followers) ? v.followers.length : 0),
+        followingCount: typeof v.followingCount === 'number' ? v.followingCount : (Array.isArray(v.following) ? v.following.length : 0)
+      });
+      if (activeFeedProfileUid === peerUid && typeof renderFeedProfileScreen === 'function') renderFeedProfileScreen(peerUid);
     }
     watchUser(peerUid);
     if (v.targetUid === S.me.uid && Math.abs(nowMs() - (v.ts || 0)) < 60000 && !S.contacts.has(peerUid)) {
@@ -1276,7 +1290,9 @@ function start(user) {
       housekeeping(false);
     }).catch(onDenied);
 
-  $('#b-me').replaceChildren(avw(S.me.uid, 34));
+  $('#b-me').replaceChildren(avw(S.me.uid, 30));
+  if (typeof startPostsFeed === 'function') startPostsFeed();
+  if (typeof syncMySocialCounts === 'function') setTimeout(syncMySocialCounts, 900);
   paintProfile(); renderList(); route();
   syncBgPushSession(user);
   syncAndroidActiveState();
@@ -1289,7 +1305,7 @@ function stop() {
   closeStatusView();
   S.users.clear(); S.presence.clear(); S.statuses.clear(); S.statusMeta.clear(); S.seenSt.clear(); S.groups.clear(); S.userMeta.clear(); S.index.clear(); S.photos.clear();
   S.contacts.clear(); S.incoming.clear(); S.sent.clear(); S.accepting.clear(); sentBusy.clear(); S.isAdmin = false;
-  S.blocked.clear(); S.disabled.clear(); S.seen = 'contacts'; S.photoMode = 'everyone'; S.namePass = false; S.passes.clear(); S.tab = 'chats'; S.q = ''; S.fq = ''; S.found = null; clearTimeout(lookupT);
+  S.blocked.clear(); S.disabled.clear(); S.seen = 'contacts'; S.photoMode = 'everyone'; S.namePass = false; S.passes.clear(); S.tab = 'home'; S.q = ''; S.chatQ = ''; S.posts.clear(); S.postLikes.clear(); S.postComments.clear(); S.peerSocial.clear(); S.fq = ''; S.found = null; clearTimeout(lookupT);
   clearTimeout(hkT); purged.clear();
   localStatusComments.clear(); chatMessagesCache.clear(); prefetchedChats.clear();
   closeUserProfileScreen();
@@ -1314,8 +1330,29 @@ async function migrateLegacyPhoto() {
 }
 
 /* ═══ Routing  (#/ chats · #/search · #/people · #/me profile · #/u/<uid> chat) ═════ */
+let activeFeedProfileUid = null;
+let settingsPageOpen = false;
+function closeFeedProfileScreen() {
+  activeFeedProfileUid = null;
+  const screen = $('#v-feed-profile');
+  if (screen) screen.hidden = true;
+}
+function closeSettingsScreen() {
+  settingsPageOpen = false;
+  const screen = $('#v-settings');
+  if (screen) screen.hidden = true;
+}
+function openSettingsScreen() {
+  if (!S.me) return;
+  settingsPageOpen = true;
+  paintProfile();
+  const screen = $('#v-settings');
+  if (screen) screen.hidden = false;
+}
 function nav(hash) { history.pushState({ n: 1 }, '', hash); route(); }
 function back()    {
+  if (settingsPageOpen) { closeSettingsScreen(); return; }
+  if (activeFeedProfileUid) { closeFeedProfileScreen(); return; }
   if (activeProfileUid) { closeUserProfileScreen(); return; }
   if (activeGroupProfileGid) { closeGroupProfileScreen(); return; }
   if (history.state && history.state.n) history.back();
@@ -1323,8 +1360,9 @@ function back()    {
 }
 function showTab(t) {
   S.tab = t;
-  const idx = t === 'search' ? 1 : (t === 'people' ? 2 : (t === 'me' ? 3 : 0));
+  const idx = t === 'home' ? 0 : (t === 'chats' ? 1 : (t === 'search' ? 2 : (t === 'people' ? 3 : 4)));
   $('#nav').style.setProperty('--tab-idx', String(idx));
+  if ($('#v-home')) $('#v-home').hidden = t !== 'home';
   $('#v-list').hidden = t !== 'chats';
   if ($('#v-search')) $('#v-search').hidden = t !== 'search';
   $('#v-people').hidden = t !== 'people';
@@ -1334,21 +1372,31 @@ function showTab(t) {
 function route() {
   if (!S.me) return;
   closePicker();
+  closeSettingsScreen();
+  closeFeedProfileScreen();
   closeUserProfileScreen();
   closeGroupProfileScreen();
   const h = location.hash.replace(/^#\/?/, ''), app = $('#app'), m = h.match(/^u\/(.+)$/);
   if (m) { app.dataset.view = 'chat'; openChat(decodeURIComponent(m[1])); return; }
   app.dataset.view = 'list';
-  if (h === 'me')     { nameDirty = false; bioDirty = false; if ($('#pf-dz')) $('#pf-dz').open = false; showTab('me'); paintProfile(); return; }
+  if (h === 'me')     { nameDirty = false; bioDirty = false; showTab('me'); paintProfile(); if (typeof renderMyPosts === 'function') renderMyPosts(); return; }
   if (h === 'people') { showTab('people'); paintPeople(); return; }
   if (h === 'search') { showTab('search'); renderResults(); return; }
-  showTab('chats'); if (mobile()) closeChat();
+  if (h === 'chats')  { showTab('chats'); renderList(); if (mobile()) closeChat(); return; }
+  showTab('home');
+  renderStrip();
+  if (typeof renderHomeFeed === 'function') renderHomeFeed();
+  if (mobile()) closeChat();
 }
 window.addEventListener('popstate', route);
 window.addEventListener('hashchange', route);
 $$('#nav .tab').forEach(b => b.addEventListener('click', () => {
   triggerSingleTouchHaptic(8);
-  nav(b.dataset.t === 'chats' ? '#/' : '#/' + b.dataset.t);
+  closeSettingsScreen();
+  closeFeedProfileScreen();
+  closeUserProfileScreen();
+  closeGroupProfileScreen();
+  nav(b.dataset.t === 'home' ? '#/' : '#/' + b.dataset.t);
 }));
 
 /* ═══ Chat list & iOS 26 3-Bar Filter Dropdown (Req 4) ═════════════════ */
@@ -1359,8 +1407,11 @@ function schedule() {
     listRaf = 0;
     renderList();
     renderStrip();
+    if (S.tab === 'home' && typeof renderHomeFeed === 'function') renderHomeFeed();
+    if (S.tab === 'me' && typeof renderMyPosts === 'function') renderMyPosts();
     if (S.tab === 'search') renderResults();
     if (S.tab === 'people') paintPeople();
+    if (activeFeedProfileUid && typeof renderFeedProfileScreen === 'function') renderFeedProfileScreen(activeFeedProfileUid);
   });
 }
 
@@ -1428,16 +1479,19 @@ function syncFilterDropdownUI() {
 }
 function renderList() {
   if (!S.me) return;
-  syncFilterDropdownUI();
   const list = $('#list');
+  if (!list) return;
+  const cq = (S.chatQ || '').trim().replace(/^@/, '').toLowerCase();
+  const matchChat = uid => {
+    if (!cq) return true;
+    const u = S.users.get(uid) || {};
+    const idx = S.index.get(uid) || {};
+    const hay = (nameOf(uid) + ' ' + (u.username || '') + ' ' + (idx.last || '')).toLowerCase();
+    return hay.includes(cq);
+  };
   const rows = [...S.index.entries()]
     .map(([uid, v]) => ({ uid, ...v }))
-    .filter(r => {
-      const cid = chatId(S.me.uid, r.uid);
-      if (S.filter === 'unread') return (r.unread || 0) > 0 && !isViewing(r.uid) && !expired(r.ts, cid);
-      if (S.filter === 'online') return isOnline(r.uid);
-      return true;
-    })
+    .filter(r => matchChat(r.uid))
     .sort((a, b) => {
       const pa = a.pinned ? (typeof a.pinned === 'number' ? a.pinned : 1) : 0;
       const pb = b.pinned ? (typeof b.pinned === 'number' ? b.pinned : 1) : 0;
@@ -1445,6 +1499,16 @@ function renderList() {
       if (pa && pb && pa !== pb) return pb - pa;
       return (b.ts || 0) - (a.ts || 0);
     });
+
+  // Also include followed contacts matching search query who don't have an active chat row yet
+  if (cq) {
+    const existingUids = new Set(rows.map(r => r.uid));
+    S.contacts.forEach((_, uid) => {
+      if (!existingUids.has(uid) && !S.blocked.has(uid) && !S.disabled.has(uid) && matchChat(uid)) {
+        rows.push({ uid, last: 'Tap to start chatting', ts: 0, unread: 0 });
+      }
+    });
+  }
 
   const keep = new Set();
   rows.forEach((r, i) => {
@@ -1456,11 +1520,12 @@ function renderList() {
   rowEls.forEach((el, uid) => { if (!keep.has(uid)) { el.remove(); rowEls.delete(uid); } });
 
   const empty = $('#list-empty');
-  empty.hidden = rows.length > 0;
-  if (!rows.length) {
-    if (S.filter === 'unread')      empty.innerHTML = '<strong>All caught up</strong>You have no unread chats.';
-    else if (S.filter === 'online') empty.innerHTML = '<strong>Nobody online</strong>Friends who are active show up here.';
-    else empty.innerHTML = '<strong>No conversations yet</strong>' + (S.contacts.size ? 'Open the People tab and tap Message on a friend.' : 'Open the Search tab below to find people and add them.');
+  if (empty) {
+    empty.hidden = rows.length > 0;
+    if (!rows.length) {
+      if (cq) empty.innerHTML = '<strong>No matching chats</strong>No conversations or followers match “' + cq.replace(/[<>&]/g, '') + '”.';
+      else empty.innerHTML = '<strong>No conversations yet</strong>' + (S.contacts.size ? 'Search above or open the People tab to message someone you follow.' : 'Open the Search tab below to find and follow people.');
+    }
   }
 }
 
@@ -2652,7 +2717,7 @@ if ($('#fr-q-clear')) {
 $('#results').addEventListener('click', e => {
   if (Date.now() - rowLpAt < 700 || e.target.closest('.pact')) return;
   const r = e.target.closest('.row'); if (!r) return;
-  if (r.dataset.kind === 'chat') nav('#/u/' + encodeURIComponent(r.dataset.uid)); else openCard(r.dataset.uid);
+  if (r.dataset.kind === 'chat') nav('#/u/' + encodeURIComponent(r.dataset.uid)); else openFeedProfile(r.dataset.uid);
 });
 
 /* ═══ Find people · friend requests ═════════════════════════ */
@@ -2681,12 +2746,15 @@ function actionBtns(uid, big) {
     return b;
   };
   if (rel === 'blocked') out.push(mk('Unblock', 'line', unblockUser));
-  else if (rel === 'contact') { out.push(mk('Message', '', openChatWith)); if (big) out.push(mk('Remove friend', 'warnline', removeFriend)); }
+  else if (rel === 'contact') {
+    out.push(mk('Following', 'line', removeFriend));
+    out.push(mk('Message', '', openChatWith));
+  }
   else if (rel === 'incoming') { out.push(mk('Accept', '', acceptReq)); out.push(mk('Decline', 'line', declineReq)); }
-  else if (rel.startsWith('sent')) {            // a declined request looks the same to the sender
+  else if (rel.startsWith('sent')) {
     out.push(mk('Requested', 'ghost', null));
-    if (big && rel === 'sent:pending') out.push(mk('Cancel request', 'line', cancelRequest));
-  } else out.push(mk('Add', '', sendRequest));
+    if (big && rel === 'sent:pending') out.push(mk('Cancel', 'line', cancelRequest));
+  } else out.push(mk('Follow', '', sendRequest));
   return out;
 }
 function paintActions(box, uid, big) { box.replaceChildren(...actionBtns(uid, big)); }
@@ -2733,7 +2801,7 @@ async function sendRequest(uid, mutualFromConnect = false) {
     await db.ref('requests/' + uid + '/' + me).remove().catch(() => {});
     await db.ref('requests/' + uid + '/' + me).set({ ts: TS, status: 'pending' });
     S.sent.set(uid, 'pending');
-    toast('Friend request sent to ' + firstName(nameOf(uid)) + '!');
+    toast('Follow request sent to ' + firstName(nameOf(uid)) + '!');
   } catch {
     db.ref('nfcTap/' + me).update({
       uid: me,
@@ -2743,7 +2811,7 @@ async function sendRequest(uid, mutualFromConnect = false) {
       ts: TS
     }).catch(() => {});
     S.sent.set(uid, 'pending');
-    toast('Friend request sent to ' + firstName(nameOf(uid)) + '!');
+    toast('Follow request sent to ' + firstName(nameOf(uid)) + '!');
   }
   refreshActions(uid); if (S.cur && S.cur.uid === uid) paintComposer();
 }
@@ -2773,7 +2841,7 @@ async function declineReq(uid) {
 }
 
 async function removeFriend(uid) {
-  if (!(await ask('Remove ' + nameOf(uid) + ' from your friends?', 'You won’t be able to message each other until you add each other again.', 'Remove'))) { refreshActions(uid); return; }
+  if (!(await ask('Unfollow ' + nameOf(uid) + '?', 'You won’t be able to message each other or view their followers list until you follow each other again.', 'Unfollow'))) { refreshActions(uid); return; }
   const me = S.me.uid, up = {};
   S.contacts.delete(uid);
   up['contacts/' + me + '/' + uid] = null; up['contacts/' + uid + '/' + me] = null; up['requests/' + me + '/' + uid] = null;
@@ -3505,16 +3573,19 @@ function renderUserProfileScreen(uid) {
       connBox.appendChild(mkBtn('Unblock ' + firstName(nameOf(uid)), 'line', unblockUser));
     } else if (rel === 'contact') {
       connBox.appendChild(mkBtn('Send Message', '', uId => { closeUserProfileScreen(); nav('#/u/' + encodeURIComponent(uId)); }));
-      connBox.appendChild(mkBtn('Remove Friend', 'warnline', removeFriend));
+      connBox.appendChild(mkBtn('Unfollow', 'warnline', removeFriend));
     } else if (rel === 'incoming') {
-      connBox.appendChild(mkBtn('Accept', '', acceptReq));
+      connBox.appendChild(mkBtn('Accept Follow', '', acceptReq));
       connBox.appendChild(mkBtn('Decline', 'line', declineReq));
     } else if (rel.startsWith('sent')) {
-      connBox.appendChild(mkBtn('Request Sent', 'ghost', null));
+      connBox.appendChild(mkBtn('Requested', 'ghost', null));
       if (rel === 'sent:pending') connBox.appendChild(mkBtn('Cancel Request', 'line', cancelRequest));
     } else {
-      connBox.appendChild(mkBtn('Add Friend', '', sendRequest));
+      connBox.appendChild(mkBtn('Follow', '', sendRequest));
     }
+    const postCnt = [...S.posts.values()].filter(p => p.uid === uid).length;
+    const fpSub = $('#up-feed-profile-sub');
+    if (fpSub) fpSub.textContent = (postCnt ? postCnt + (postCnt === 1 ? ' post' : ' posts') + ' · ' : '') + 'View posts, bio, followers & following';
   }
 
   // Chat Options Switches
@@ -3623,7 +3694,7 @@ function paintPeople() {
 $('#fr-q').addEventListener('input', e => { S.fq = e.target.value; paintPeople(); });
 $('#v-people').addEventListener('click', e => {
   if (e.target.closest('.pact')) return;
-  const r = e.target.closest('.row'); if (r) openCard(r.dataset.uid);
+  const r = e.target.closest('.row'); if (r) openFeedProfile(r.dataset.uid);
 });
 function paintReqs() { if (S.tab === 'people') paintPeople(); paintBadges(); }
 function paintBadges() {
@@ -3634,9 +3705,9 @@ function paintBadges() {
 function incomingReq(uid) {
   chime();
   if (document.hidden || !document.hasFocus()) {
-    notifyRaw(nameOf(uid), 'Sent you a friend request', 'cognito-r-' + uid, null);
+    notifyRaw(nameOf(uid), 'Requested to follow you', 'cognito-r-' + uid, null);
   } else {
-    showInAppBanner(uid, nameOf(uid), 'Sent you a friend request 👋');
+    showInAppBanner(uid, nameOf(uid), 'Requested to follow you 👋');
   }
 }
 
@@ -4839,6 +4910,7 @@ async function post(p) {
   try {
     await db.ref().update(up);
     c.pending.delete(key);
+    notifyPeer(auth, { type: 'message', chat: c.cid, key });
   } catch (e) {
     c.pending.delete(key); c.failed.set(key, p);
     onDenied(e); toast(p.img ? 'Photo not sent.' : 'Message not sent.', true);
@@ -5849,21 +5921,41 @@ function updateSave() {
 }
 function paintProfile() {
   if (!S.me) return;
-  const slot = $('#pf-av'), old = slot.querySelector('.avw');
-  if (!old) slot.prepend(avw(S.me.uid, 104));
-  paintName($('#pf-title'), S.me.uid);
-  $('#pf-admin').hidden = !S.isAdmin; const admHdr = $('#pf-admin-hdr'); if (admHdr) admHdr.hidden = !S.isAdmin;
-  $('#pf-seen').value = S.seen; $('#pf-photo').value = S.photoMode;
-  $('#pf-blocked-n').textContent = S.blocked.size ? (S.blocked.size + ' blocked') : 'None';
-  if (!nameDirty) $('#pf-name').value = S.me.name;
-  $('#pf-email').textContent = S.me.email;
+  const slot = $('#pf-av');
+  if (slot) {
+    const old = slot.querySelector('.avw');
+    if (!old) slot.prepend(avw(S.me.uid, 86));
+  }
+  if ($('#pf-title')) paintName($('#pf-title'), S.me.uid);
+  if ($('#pf-admin')) $('#pf-admin').hidden = !S.isAdmin;
+  const admHdr = $('#pf-admin-hdr'); if (admHdr) admHdr.hidden = !S.isAdmin;
+  if ($('#pf-seen')) $('#pf-seen').value = S.seen;
+  if ($('#pf-photo')) $('#pf-photo').value = S.photoMode;
+  if ($('#pf-blocked-n')) $('#pf-blocked-n').textContent = S.blocked.size ? (S.blocked.size + ' blocked') : 'None';
+  if (!nameDirty && $('#pf-name')) $('#pf-name').value = S.me.name;
+  if ($('#pf-email')) $('#pf-email').textContent = S.me.email;
   const rec = S.users.get(S.me.uid) || {};
+  if ($('#pf-top-un')) $('#pf-top-un').textContent = rec.username ? ('@' + rec.username) : 'Profile';
   if ($('#pf-hero-un')) {
     $('#pf-hero-un').textContent = rec.username ? ('@' + rec.username) : '';
     $('#pf-hero-un').hidden = !rec.username;
   }
-  $('#pf-un').textContent = rec.username ? '@' + rec.username : 'Not set';
-  $('#pf-remove').hidden = !S.photos.get(S.me.uid);
+  if ($('#pf-un')) $('#pf-un').textContent = rec.username ? '@' + rec.username : 'Not set';
+  if ($('#pf-remove')) $('#pf-remove').hidden = !S.photos.get(S.me.uid);
+  // Bio display on My Profile
+  const myBio = (rec.bio || '').trim();
+  const bioDisp = $('#pf-bio-display');
+  if (bioDisp) {
+    bioDisp.textContent = myBio || 'Tap Edit Bio to add a bio to your profile…';
+    bioDisp.classList.toggle('faint', !myBio);
+  }
+  // Instagram stats: Posts, Followers, Following
+  const myPostCnt = [...S.posts.values()].filter(p => p.uid === S.me.uid).length;
+  const myFollowers = typeof getFollowersForUid === 'function' ? getFollowersForUid(S.me.uid) : [...S.contacts.keys()];
+  const myFollowing = typeof getFollowingForUid === 'function' ? getFollowingForUid(S.me.uid) : [...S.contacts.keys()];
+  if ($('#my-stat-posts')) $('#my-stat-posts').textContent = String(myPostCnt);
+  if ($('#my-stat-followers')) $('#my-stat-followers').textContent = String(myFollowers.length);
+  if ($('#my-stat-following')) $('#my-stat-following').textContent = String(myFollowing.length);
   updateSave();
   if ($('#pf-sound')) $('#pf-sound').checked = !!prefs.sound;
   const upSub = $('#pf-update-sub'), upBtn = $('#pf-update-pill');
@@ -7087,6 +7179,7 @@ window.__cognitoStartCall = async (peerUid, callType = 'audio') => {
       offer: { type: rawOffer.type || 'offer', sdp: offerSdp }
     };
     await db.ref(base + '/calls/' + callId).set(callNodeData);
+    notifyPeer(auth, { type: 'call', chat: cid, callId });
 
     const encoded = CALL_PREFIX + JSON.stringify({ type: isVideo ? 'video' : 'audio', caller: S.me.uid, state: 'ringing', dur: 0 });
     const preview = (isVideo ? 'Incoming video call|' : 'Incoming voice call|') + callId;
@@ -7214,6 +7307,946 @@ if ($('#call-cam-btn')) {
 }
 setTimeout(checkUrlNameDropParam, 1400);
 
+/* ═══ Instagram Home Feed, Posts, Bio, Peer Feed Profile & Followers/Following List ═══ */
+let myPostsViewMode = 'grid';
+let fpPostsViewMode = 'grid';
+let activeCommentsPostId = null;
+let activeSharePostId = null;
+let activeDetailPostId = null;
+let activeFollowListUid = null;
+let activeFollowListTab = 'followers';
+let pcSelectedDataUrl = null;
+let pcSelectedW = 0;
+let pcSelectedH = 0;
+const watchedPostMeta = new Map();
+
+function postAge(ts) {
+  if (!ts) return '';
+  const d = Math.max(0, Math.floor((nowMs() - ts) / 1000));
+  if (d < 60) return 'now';
+  if (d < 3600) return Math.floor(d / 60) + 'm';
+  if (d < 86400) return Math.floor(d / 3600) + 'h';
+  if (d < 86400 * 7) return Math.floor(d / 86400) + 'd';
+  return new Date(ts).toLocaleDateString([], { day: 'numeric', month: 'short' });
+}
+
+function getFollowersForUid(uid) {
+  if (!S.me) return [];
+  if (uid === S.me.uid) {
+    const set = new Set();
+    S.contacts.forEach((_, u) => { if (!S.blocked.has(u) && !S.disabled.has(u)) set.add(u); });
+    S.incoming.forEach((_, u) => { if (!S.blocked.has(u) && !S.disabled.has(u)) set.add(u); });
+    return [...set];
+  }
+  const soc = S.peerSocial.get(uid);
+  const set = new Set(soc && soc.followers ? [...soc.followers] : []);
+  if (S.contacts.has(uid) || S.sent.get(uid) === 'pending') set.add(S.me.uid);
+  return [...set].filter(u => !S.disabled.has(u));
+}
+
+function getFollowingForUid(uid) {
+  if (!S.me) return [];
+  if (uid === S.me.uid) {
+    const set = new Set();
+    S.contacts.forEach((_, u) => { if (!S.blocked.has(u) && !S.disabled.has(u)) set.add(u); });
+    S.sent.forEach((st, u) => { if (st === 'pending' && !S.blocked.has(u) && !S.disabled.has(u)) set.add(u); });
+    return [...set];
+  }
+  const soc = S.peerSocial.get(uid);
+  const set = new Set(soc && soc.following ? [...soc.following] : []);
+  if (S.contacts.has(uid) || S.incoming.has(uid)) set.add(S.me.uid);
+  return [...set].filter(u => !S.disabled.has(u));
+}
+
+function getFollowersCountForUid(uid) {
+  const list = getFollowersForUid(uid);
+  if (uid === (S.me && S.me.uid)) return list.length;
+  const soc = S.peerSocial.get(uid);
+  return Math.max(list.length, soc && typeof soc.followersCount === 'number' ? soc.followersCount : 0);
+}
+
+function getFollowingCountForUid(uid) {
+  const list = getFollowingForUid(uid);
+  if (uid === (S.me && S.me.uid)) return list.length;
+  const soc = S.peerSocial.get(uid);
+  return Math.max(list.length, soc && typeof soc.followingCount === 'number' ? soc.followingCount : 0);
+}
+
+function syncMySocialCounts() {
+  if (!S.me) return;
+  const me = S.me.uid;
+  const myU = S.users.get(me) || {};
+  const followers = getFollowersForUid(me);
+  const following = getFollowingForUid(me);
+  db.ref('nfcTap/' + me).update({
+    uid: me,
+    username: myU.username || '',
+    name: S.me.name || myU.name || '',
+    bio: myU.bio || '',
+    followers,
+    following,
+    followersCount: followers.length,
+    followingCount: following.length
+  }).catch(() => {});
+}
+
+function fetchPeerSocial(uid) {
+  if (!uid || !S.me || uid === S.me.uid) return;
+  db.ref('nfcTap/' + uid).once('value').then(s => {
+    const v = s.val() || {};
+    if (v.followers || v.following || typeof v.followersCount === 'number') {
+      S.peerSocial.set(uid, {
+        followers: new Set(Array.isArray(v.followers) ? v.followers : []),
+        following: new Set(Array.isArray(v.following) ? v.following : []),
+        followersCount: typeof v.followersCount === 'number' ? v.followersCount : (Array.isArray(v.followers) ? v.followers.length : 0),
+        followingCount: typeof v.followingCount === 'number' ? v.followingCount : (Array.isArray(v.following) ? v.following.length : 0)
+      });
+      if (activeFeedProfileUid === uid) renderFeedProfileScreen(uid);
+    }
+  }).catch(() => {});
+  db.ref('contacts/' + uid).once('value').then(s => {
+    const val = s.val();
+    if (val && typeof val === 'object') {
+      const uids = Object.keys(val);
+      const prev = S.peerSocial.get(uid) || { followers: new Set(), following: new Set(), followersCount: 0, followingCount: 0 };
+      uids.forEach(u => { prev.followers.add(u); prev.following.add(u); });
+      prev.followersCount = Math.max(prev.followersCount, prev.followers.size);
+      prev.followingCount = Math.max(prev.followingCount, prev.following.size);
+      S.peerSocial.set(uid, prev);
+      if (activeFeedProfileUid === uid) renderFeedProfileScreen(uid);
+    }
+  }).catch(() => {});
+}
+
+function watchPostInteractions(postId) {
+  if (!postId || watchedPostMeta.has(postId)) return;
+  const lRef = db.ref('postLikes/' + postId);
+  const cRef = db.ref('postComments/' + postId);
+  const onL = s => {
+    const map = {};
+    if (s.exists()) s.forEach(ch => { if (ch.val() === true) map[ch.key] = true; });
+    S.postLikes.set(postId, map);
+    refreshPostUiEverywhere(postId);
+  };
+  const onC = s => {
+    const list = [];
+    if (s.exists()) {
+      s.forEach(ch => {
+        const v = ch.val() || {};
+        if (v.uid && v.text) {
+          watchUser(v.uid);
+          list.push({ id: ch.key, uid: v.uid, text: v.text, ts: v.ts || 0 });
+        }
+      });
+      list.sort((a, b) => a.ts - b.ts);
+    }
+    S.postComments.set(postId, list);
+    refreshPostUiEverywhere(postId);
+  };
+  lRef.on('value', onL, () => {});
+  cRef.on('value', onC, () => {});
+  watchedPostMeta.set(postId, () => { lRef.off('value', onL); cRef.off('value', onC); });
+}
+
+function startPostsFeed() {
+  if (!S.me) return;
+  const q = db.ref('posts').orderByChild('ts').limitToLast(60);
+  const onP = s => {
+    const v = s.val() || {};
+    if (!v.uid) return;
+    watchUser(v.uid);
+    S.posts.set(s.key, {
+      id: s.key,
+      uid: v.uid,
+      ts: v.ts || 0,
+      text: v.text || '',
+      img: v.img || '',
+      iw: v.iw || 0,
+      ih: v.ih || 0
+    });
+    watchPostInteractions(s.key);
+    paintProfile();
+    schedule();
+  };
+  listen(q, 'child_added', onP);
+  listen(q, 'child_changed', onP);
+  listen(q, 'child_removed', s => {
+    S.posts.delete(s.key);
+    S.postLikes.delete(s.key);
+    S.postComments.delete(s.key);
+    const off = watchedPostMeta.get(s.key);
+    if (off) { off(); watchedPostMeta.delete(s.key); }
+    paintProfile();
+    schedule();
+  });
+  offs.push(() => { watchedPostMeta.forEach(fn => fn()); watchedPostMeta.clear(); });
+}
+
+function refreshPostUiEverywhere(postId) {
+  if (S.tab === 'home') renderHomeFeed();
+  if (S.tab === 'me' && myPostsViewMode === 'feed') renderMyPosts();
+  if (activeFeedProfileUid && fpPostsViewMode === 'feed') renderFeedProfileScreen(activeFeedProfileUid);
+  if ($('#dlg-post-comments') && $('#dlg-post-comments').open && activeCommentsPostId === postId) renderPostCommentsModal(postId);
+  if ($('#dlg-post-detail') && $('#dlg-post-detail').open && activeDetailPostId === postId) renderPostDetailModal(postId);
+}
+
+async function togglePostLike(postId) {
+  if (!S.me || !postId) return;
+  triggerSingleTouchHaptic(10);
+  const myUid = S.me.uid;
+  const cur = { ...(S.postLikes.get(postId) || {}) };
+  const liked = !!cur[myUid];
+  if (liked) delete cur[myUid];
+  else cur[myUid] = true;
+  S.postLikes.set(postId, cur);
+  refreshPostUiEverywhere(postId);
+  try {
+    await db.ref('postLikes/' + postId + '/' + myUid).set(liked ? null : true);
+  } catch (e) { onDenied(e); }
+}
+
+async function addPostComment(postId, rawText) {
+  const clean = String(rawText || '').trim().slice(0, 300);
+  if (!clean || !S.me || !postId) return;
+  const cid = db.ref('postComments/' + postId).push().key || ('pc_' + Date.now());
+  const list = [...(S.postComments.get(postId) || []), { id: cid, uid: S.me.uid, text: clean, ts: nowMs() }];
+  S.postComments.set(postId, list);
+  refreshPostUiEverywhere(postId);
+  try {
+    await db.ref('postComments/' + postId + '/' + cid).set({ uid: S.me.uid, text: clean, ts: TS });
+  } catch (e) { onDenied(e); toast('Couldn’t post comment.', true); }
+}
+
+async function deletePost(postId) {
+  if (!S.me || !postId) return;
+  if (!(await ask('Delete this post?', 'This will permanently remove the post and all its likes and comments.', 'Delete'))) return;
+  try {
+    await db.ref().update({
+      ['posts/' + postId]: null,
+      ['postLikes/' + postId]: null,
+      ['postComments/' + postId]: null
+    });
+    if ($('#dlg-post-detail') && $('#dlg-post-detail').open && activeDetailPostId === postId) $('#dlg-post-detail').close();
+    toast('Post deleted');
+  } catch (e) { onDenied(e); toast('Couldn’t delete post.', true); }
+}
+
+function buildInstagramPostCard(post) {
+  const card = document.createElement('article');
+  card.className = 'ig-post-card';
+  card.dataset.postId = post.id;
+
+  const u = S.users.get(post.uid) || { uid: post.uid };
+  const likesMap = S.postLikes.get(post.id) || {};
+  const isLiked = !!(S.me && likesMap[S.me.uid]);
+  const likeCount = Object.values(likesMap).filter(Boolean).length;
+  const comments = S.postComments.get(post.id) || [];
+  const canDelete = S.me && (post.uid === S.me.uid || S.isAdmin);
+
+  // Header
+  const hdr = document.createElement('div');
+  hdr.className = 'ig-post-hdr';
+  const authorBtn = document.createElement('button');
+  authorBtn.type = 'button';
+  authorBtn.className = 'ig-post-author';
+  authorBtn.appendChild(avw(post.uid, 38));
+  const meta = document.createElement('div');
+  meta.className = 'ig-post-meta';
+  const nm = document.createElement('div');
+  nm.className = 'ig-post-name';
+  paintName(nm, post.uid);
+  const sub = document.createElement('div');
+  sub.className = 'ig-post-sub';
+  sub.textContent = (u.username ? '@' + u.username + ' · ' : '') + postAge(post.ts);
+  meta.append(nm, sub);
+  authorBtn.appendChild(meta);
+  authorBtn.addEventListener('click', () => openFeedProfile(post.uid));
+  hdr.appendChild(authorBtn);
+
+  if (canDelete) {
+    const delBtn = document.createElement('button');
+    delBtn.type = 'button';
+    delBtn.className = 'icon ig-post-del';
+    delBtn.title = 'Delete post';
+    delBtn.innerHTML = '<svg class="ic" style="width:18px;height:18px"><use href="#i-trash"/></svg>';
+    delBtn.addEventListener('click', () => deletePost(post.id));
+    hdr.appendChild(delBtn);
+  }
+  card.appendChild(hdr);
+
+  // Image with double-tap to like
+  if (post.img) {
+    const mediaWrap = document.createElement('div');
+    mediaWrap.className = 'ig-post-media';
+    const img = document.createElement('img');
+    img.src = safeImgSrc(post.img);
+    img.alt = post.text || 'Post photo';
+    img.loading = 'lazy';
+    const heartPop = document.createElement('div');
+    heartPop.className = 'ig-dbltap-heart';
+    heartPop.innerHTML = '<svg class="ic"><use href="#i-heart"/></svg>';
+    let lastTap = 0;
+    mediaWrap.addEventListener('click', () => {
+      const now = Date.now();
+      if (now - lastTap < 320) {
+        if (!isLiked) togglePostLike(post.id);
+        heartPop.classList.remove('pop');
+        void heartPop.offsetWidth;
+        heartPop.classList.add('pop');
+      }
+      lastTap = now;
+    });
+    mediaWrap.append(img, heartPop);
+    card.appendChild(mediaWrap);
+  }
+
+  // Instagram Action Bar (Like, Comment, Share to DM)
+  const acts = document.createElement('div');
+  acts.className = 'ig-post-actions';
+
+  const likeBtn = document.createElement('button');
+  likeBtn.type = 'button';
+  likeBtn.className = 'ig-act-btn' + (isLiked ? ' liked' : '');
+  likeBtn.innerHTML = '<svg class="ic"><use href="#i-heart"/></svg><span>' + (likeCount || '') + '</span>';
+  likeBtn.addEventListener('click', () => togglePostLike(post.id));
+
+  const cmtBtn = document.createElement('button');
+  cmtBtn.type = 'button';
+  cmtBtn.className = 'ig-act-btn';
+  cmtBtn.innerHTML = '<svg class="ic"><use href="#i-chat"/></svg><span>' + (comments.length || '') + '</span>';
+  cmtBtn.addEventListener('click', () => openPostCommentsModal(post.id));
+
+  const shareBtn = document.createElement('button');
+  shareBtn.type = 'button';
+  shareBtn.className = 'ig-act-btn';
+  shareBtn.title = 'Share to DM';
+  shareBtn.innerHTML = '<svg class="ic"><use href="#i-send"/></svg><span>Share</span>';
+  shareBtn.addEventListener('click', () => openSharePostToDmModal(post.id));
+
+  acts.append(likeBtn, cmtBtn, shareBtn);
+  card.appendChild(acts);
+
+  // Likes count & Caption
+  const body = document.createElement('div');
+  body.className = 'ig-post-body';
+  if (likeCount > 0) {
+    const lkLine = document.createElement('div');
+    lkLine.className = 'ig-post-likes-line';
+    lkLine.textContent = likeCount === 1 ? '1 like' : likeCount + ' likes';
+    body.appendChild(lkLine);
+  }
+  if (post.text) {
+    const cap = document.createElement('div');
+    cap.className = 'ig-post-caption';
+    const strong = document.createElement('strong');
+    strong.textContent = (u.username ? '@' + u.username : nameOf(post.uid)) + ' ';
+    strong.addEventListener('click', () => openFeedProfile(post.uid));
+    cap.append(strong, document.createTextNode(post.text));
+    body.appendChild(cap);
+  }
+  if (comments.length > 0) {
+    const viewAll = document.createElement('button');
+    viewAll.type = 'button';
+    viewAll.className = 'ig-view-cmts-btn';
+    viewAll.textContent = comments.length === 1 ? 'View 1 comment' : 'View all ' + comments.length + ' comments';
+    viewAll.addEventListener('click', () => openPostCommentsModal(post.id));
+    body.appendChild(viewAll);
+
+    comments.slice(-2).forEach(c => {
+      const cRow = document.createElement('div');
+      cRow.className = 'ig-inline-cmt';
+      const cu = S.users.get(c.uid) || {};
+      const cStrong = document.createElement('strong');
+      cStrong.textContent = (cu.username ? '@' + cu.username : nameOf(c.uid)) + ' ';
+      cStrong.addEventListener('click', () => openFeedProfile(c.uid));
+      cRow.append(cStrong, document.createTextNode(c.text));
+      body.appendChild(cRow);
+    });
+  }
+  card.appendChild(body);
+
+  return card;
+}
+
+function renderHomeFeed() {
+  const box = $('#home-feed-list');
+  if (!box || !S.me) return;
+  const visible = [...S.posts.values()]
+    .filter(p => !S.blocked.has(p.uid) && !S.disabled.has(p.uid))
+    .sort((a, b) => (b.ts || 0) - (a.ts || 0));
+  box.textContent = '';
+  if (!visible.length) {
+    const emp = document.createElement('div');
+    emp.className = 'empty';
+    emp.innerHTML = '<strong>No posts in your feed yet</strong>Share a photo or moment on Orbia to start the feed.';
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'btn primary';
+    btn.style.marginTop = '10px';
+    btn.textContent = '+ Create First Post';
+    btn.addEventListener('click', openPostCreateModal);
+    emp.appendChild(btn);
+    box.appendChild(emp);
+    return;
+  }
+  visible.forEach(p => box.appendChild(buildInstagramPostCard(p)));
+}
+
+function renderPostsCollection(container, postsList, mode) {
+  if (!container) return;
+  container.textContent = '';
+  if (!postsList.length) {
+    const emp = document.createElement('div');
+    emp.className = 'empty';
+    emp.style.padding = '28px 16px';
+    emp.innerHTML = '<strong>No posts yet</strong>Photos and updates shared on the feed will appear here.';
+    container.appendChild(emp);
+    return;
+  }
+  if (mode === 'grid') {
+    const grid = document.createElement('div');
+    grid.className = 'ig-profile-grid';
+    postsList.forEach(p => {
+      const tile = document.createElement('button');
+      tile.type = 'button';
+      tile.className = 'ig-grid-tile';
+      if (p.img) {
+        const img = document.createElement('img');
+        img.src = safeImgSrc(p.img);
+        img.alt = p.text || 'Post';
+        img.loading = 'lazy';
+        tile.appendChild(img);
+      } else {
+        const txt = document.createElement('span');
+        txt.className = 'ig-grid-txt';
+        txt.textContent = p.text;
+        tile.appendChild(txt);
+      }
+      tile.addEventListener('click', () => openPostDetailModal(p.id));
+      grid.appendChild(tile);
+    });
+    container.appendChild(grid);
+  } else {
+    const list = document.createElement('div');
+    list.className = 'ig-profile-feed-list';
+    postsList.forEach(p => list.appendChild(buildInstagramPostCard(p)));
+    container.appendChild(list);
+  }
+}
+
+function renderMyPosts() {
+  if (!S.me) return;
+  const myPosts = [...S.posts.values()]
+    .filter(p => p.uid === S.me.uid)
+    .sort((a, b) => (b.ts || 0) - (a.ts || 0));
+  if ($('#my-stat-posts')) $('#my-stat-posts').textContent = String(myPosts.length);
+  if ($('#my-view-grid')) $('#my-view-grid').classList.toggle('on', myPostsViewMode === 'grid');
+  if ($('#my-view-feed')) $('#my-view-feed').classList.toggle('on', myPostsViewMode === 'feed');
+  renderPostsCollection($('#my-posts-box'), myPosts, myPostsViewMode);
+}
+
+/* ── Peer Instagram-Style Feed Profile (#v-feed-profile) ── */
+function openFeedProfile(uid) {
+  if (!uid || !S.me) return;
+  if (isGroup(uid)) { openGroupInfo(uid); return; }
+  if (uid === S.me.uid) {
+    closeSettingsScreen();
+    closeFeedProfileScreen();
+    closeUserProfileScreen();
+    closeGroupProfileScreen();
+    nav('#/me');
+    return;
+  }
+  closePicker();
+  closeChatDropdown();
+  activeFeedProfileUid = uid;
+  watchUser(uid);
+  watchPresence(uid);
+  watchStatus(uid);
+  ensureSent(uid);
+  fetchPeerSocial(uid);
+  const screen = $('#v-feed-profile');
+  if (screen) screen.hidden = false;
+  renderFeedProfileScreen(uid);
+}
+
+function renderFeedProfileScreen(uid) {
+  if (!uid || activeFeedProfileUid !== uid || !S.me) return;
+  const screen = $('#v-feed-profile');
+  if (!screen || screen.hidden) return;
+  const u = S.users.get(uid) || { uid };
+  const stTxt = activeStatusText(uid);
+  const stObj = S.statuses.get(uid);
+  const hasActiveSt = !!(stObj && stObj.ts && !expiredStatus(stObj.ts));
+  const peerPosts = [...S.posts.values()].filter(p => p.uid === uid).sort((a, b) => (b.ts || 0) - (a.ts || 0));
+  const followersCnt = getFollowersCountForUid(uid);
+  const followingCnt = getFollowingCountForUid(uid);
+  const rel = relOf(uid);
+  const isAccepted = S.contacts.has(uid);
+
+  if ($('#fp-top-un')) $('#fp-top-un').textContent = u.username ? ('@' + u.username) : nameOf(uid);
+
+  const avWrap = $('#fp-av-wrap');
+  if (avWrap) {
+    avWrap.textContent = '';
+    if (stTxt) {
+      const hb = document.createElement('button');
+      hb.type = 'button';
+      hb.className = 'prof-st-bubble';
+      hb.textContent = stTxt.replace(/^💭\s*/, '').trim();
+      hb.addEventListener('click', ev => { ev.stopPropagation(); if (hasActiveSt) openStatusView(uid); });
+      avWrap.appendChild(hb);
+    }
+    const avEl = avw(uid, 84);
+    avEl.addEventListener('click', () => {
+      if (hasActiveSt) openStatusView(uid);
+      else openPhoto(uid);
+    });
+    avWrap.appendChild(avEl);
+  }
+
+  if ($('#fp-stat-posts')) $('#fp-stat-posts').textContent = String(peerPosts.length);
+  if ($('#fp-stat-followers')) $('#fp-stat-followers').textContent = String(followersCnt);
+  if ($('#fp-stat-following')) $('#fp-stat-following').textContent = String(followingCnt);
+
+  if ($('#fp-name')) paintName($('#fp-name'), uid);
+  if ($('#fp-un')) $('#fp-un').textContent = u.username ? ('@' + u.username) : '';
+  const bioEl = $('#fp-bio');
+  if (bioEl) {
+    const bioTxt = (u.bio || '').trim();
+    bioEl.textContent = bioTxt;
+    bioEl.hidden = !bioTxt;
+  }
+
+  // Action buttons: Follow / Following / Requested / Message
+  const actBox = $('#fp-actions');
+  if (actBox) {
+    actBox.textContent = '';
+    const mk = (lbl, cls, fn) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'btn ' + cls;
+      b.style.flex = '1';
+      b.style.height = '40px';
+      b.style.fontSize = '13.5px';
+      b.textContent = lbl;
+      if (!fn) b.disabled = true;
+      else b.addEventListener('click', () => fn(uid));
+      return b;
+    };
+    if (rel === 'blocked') {
+      actBox.appendChild(mk('Unblock', '', unblockUser));
+    } else if (isAccepted) {
+      actBox.appendChild(mk('Following ✓', '', removeFriend));
+      actBox.appendChild(mk('Message', 'primary', targetId => {
+        closeFeedProfileScreen();
+        closeUserProfileScreen();
+        nav('#/u/' + encodeURIComponent(targetId));
+      }));
+    } else if (rel === 'incoming') {
+      actBox.appendChild(mk('Accept Follow', 'primary', acceptReq));
+      actBox.appendChild(mk('Decline', '', declineReq));
+    } else if (rel.startsWith('sent')) {
+      actBox.appendChild(mk('Requested', '', null));
+      if (rel === 'sent:pending') actBox.appendChild(mk('Cancel', '', cancelRequest));
+    } else {
+      actBox.appendChild(mk('Follow', 'primary', sendRequest));
+    }
+  }
+
+  if ($('#fp-view-grid')) $('#fp-view-grid').classList.toggle('on', fpPostsViewMode === 'grid');
+  if ($('#fp-view-feed')) $('#fp-view-feed').classList.toggle('on', fpPostsViewMode === 'feed');
+  renderPostsCollection($('#fp-posts-box'), peerPosts, fpPostsViewMode);
+}
+
+/* ── Followers & Following List Modal (#dlg-follow-list) ── */
+function openFollowListModal(uid, initialTab = 'followers') {
+  if (!uid || !S.me) return;
+  const isMe = uid === S.me.uid;
+  const isAccepted = isMe || S.contacts.has(uid);
+  if (!isAccepted) {
+    const u = S.users.get(uid) || {};
+    toast('Follow ' + (u.username ? '@' + u.username : firstName(nameOf(uid))) + ' and get accepted to view their followers & following list');
+    return;
+  }
+  activeFollowListUid = uid;
+  activeFollowListTab = initialTab;
+  renderFollowListModal();
+  const dlg = $('#dlg-follow-list');
+  if (dlg && !dlg.open) dlg.showModal();
+}
+
+function renderFollowListModal() {
+  if (!activeFollowListUid || !S.me) return;
+  const uid = activeFollowListUid;
+  const followers = getFollowersForUid(uid);
+  const following = getFollowingForUid(uid);
+  followers.forEach(u => watchUser(u));
+  following.forEach(u => watchUser(u));
+
+  const tabFollowersBtn = $('#fl-tab-followers');
+  const tabFollowingBtn = $('#fl-tab-following');
+  if (tabFollowersBtn) {
+    tabFollowersBtn.textContent = 'Followers (' + followers.length + ')';
+    tabFollowersBtn.classList.toggle('on', activeFollowListTab === 'followers');
+  }
+  if (tabFollowingBtn) {
+    tabFollowingBtn.textContent = 'Following (' + following.length + ')';
+    tabFollowingBtn.classList.toggle('on', activeFollowListTab === 'following');
+  }
+
+  const listBox = $('#fl-list');
+  if (!listBox) return;
+  listBox.textContent = '';
+  const items = activeFollowListTab === 'followers' ? followers : following;
+  if (!items.length) {
+    const emp = document.createElement('div');
+    emp.className = 'empty';
+    emp.style.padding = '28px 14px';
+    emp.innerHTML = activeFollowListTab === 'followers'
+      ? '<strong>No followers yet</strong>People who follow this account will appear here.'
+      : '<strong>Not following anyone yet</strong>Accounts followed will appear here.';
+    listBox.appendChild(emp);
+    return;
+  }
+  items.forEach(targetUid => {
+    const u = S.users.get(targetUid) || { uid: targetUid };
+    const r = personRow(u, '@' + (u.username || 'member'));
+    r.addEventListener('click', e => {
+      if (e.target.closest('.pact')) return;
+      if ($('#dlg-follow-list') && $('#dlg-follow-list').open) $('#dlg-follow-list').close();
+      openFeedProfile(targetUid);
+    });
+    listBox.appendChild(r);
+  });
+}
+
+/* ── Create Post Modal (#dlg-post-create) ── */
+function openPostCreateModal() {
+  if (!S.me) return;
+  pcSelectedDataUrl = null;
+  pcSelectedW = 0;
+  pcSelectedH = 0;
+  if ($('#pc-caption')) $('#pc-caption').value = '';
+  if ($('#pc-img-prev')) { $('#pc-img-prev').src = ''; $('#pc-img-prev').hidden = true; }
+  if ($('#pc-pick-placeholder')) $('#pc-pick-placeholder').hidden = false;
+  if ($('#pc-submit')) $('#pc-submit').disabled = true;
+  const dlg = $('#dlg-post-create');
+  if (dlg && !dlg.open) dlg.showModal();
+}
+
+function syncPostCreateBtn() {
+  const cap = ($('#pc-caption') ? $('#pc-caption').value.trim() : '');
+  if ($('#pc-submit')) $('#pc-submit').disabled = !(pcSelectedDataUrl || cap);
+}
+
+async function submitNewPost() {
+  if (!S.me) return;
+  const cap = ($('#pc-caption') ? $('#pc-caption').value.trim().slice(0, 500) : '');
+  if (!pcSelectedDataUrl && !cap) return;
+  const btn = $('#pc-submit');
+  if (btn) btn.disabled = true;
+  try {
+    const postId = db.ref('posts').push().key || ('p_' + Date.now());
+    const payload = { uid: S.me.uid, ts: TS };
+    if (cap) payload.text = cap;
+    if (pcSelectedDataUrl) {
+      payload.img = pcSelectedDataUrl;
+      payload.iw = pcSelectedW || 720;
+      payload.ih = pcSelectedH || 720;
+    }
+    await db.ref('posts/' + postId).set(payload);
+    if ($('#dlg-post-create') && $('#dlg-post-create').open) $('#dlg-post-create').close();
+    toast('Post shared to feed ✨');
+  } catch (e) {
+    onDenied(e);
+    toast('Couldn’t publish post.', true);
+    if (btn) btn.disabled = false;
+  }
+}
+
+/* ── Post Comments Modal (#dlg-post-comments) ── */
+function openPostCommentsModal(postId) {
+  if (!postId || !S.me) return;
+  activeCommentsPostId = postId;
+  renderPostCommentsModal(postId);
+  const dlg = $('#dlg-post-comments');
+  if (dlg && !dlg.open) dlg.showModal();
+}
+
+function renderPostCommentsModal(postId) {
+  const list = $('#pcm-list');
+  if (!list) return;
+  const cmts = S.postComments.get(postId) || [];
+  list.textContent = '';
+  if (!cmts.length) {
+    const emp = document.createElement('div');
+    emp.className = 'empty';
+    emp.style.padding = '22px 12px';
+    emp.innerHTML = '<strong>No comments yet</strong>Start the conversation below.';
+    list.appendChild(emp);
+    return;
+  }
+  cmts.forEach(c => {
+    const row = document.createElement('div');
+    row.className = 'pcm-row';
+    const av = avw(c.uid, 34);
+    av.style.cursor = 'pointer';
+    av.addEventListener('click', () => {
+      if ($('#dlg-post-comments').open) $('#dlg-post-comments').close();
+      openFeedProfile(c.uid);
+    });
+    const body = document.createElement('div');
+    body.className = 'pcm-body';
+    const top = document.createElement('div');
+    top.className = 'pcm-top';
+    const nm = document.createElement('strong');
+    const u = S.users.get(c.uid) || {};
+    nm.textContent = u.username ? '@' + u.username : nameOf(c.uid);
+    const tm = document.createElement('span');
+    tm.textContent = postAge(c.ts);
+    top.append(nm, tm);
+    const txt = document.createElement('div');
+    txt.className = 'pcm-txt';
+    txt.textContent = c.text;
+    body.append(top, txt);
+    row.append(av, body);
+    list.appendChild(row);
+  });
+}
+
+/* ── Share Post to DM Modal (#dlg-post-share) ── */
+function openSharePostToDmModal(postId) {
+  if (!postId || !S.me) return;
+  activeSharePostId = postId;
+  const box = $('#psh-list');
+  if (!box) return;
+  box.textContent = '';
+  const targets = [...new Set([...S.index.keys(), ...S.contacts.keys()])]
+    .filter(u => u && u !== S.me.uid && !S.blocked.has(u) && !S.disabled.has(u));
+  if (!targets.length) {
+    const emp = document.createElement('div');
+    emp.className = 'empty';
+    emp.style.padding = '20px 12px';
+    emp.innerHTML = '<strong>No chats yet</strong>Follow someone first to share posts in DM.';
+    box.appendChild(emp);
+  } else {
+    targets.forEach(tUid => {
+      const row = document.createElement('div');
+      row.className = 'row';
+      row.style.padding = '8px 10px';
+      const body = document.createElement('span');
+      body.className = 'rbody';
+      const n = document.createElement('span');
+      n.className = 'rname';
+      paintName(n, tUid);
+      const s = document.createElement('span');
+      s.className = 'rprev';
+      const u = S.users.get(tUid) || {};
+      s.textContent = isGroup(tUid) ? 'Group' : ('@' + (u.username || 'member'));
+      body.append(n, s);
+      const sendBtn = document.createElement('button');
+      sendBtn.type = 'button';
+      sendBtn.className = 'pbtn';
+      sendBtn.textContent = 'Send';
+      sendBtn.addEventListener('click', async () => {
+        sendBtn.disabled = true;
+        await sharePostToChatTarget(tUid, postId);
+        if ($('#dlg-post-share') && $('#dlg-post-share').open) $('#dlg-post-share').close();
+      });
+      row.append(avw(tUid, 42), body, sendBtn);
+      box.appendChild(row);
+    });
+  }
+  const dlg = $('#dlg-post-share');
+  if (dlg && !dlg.open) dlg.showModal();
+}
+
+async function sharePostToChatTarget(targetUid, postId) {
+  const p = S.posts.get(postId);
+  if (!p || !S.me || !targetUid) return;
+  const authorU = S.users.get(p.uid) || {};
+  const authorHandle = authorU.username ? ('@' + authorU.username) : nameOf(p.uid);
+  const sharedText = p.text ? ('📸 Post by ' + authorHandle + ': ' + p.text) : ('📸 Shared a post by ' + authorHandle);
+  const me = S.me.uid;
+  const grp = isGroup(targetUid);
+  const cid = grp ? targetUid : chatId(me, targetUid);
+  const base = 'chats/' + cid;
+  const key = db.ref(base + '/messages').push().key;
+  const msg = { uid: me, ts: TS, text: sharedText.slice(0, 1000) };
+  if (p.img) {
+    msg.th = p.img;
+    msg.iw = p.iw || 720;
+    msg.ih = p.ih || 720;
+  }
+  const up = {
+    [base + '/messages/' + key]: msg,
+    ['userChats/' + me + '/' + targetUid + '/last']: '📸 Shared a post',
+    ['userChats/' + me + '/' + targetUid + '/ts']: TS,
+    ['userChats/' + me + '/' + targetUid + '/from']: me,
+    ['userChats/' + me + '/' + targetUid + '/unread']: 0
+  };
+  if (grp) {
+    const g = S.groups.get(targetUid);
+    Object.keys((g && g.members) || {}).forEach(m => {
+      if (m !== me && !S.blocked.has(m)) {
+        up['userChats/' + m + '/' + targetUid + '/last'] = '📸 Shared a post';
+        up['userChats/' + m + '/' + targetUid + '/ts'] = TS;
+        up['userChats/' + m + '/' + targetUid + '/from'] = me;
+        up['userChats/' + m + '/' + targetUid + '/senderName'] = S.me.name;
+        up['userChats/' + m + '/' + targetUid + '/unread'] = firebase.database.ServerValue.increment(1);
+      }
+    });
+  } else {
+    up['userChats/' + targetUid + '/' + me + '/last'] = '📸 Shared a post';
+    up['userChats/' + targetUid + '/' + me + '/ts'] = TS;
+    up['userChats/' + targetUid + '/' + me + '/from'] = me;
+    up['userChats/' + targetUid + '/' + me + '/unread'] = firebase.database.ServerValue.increment(1);
+  }
+  try {
+    await db.ref().update(up);
+    if (p.img) await db.ref(base + '/images/' + key).set(p.img).catch(() => {});
+    toast('Shared post to ' + firstName(nameOf(targetUid)) + ' ✈️');
+  } catch (e) {
+    onDenied(e);
+    toast('Couldn’t share post.', true);
+  }
+}
+
+/* ── Post Detail Modal (#dlg-post-detail) ── */
+function openPostDetailModal(postId) {
+  if (!postId || !S.me) return;
+  activeDetailPostId = postId;
+  renderPostDetailModal(postId);
+  const dlg = $('#dlg-post-detail');
+  if (dlg && !dlg.open) dlg.showModal();
+}
+
+function renderPostDetailModal(postId) {
+  const box = $('#pdet-body');
+  if (!box) return;
+  box.textContent = '';
+  const post = S.posts.get(postId);
+  if (!post) return;
+  box.appendChild(buildInstagramPostCard(post));
+}
+
+/* ── Wire Event Listeners for New Instagram Home, Profile, Settings, and Modals ── */
+if ($('#chat-q')) {
+  $('#chat-q').addEventListener('input', e => {
+    S.chatQ = e.target.value;
+    if ($('#chat-q-clear')) $('#chat-q-clear').hidden = !S.chatQ;
+    renderList();
+  });
+}
+if ($('#chat-q-clear')) {
+  $('#chat-q-clear').addEventListener('click', () => {
+    S.chatQ = '';
+    if ($('#chat-q')) $('#chat-q').value = '';
+    $('#chat-q-clear').hidden = true;
+    renderList();
+  });
+}
+if ($('#home-new-post-btn')) $('#home-new-post-btn').addEventListener('click', openPostCreateModal);
+if ($('#home-composer-bar')) $('#home-composer-bar').addEventListener('click', openPostCreateModal);
+if ($('#pf-top-new-post-btn')) $('#pf-top-new-post-btn').addEventListener('click', openPostCreateModal);
+if ($('#pf-new-post-btn')) $('#pf-new-post-btn').addEventListener('click', openPostCreateModal);
+if ($('#pf-open-settings-btn')) $('#pf-open-settings-btn').addEventListener('click', () => { triggerSingleTouchHaptic(8); openSettingsScreen(); });
+if ($('#settings-back-btn')) $('#settings-back-btn').addEventListener('click', () => { triggerSingleTouchHaptic(8); closeSettingsScreen(); });
+if ($('#pf-connect-btn')) $('#pf-connect-btn').addEventListener('click', openNameDropModal);
+
+if ($('#pf-edit-bio-btn')) {
+  $('#pf-edit-bio-btn').addEventListener('click', () => {
+    if (!S.me) return;
+    const rec = S.users.get(S.me.uid) || {};
+    const wrap = $('#pf-bio-edit-wrap');
+    if (wrap) {
+      wrap.hidden = !wrap.hidden;
+      if (!wrap.hidden && $('#pf-bio-in')) {
+        $('#pf-bio-in').value = rec.bio || '';
+        $('#pf-bio-in').focus();
+      }
+    }
+  });
+}
+if ($('#pf-bio-cancel')) {
+  $('#pf-bio-cancel').addEventListener('click', () => {
+    if ($('#pf-bio-edit-wrap')) $('#pf-bio-edit-wrap').hidden = true;
+  });
+}
+if ($('#pf-bio-save')) {
+  $('#pf-bio-save').addEventListener('click', async () => {
+    if (!S.me) return;
+    const val = ($('#pf-bio-in') ? $('#pf-bio-in').value.trim().slice(0, 160) : '');
+    try {
+      await db.ref('users/' + S.me.uid + '/bio').set(val);
+      const u = S.users.get(S.me.uid) || { uid: S.me.uid };
+      u.bio = val;
+      S.users.set(S.me.uid, u);
+      if ($('#pf-bio-edit-wrap')) $('#pf-bio-edit-wrap').hidden = true;
+      paintProfile();
+      syncMySocialCounts();
+      toast('Bio saved ✨');
+    } catch (e) { onDenied(e); toast('Couldn’t save bio.', true); }
+  });
+}
+
+if ($('#my-stat-followers-btn')) $('#my-stat-followers-btn').addEventListener('click', () => { if (S.me) openFollowListModal(S.me.uid, 'followers'); });
+if ($('#my-stat-following-btn')) $('#my-stat-following-btn').addEventListener('click', () => { if (S.me) openFollowListModal(S.me.uid, 'following'); });
+if ($('#my-view-grid')) $('#my-view-grid').addEventListener('click', () => { myPostsViewMode = 'grid'; renderMyPosts(); });
+if ($('#my-view-feed')) $('#my-view-feed').addEventListener('click', () => { myPostsViewMode = 'feed'; renderMyPosts(); });
+
+if ($('#fp-back')) $('#fp-back').addEventListener('click', () => { triggerSingleTouchHaptic(8); closeFeedProfileScreen(); });
+if ($('#fp-stat-followers-btn')) $('#fp-stat-followers-btn').addEventListener('click', () => { if (activeFeedProfileUid) openFollowListModal(activeFeedProfileUid, 'followers'); });
+if ($('#fp-stat-following-btn')) $('#fp-stat-following-btn').addEventListener('click', () => { if (activeFeedProfileUid) openFollowListModal(activeFeedProfileUid, 'following'); });
+if ($('#fp-view-grid')) $('#fp-view-grid').addEventListener('click', () => { fpPostsViewMode = 'grid'; if (activeFeedProfileUid) renderFeedProfileScreen(activeFeedProfileUid); });
+if ($('#fp-view-feed')) $('#fp-view-feed').addEventListener('click', () => { fpPostsViewMode = 'feed'; if (activeFeedProfileUid) renderFeedProfileScreen(activeFeedProfileUid); });
+
+if ($('#up-open-feed-profile-card')) $('#up-open-feed-profile-card').addEventListener('click', () => { if (activeProfileUid) openFeedProfile(activeProfileUid); });
+if ($('#up-name')) $('#up-name').addEventListener('click', () => { if (activeProfileUid) openFeedProfile(activeProfileUid); });
+if ($('#up-un')) $('#up-un').addEventListener('click', () => { if (activeProfileUid) openFeedProfile(activeProfileUid); });
+
+if ($('#fl-x')) $('#fl-x').addEventListener('click', () => $('#dlg-follow-list').close());
+if ($('#fl-tab-followers')) $('#fl-tab-followers').addEventListener('click', () => { activeFollowListTab = 'followers'; renderFollowListModal(); });
+if ($('#fl-tab-following')) $('#fl-tab-following').addEventListener('click', () => { activeFollowListTab = 'following'; renderFollowListModal(); });
+
+if ($('#pc-x')) $('#pc-x').addEventListener('click', () => $('#dlg-post-create').close());
+if ($('#pc-cancel')) $('#pc-cancel').addEventListener('click', () => $('#dlg-post-create').close());
+if ($('#pc-pick-btn')) $('#pc-pick-btn').addEventListener('click', () => $('#pc-file').click());
+if ($('#pc-caption')) $('#pc-caption').addEventListener('input', syncPostCreateBtn);
+if ($('#pc-submit')) $('#pc-submit').addEventListener('click', submitNewPost);
+if ($('#pc-file')) {
+  $('#pc-file').addEventListener('change', async e => {
+    const f = e.target.files && e.target.files[0];
+    e.target.value = '';
+    if (!f) return;
+    try {
+      const prep = await prepareImage(f);
+      pcSelectedDataUrl = prep.full;
+      pcSelectedW = prep.w;
+      pcSelectedH = prep.h;
+      if ($('#pc-img-prev')) { $('#pc-img-prev').src = pcSelectedDataUrl; $('#pc-img-prev').hidden = false; }
+      if ($('#pc-pick-placeholder')) $('#pc-pick-placeholder').hidden = true;
+      syncPostCreateBtn();
+    } catch { toast('Couldn’t read image.', true); }
+  });
+}
+
+if ($('#pcm-x')) $('#pcm-x').addEventListener('click', () => $('#dlg-post-comments').close());
+if ($('#pcm-send')) {
+  const sendPcm = async () => {
+    const inp = $('#pcm-in');
+    const txt = inp ? inp.value.trim() : '';
+    if (!txt || !activeCommentsPostId) return;
+    inp.value = '';
+    await addPostComment(activeCommentsPostId, txt);
+  };
+  $('#pcm-send').addEventListener('click', sendPcm);
+  if ($('#pcm-in')) $('#pcm-in').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); sendPcm(); } });
+}
+if ($('#psh-x')) $('#psh-x').addEventListener('click', () => $('#dlg-post-share').close());
+if ($('#pdet-x')) $('#pdet-x').addEventListener('click', () => $('#dlg-post-detail').close());
+
 /* ═══ Boot ════════════════════════════════════════════════════ */
 let bootResolved = false;
 const bootFallbackTimer = setTimeout(() => {
@@ -7285,6 +8318,11 @@ export default function App() {
   <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
   <symbol id="i-check" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></symbol>
   <symbol id="i-poll" viewBox="0 0 24 24"><rect x="4" y="12" width="4" height="8" rx="1"/><rect x="10" y="4" width="4" height="16" rx="1"/><rect x="16" y="8" width="4" height="12" rx="1"/></symbol>
+  <symbol id="i-home" viewBox="0 0 24 24"><path d="M3.5 10.2 12 3.2l8.5 7V19.2a1.6 1.6 0 0 1-1.6 1.6H5.1a1.6 1.6 0 0 1-1.6-1.6Z"/><path d="M9.5 20.8v-6.6a1.2 1.2 0 0 1 1.2-1.2h2.6a1.2 1.2 0 0 1 1.2 1.2v6.6"/></symbol>
+  <symbol id="i-send" viewBox="0 0 24 24"><path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4 20-7z"/></symbol>
+  <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></symbol>
+  <symbol id="i-feed" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="6" rx="1.5"/><rect x="4" y="14" width="16" height="6" rx="1.5"/></symbol>
+  <symbol id="i-menu" viewBox="0 0 24 24"><line x1="4" y1="7" x2="20" y2="7" strokeWidth="2.2"/><line x1="4" y1="12" x2="20" y2="12" strokeWidth="2.2"/><line x1="4" y1="17" x2="20" y2="17" strokeWidth="2.2"/></symbol>
 </defs></svg>
 
 <div id="boot"><img className="mark" alt="" src="/logo.png?v=3.4" /></div>
@@ -7294,7 +8332,7 @@ export default function App() {
   <div id="auth-box">
     <div className="auth-brand">
       <img className="mark" alt="" src="/logo.png?v=3.4" />
-      <h1 data-app="">Cognito</h1>
+      <h1 data-app="">Orbia</h1>
       <p>Fast, private, ephemeral messaging</p>
     </div>
     <div className="auth-tabs" id="auth-tabs">
@@ -7340,7 +8378,8 @@ export default function App() {
 
 <div id="app" hidden data-view="list">
   <nav id="nav" aria-label="Main">
-    <button className="tab on" id="t-chats" data-t="chats" type="button" aria-label="Chats"><svg className="ic"><use href="#i-chat"/></svg><b className="tbadge" id="tb-chats" hidden></b></button>
+    <button className="tab on" id="t-home" data-t="home" type="button" aria-label="Home"><svg className="ic"><use href="#i-home"/></svg></button>
+    <button className="tab" id="t-chats" data-t="chats" type="button" aria-label="Messages"><svg className="ic"><use href="#i-chat"/></svg><b className="tbadge" id="tb-chats" hidden></b></button>
     <button className="tab" id="t-search" data-t="search" type="button" aria-label="Search"><svg className="ic"><use href="#i-search"/></svg></button>
     <button className="tab" id="t-people" data-t="people" type="button" aria-label="People"><svg className="ic"><use href="#i-users"/></svg><b className="tbadge" id="tb-people" hidden></b></button>
     <button className="tab" id="b-me" data-t="me" type="button" aria-label="Your profile"></button>
@@ -7348,25 +8387,40 @@ export default function App() {
 
   <aside id="side">
 
-    <section id="v-list" className="page">
+    <section id="v-home" className="page">
       <header className="bar">
-        <h1 data-app="">Cognito</h1>
-        <div className="hdr-filter-wrap">
-          <button type="button" id="filter-active-chip" className="filter-active-chip" hidden></button>
-          <button type="button" id="filter-btn" aria-label="Filter messages"><svg className="ic" style={{ width: '20px', height: '20px' }}><use href="#i-filter"/></svg></button>
-          <div id="filter-dropdown" role="menu" hidden>
-            <button type="button" className="fd-item on" data-f="all"><span className="fd-item-left"><span>All Messages</span></span><svg className="ic fd-check" style={{ width: '17px', height: '17px' }}><use href="#i-check"/></svg></button>
-            <div className="fd-sep"></div>
-            <button type="button" className="fd-item" data-f="unread"><span className="fd-item-left"><span>Unread</span><span className="fd-badge" id="fd-unread-cnt" hidden></span></span><svg className="ic fd-check" style={{ width: '17px', height: '17px' }} hidden><use href="#i-check"/></svg></button>
-            <div className="fd-sep"></div>
-            <button type="button" className="fd-item" data-f="online"><span className="fd-item-left"><span>Online</span><span className="fd-badge" id="fd-online-cnt" hidden></span></span><svg className="ic fd-check" style={{ width: '17px', height: '17px' }} hidden><use href="#i-check"/></svg></button>
-          </div>
+        <div style={{ display: 'inline-flex', alignItems: 'center', gap: '10px' }}>
+          <img className="mark" alt="" src="/logo.png?v=3.4" style={{ width: '32px', height: '32px', borderRadius: '9px' }} />
+          <h1 data-app="">Orbia</h1>
         </div>
+        <button className="pbtn" id="home-new-post-btn" type="button" style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', height: '36px', padding: '0 14px' }}>
+          <svg className="ic" style={{ width: '16px', height: '16px' }}><use href="#i-plus"/></svg>
+          <span>Post</span>
+        </button>
       </header>
-      <div id="strip" aria-label="Status updates"></div>
+      <div className="scroll" style={{ paddingBottom: '100px' }}>
+        <div id="strip" aria-label="Stories and status updates"></div>
+        <div id="home-composer-bar" className="ig-home-composer-bar">
+          <svg className="ic" style={{ width: '20px', height: '20px', color: 'var(--accent-text)' }}><use href="#i-cam"/></svg>
+          <span>Share a photo or update on your feed…</span>
+          <span className="ig-home-plus-pill">+</span>
+        </div>
+        <div id="home-feed-list" className="ig-feed-wrap"></div>
+      </div>
+    </section>
+
+    <section id="v-list" className="page" hidden>
+      <header className="bar">
+        <h1>Messages</h1>
+      </header>
+      <div id="chat-searchrow" className="ios26-search">
+        <svg className="ic search-ic"><use href="#i-search"/></svg>
+        <input id="chat-q" type="search" placeholder="Search messages or people…" autoComplete="off" autoCapitalize="off" spellCheck="false" aria-label="Search messages" />
+        <button type="button" id="chat-q-clear" className="ios26-clear" hidden aria-label="Clear search">✕</button>
+      </div>
       <div id="app-update-bar" className="app-update-banner" hidden>
         <div className="aub-body">
-          <strong id="aub-title">Cognito Update Available</strong>
+          <strong id="aub-title">Orbia Update Available</strong>
           <span id="aub-sub">Tap Update to install the latest version</span>
         </div>
         <button className="pbtn" id="aub-btn" type="button">Update</button>
@@ -7379,7 +8433,7 @@ export default function App() {
       <header className="bar"><h1>Search</h1></header>
       <div id="searchrow" className="ios26-search">
         <svg className="ic search-ic"><use href="#i-search"/></svg>
-        <input id="q" type="search" placeholder="Search people" autoComplete="off" autoCapitalize="off" spellCheck="false" aria-label="Search people" />
+        <input id="q" type="search" placeholder="Search people by @username" autoComplete="off" autoCapitalize="off" spellCheck="false" aria-label="Search people" />
         <button type="button" id="q-clear" className="ios26-clear" hidden aria-label="Clear search">✕</button>
       </div>
       <div id="results" className="scroll"></div>
@@ -7395,36 +8449,90 @@ export default function App() {
       </header>
       <div id="fr-searchrow" className="ios26-search">
         <svg className="ic search-ic"><use href="#i-search"/></svg>
-        <input id="fr-q" type="search" placeholder="Search friends" autoComplete="off" autoCapitalize="off" spellCheck="false" aria-label="Search friends" />
+        <input id="fr-q" type="search" placeholder="Search followers &amp; following" autoComplete="off" autoCapitalize="off" spellCheck="false" aria-label="Search followers" />
         <button type="button" id="fr-q-clear" className="ios26-clear" hidden aria-label="Clear search">✕</button>
       </div>
       <div className="pad scroll">
-        <div id="req-block" hidden><div className="sec">Friend requests <span id="rq-n"></span></div><div id="req-list"></div></div>
-        <div className="sec">Friends <span id="fr-n"></span></div>
+        <div id="req-block" hidden><div className="sec">Follow requests <span id="rq-n"></span></div><div id="req-list"></div></div>
+        <div className="sec">Following &amp; Followers <span id="fr-n"></span></div>
         <div id="fr-list"></div>
-        <div id="fr-empty" className="empty" hidden><strong>No friends yet</strong>Search for a username on the Chats tab to send a request.</div>
+        <div id="fr-empty" className="empty" hidden><strong>No followers yet</strong>Open the Search tab to find people and follow them.</div>
       </div>
     </section>
 
     <section id="v-profile" className="page" hidden>
       <header className="bar">
-        <h1>Settings</h1>
+        <h1 id="pf-top-un">Profile</h1>
+        <div style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
+          <button className="theme-toggle" id="pf-top-new-post-btn" type="button" title="Create Post" aria-label="Create Post"><svg className="ic"><use href="#i-plus"/></svg></button>
+          <button className="theme-toggle" id="pf-open-settings-btn" type="button" title="Settings" aria-label="Open Settings"><svg className="ic"><use href="#i-menu"/></svg></button>
+        </div>
+      </header>
+      <div className="pad scroll" style={{ paddingBottom: '108px' }}>
+        <div className="ig-profile-card">
+          <div className="ig-profile-top-row">
+            <div className="ig-profile-av-col">
+              <button className="avbtn" id="pf-av" aria-label="Change photo"><span className="cam"><svg className="ic"><use href="#i-cam"/></svg></span></button>
+              <input type="file" id="pf-file" accept="image/*" hidden />
+            </div>
+            <div className="ig-stats-row">
+              <div className="ig-stat-box">
+                <strong id="my-stat-posts">0</strong>
+                <span>Posts</span>
+              </div>
+              <button type="button" className="ig-stat-box clickable" id="my-stat-followers-btn">
+                <strong id="my-stat-followers">0</strong>
+                <span>Followers</span>
+              </button>
+              <button type="button" className="ig-stat-box clickable" id="my-stat-following-btn">
+                <strong id="my-stat-following">0</strong>
+                <span>Following</span>
+              </button>
+            </div>
+          </div>
+
+          <div className="ig-profile-bio-block">
+            <div className="pf-name-big" id="pf-title" style={{ justifyContent: 'flex-start', fontSize: '17px' }}></div>
+            <div className="pf-hero-un" id="pf-hero-un" hidden style={{ textAlign: 'left' }}></div>
+            <div id="pf-bio-display" className="ig-bio-text"></div>
+            <div id="pf-bio-edit-wrap" className="ig-bio-edit-wrap" hidden>
+              <textarea id="pf-bio-in" rows="2" maxLength="160" placeholder="Write a bio (up to 160 chars)…"></textarea>
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px' }}>
+                <button type="button" className="btn" id="pf-bio-cancel" style={{ height: '34px', padding: '0 12px', fontSize: '12.5px' }}>Cancel</button>
+                <button type="button" className="btn primary" id="pf-bio-save" style={{ height: '34px', padding: '0 14px', fontSize: '12.5px' }}>Save Bio</button>
+              </div>
+            </div>
+            <div className="pf-actions" style={{ justifyContent: 'flex-start', marginTop: '4px' }}>
+              <button className="link" id="pf-change" type="button">Change photo</button>
+              <button className="link danger" id="pf-remove" type="button" hidden>Remove photo</button>
+            </div>
+          </div>
+
+          <div className="ig-profile-btn-row">
+            <button type="button" className="btn" id="pf-edit-bio-btn" style={{ flex: '1', height: '38px', fontSize: '13px' }}>Edit Bio</button>
+            <button type="button" className="btn primary" id="pf-new-post-btn" style={{ flex: '1', height: '38px', fontSize: '13px' }}>+ Create Post</button>
+            <button type="button" className="btn" id="pf-connect-btn" style={{ height: '38px', padding: '0 14px', fontSize: '13px' }}>Connect</button>
+          </div>
+        </div>
+
+        <div className="ig-view-toggle-bar" id="my-posts-view-toggle">
+          <button type="button" className="ig-view-tab on" id="my-view-grid"><svg className="ic"><use href="#i-grid"/></svg><span>Grid</span></button>
+          <button type="button" className="ig-view-tab" id="my-view-feed"><svg className="ic"><use href="#i-feed"/></svg><span>Posts</span></button>
+        </div>
+
+        <div id="my-posts-box"></div>
+      </div>
+    </section>
+
+    <section id="v-settings" className="page" hidden>
+      <header className="bar">
+        <div style={{ display: 'inline-flex', alignItems: 'center', gap: '10px' }}>
+          <button type="button" className="up-back-pill" id="settings-back-btn"><svg className="ic" style={{ width: '15px', height: '15px' }}><use href="#i-back"/></svg>Profile</button>
+          <h1>Settings</h1>
+        </div>
         <button className="theme-toggle" id="theme-btn" type="button" title="Switch theme" aria-label="Switch theme"><svg className="ic" id="theme-ic"><use href="#i-sun"/></svg></button>
       </header>
       <div className="pad scroll">
-        <div className="pf-card-hero">
-          <div style={{ position: 'relative', display: 'inline-flex', justifyContent: 'center' }}>
-            <button className="avbtn" id="pf-av" aria-label="Change photo"><span className="cam"><svg className="ic"><use href="#i-cam"/></svg></span></button>
-          </div>
-          <div className="pf-name-big" id="pf-title"></div>
-          <div className="pf-hero-un" id="pf-hero-un" hidden></div>
-          <div className="pf-actions">
-            <button className="link" id="pf-change" type="button">Set new photo</button>
-            <button className="link danger" id="pf-remove" type="button" hidden>Remove photo</button>
-          </div>
-          <input type="file" id="pf-file" accept="image/*" hidden />
-        </div>
-
         <div className="pf-sec-title">ACCOUNT</div>
         <div className="group">
           <label className="field"><span>Name</span><input id="pf-name" maxLength="40" autoComplete="name" placeholder="Your name" /><button className="btn primary" id="pf-save" type="button" hidden>Save</button></label>
@@ -7435,8 +8543,8 @@ export default function App() {
 
         <div className="pf-sec-title">PRIVACY &amp; SECURITY</div>
         <div className="group">
-          <label className="field sel2"><span>Last seen &amp; online</span><select id="pf-seen"><option value="everyone">Everyone</option><option value="contacts">Contacts</option><option value="nobody">Only me</option></select></label>
-          <label className="field sel2"><span>Profile photo</span><select id="pf-photo"><option value="everyone">Everyone</option><option value="contacts">Contacts</option><option value="nobody">Only me</option></select></label>
+          <label className="field sel2"><span>Last seen &amp; online</span><select id="pf-seen"><option value="everyone">Everyone</option><option value="contacts">Followers</option><option value="nobody">Only me</option></select></label>
+          <label className="field sel2"><span>Profile photo</span><select id="pf-photo"><option value="everyone">Everyone</option><option value="contacts">Followers</option><option value="nobody">Only me</option></select></label>
           <button className="row-btn" id="pf-blocked" type="button"><span>Blocked users</span><small id="pf-blocked-n">None</small></button>
         </div>
 
@@ -7472,7 +8580,7 @@ export default function App() {
   <section id="chat">
     <div id="chat-empty">
       <img className="mark" alt="" src="/logo.png?v=3.4" />
-      <strong data-app="">Cognito</strong>
+      <strong data-app="">Orbia</strong>
       <span>Select a chat to start messaging.</span>
       <span className="sec-note-pill">🔒 Your messages &amp; photos are private and secured</span>
     </div>
@@ -7553,6 +8661,15 @@ export default function App() {
       <button type="button" className="up-tile" id="up-tile-ttl"><svg className="ic"><use href="#i-clock"/></svg><span>24h off</span></button>
       <button type="button" className="up-tile" id="up-tile-photo"><svg className="ic"><use href="#i-image"/></svg><span>photo</span></button>
     </div>
+    <div className="up-card" id="up-open-feed-profile-card" style={{ cursor: 'pointer' }}>
+      <div className="up-opt-row" style={{ justifyContent: 'space-between' }}>
+        <div className="up-opt-body">
+          <span className="up-opt-title" style={{ fontWeight: '800' }}>View Profile &amp; Posts</span>
+          <span className="up-opt-sub" id="up-feed-profile-sub">View posts, bio, followers &amp; following</span>
+        </div>
+        <span className="pbtn" style={{ pointerEvents: 'none' }}>Open Profile ›</span>
+      </div>
+    </div>
     <div className="up-card" id="up-status-card" hidden>
       <div className="up-card-pad">
         <div className="up-card-hdr"><span>CURRENT STATUS</span><span id="up-status-time" style={{ textTransform: 'none', fontWeight: '500' }}></span></div>
@@ -7600,6 +8717,48 @@ export default function App() {
         <svg className="ic" style={{ color: 'var(--danger)' }}><use href="#i-shield"/></svg>
         <span className="up-opt-title" id="up-opt-block-lbl" style={{ color: 'var(--danger)' }}>Block</span>
       </button>
+    </div>
+  </section>
+
+  <section id="v-feed-profile" hidden aria-label="User Profile">
+    <header className="up-topbar">
+      <button type="button" className="up-back-pill" id="fp-back"><svg className="ic" style={{ width: '15px', height: '15px' }}><use href="#i-back"/></svg>Back</button>
+      <span className="up-topbar-title" id="fp-top-un">Profile</span>
+      <span style={{ width: '68px' }}></span>
+    </header>
+    <div className="pad scroll" style={{ width: '100%', maxWidth: '540px', margin: '0 auto', paddingBottom: '88px' }}>
+      <div className="ig-profile-card">
+        <div className="ig-profile-top-row">
+          <div className="ig-profile-av-col" id="fp-av-wrap"></div>
+          <div className="ig-stats-row">
+            <div className="ig-stat-box">
+              <strong id="fp-stat-posts">0</strong>
+              <span>Posts</span>
+            </div>
+            <button type="button" className="ig-stat-box clickable" id="fp-stat-followers-btn">
+              <strong id="fp-stat-followers">0</strong>
+              <span>Followers</span>
+            </button>
+            <button type="button" className="ig-stat-box clickable" id="fp-stat-following-btn">
+              <strong id="fp-stat-following">0</strong>
+              <span>Following</span>
+            </button>
+          </div>
+        </div>
+        <div className="ig-profile-bio-block">
+          <div className="pf-name-big" id="fp-name" style={{ justifyContent: 'flex-start', fontSize: '18px' }}></div>
+          <div className="pf-hero-un" id="fp-un" style={{ textAlign: 'left' }}></div>
+          <div id="fp-bio" className="ig-bio-text" hidden></div>
+        </div>
+        <div className="ig-profile-btn-row" id="fp-actions"></div>
+      </div>
+
+      <div className="ig-view-toggle-bar">
+        <button type="button" className="ig-view-tab on" id="fp-view-grid"><svg className="ic"><use href="#i-grid"/></svg><span>Grid</span></button>
+        <button type="button" className="ig-view-tab" id="fp-view-feed"><svg className="ic"><use href="#i-feed"/></svg><span>Posts</span></button>
+      </div>
+
+      <div id="fp-posts-box"></div>
     </div>
   </section>
 
@@ -8107,6 +9266,71 @@ export default function App() {
     <p id="nd-status" style={{ fontSize: '12.5px', color: 'var(--muted)', fontWeight: '600', zIndex: 6 }}>Looking for nearby people…</p>
     <button type="button" className="btn primary" id="nd-pair-btn" style={{ width: '100%', height: '44px', fontSize: '13.5px', zIndex: 6 }}>Scan Nearby</button>
   </div>
+</dialog>
+
+<dialog id="dlg-follow-list" aria-label="Followers and Following">
+  <div className="dlg-h">
+    <h2>Connections</h2>
+    <button className="icon" id="fl-x" type="button" aria-label="Close"><svg className="ic"><use href="#i-x"/></svg></button>
+  </div>
+  <div className="ig-view-toggle-bar" style={{ margin: '0 14px 8px' }}>
+    <button type="button" className="ig-view-tab on" id="fl-tab-followers">Followers (0)</button>
+    <button type="button" className="ig-view-tab" id="fl-tab-following">Following (0)</button>
+  </div>
+  <div id="fl-list" className="scroll" style={{ maxHeight: '360px', padding: '6px 12px 14px', display: 'flex', flexDirection: 'column', gap: '6px' }}></div>
+</dialog>
+
+<dialog id="dlg-post-create" aria-label="Create Post">
+  <div className="dlg-h">
+    <h2>New Post</h2>
+    <button className="icon" id="pc-x" type="button" aria-label="Close"><svg className="ic"><use href="#i-x"/></svg></button>
+  </div>
+  <div className="dlg-b scroll">
+    <input type="file" id="pc-file" accept="image/*" hidden />
+    <div className="ig-post-pick-box" id="pc-pick-btn">
+      <div id="pc-pick-placeholder" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '8px', padding: '26px 12px', color: 'var(--muted)' }}>
+        <svg className="ic" style={{ width: '36px', height: '36px', color: 'var(--accent-text)' }}><use href="#i-cam"/></svg>
+        <strong style={{ color: 'var(--text)', fontSize: '14.5px' }}>Tap to choose a photo from gallery</strong>
+        <span style={{ fontSize: '12px' }}>Square or portrait photos look great on the feed</span>
+      </div>
+      <img id="pc-img-prev" alt="Post preview" hidden style={{ width: '100%', maxHeight: '280px', objectFit: 'cover', borderRadius: '16px' }} />
+    </div>
+    <textarea id="pc-caption" rows="3" maxLength="500" placeholder="Write a caption…" style={{ width: '100%', borderRadius: '14px', padding: '10px 12px', background: 'var(--raised)', border: '1px solid var(--line)', color: 'var(--text)' }}></textarea>
+    <div className="dlg-act">
+      <button className="btn" id="pc-cancel" type="button">Cancel</button>
+      <button className="btn primary" id="pc-submit" type="button" disabled>Share Post</button>
+    </div>
+  </div>
+</dialog>
+
+<dialog id="dlg-post-comments" aria-label="Post Comments">
+  <div className="dlg-h">
+    <h2>Comments</h2>
+    <button className="icon" id="pcm-x" type="button" aria-label="Close"><svg className="ic"><use href="#i-x"/></svg></button>
+  </div>
+  <div className="dlg-b">
+    <div id="pcm-list" className="scroll" style={{ maxHeight: '280px', display: 'flex', flexDirection: 'column', gap: '10px' }}></div>
+    <div className="up-cmt-row">
+      <input id="pcm-in" maxLength="300" placeholder="Add a comment…" autoComplete="off" />
+      <button type="button" className="up-cmt-send" id="pcm-send" aria-label="Send comment"><svg className="ic" style={{ width: '18px', height: '18px' }}><use href="#i-up"/></svg></button>
+    </div>
+  </div>
+</dialog>
+
+<dialog id="dlg-post-share" aria-label="Share Post to DM">
+  <div className="dlg-h">
+    <h2>Share Post to Chat</h2>
+    <button className="icon" id="psh-x" type="button" aria-label="Close"><svg className="ic"><use href="#i-x"/></svg></button>
+  </div>
+  <div id="psh-list" className="scroll" style={{ maxHeight: '340px', padding: '8px 12px 14px', display: 'flex', flexDirection: 'column', gap: '6px' }}></div>
+</dialog>
+
+<dialog id="dlg-post-detail" aria-label="Post">
+  <div className="dlg-h">
+    <h2>Post</h2>
+    <button className="icon" id="pdet-x" type="button" aria-label="Close"><svg className="ic"><use href="#i-x"/></svg></button>
+  </div>
+  <div id="pdet-body" className="scroll" style={{ maxHeight: '76dvh', padding: '8px 10px 14px' }}></div>
 </dialog>
 
 <dialog id="dlg-forward" aria-label="Forward message">

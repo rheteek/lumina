@@ -261,7 +261,7 @@
     },
     "contacts": {
       "$a": {
-        ".read": "auth != null && root.child('disabled').child(auth.uid).val() !== true && auth.uid === $a",
+        ".read": "auth != null && root.child('disabled').child(auth.uid).val() !== true && !root.child('blocks').child($a).child(auth.uid).exists()",
         ".write": "auth != null && root.child('disabled').child(auth.uid).val() !== true && !newData.exists() && (auth.uid === $a || root.child('admins').child(auth.uid).val() === true)",
         "$b": {
           ".write": "auth != null && root.child('disabled').child(auth.uid).val() !== true && ((newData.exists() && ((auth.uid === $a && root.child('requests').child(auth.uid).child($b).child('status').val() === 'pending') || (auth.uid === $b && root.child('requests').child(auth.uid).child($a).child('status').val() === 'pending'))) || (!newData.exists() && (auth.uid === $a || auth.uid === $b || root.child('admins').child(auth.uid).val() === true)))",
@@ -439,6 +439,68 @@
               ".validate": "newData.isString() && newData.val().length <= 200"
             }
           }
+        },
+        "calls": {
+          "$callId": {
+            ".write": "auth != null && root.child('disabled').child(auth.uid).val() !== true && ($cid.beginsWith(auth.uid + '_') || $cid.endsWith('_' + auth.uid))",
+            "callerUid": {
+              ".validate": "newData.isString() && newData.val().length <= 64"
+            },
+            "calleeUid": {
+              ".validate": "newData.isString() && newData.val().length <= 64"
+            },
+            "isVideo": {
+              ".validate": "newData.isBoolean()"
+            },
+            "status": {
+              ".validate": "newData.isString() && (newData.val() === 'ringing' || newData.val() === 'connected' || newData.val() === 'ended' || newData.val() === 'declined')"
+            },
+            "createdAt": {
+              ".validate": "newData.isNumber()"
+            },
+            "offer": {
+              "type": {
+                ".validate": "newData.isString()"
+              },
+              "sdp": {
+                ".validate": "newData.isString() && newData.val().length <= 30000"
+              }
+            },
+            "answer": {
+              "type": {
+                ".validate": "newData.isString()"
+              },
+              "sdp": {
+                ".validate": "newData.isString() && newData.val().length <= 30000"
+              }
+            },
+            "callerCandidates": {
+              "$candId": {
+                "candidate": {
+                  ".validate": "newData.isString() && newData.val().length <= 2048"
+                },
+                "sdpMid": {
+                  ".validate": "newData.isString() && newData.val().length <= 64"
+                },
+                "sdpMLineIndex": {
+                  ".validate": "newData.isNumber()"
+                }
+              }
+            },
+            "calleeCandidates": {
+              "$candId": {
+                "candidate": {
+                  ".validate": "newData.isString() && newData.val().length <= 2048"
+                },
+                "sdpMid": {
+                  ".validate": "newData.isString() && newData.val().length <= 64"
+                },
+                "sdpMLineIndex": {
+                  ".validate": "newData.isNumber()"
+                }
+              }
+            }
+          }
         }
       }
     },
@@ -483,6 +545,9 @@
         },
         "$other": {
           ".validate": false
+        },
+        "platform": {
+          ".validate": "newData.isString() && newData.val().length <= 32"
         }
       }
     },
@@ -515,6 +580,69 @@
       ".read": "auth != null && root.child('disabled').child(auth.uid).val() !== true",
       "$uid": {
         ".write": "auth != null && root.child('disabled').child(auth.uid).val() !== true && auth.uid === $uid"
+      }
+    },
+    "posts": {
+      ".indexOn": [
+        "ts"
+      ],
+      ".read": "auth != null && root.child('disabled').child(auth.uid).val() !== true",
+      "$postId": {
+        ".write": "auth != null && root.child('disabled').child(auth.uid).val() !== true && ((!data.exists() && newData.child('uid').val() === auth.uid) || (data.exists() && !newData.exists() && (data.child('uid').val() === auth.uid || root.child('admins').child(auth.uid).val() === true)))",
+        ".validate": "newData.hasChildren(['uid', 'ts']) && newData.child('uid').val() === auth.uid && newData.child('ts').val() === now && (newData.child('text').exists() || newData.child('img').exists())",
+        "uid": {
+          ".validate": "newData.isString()"
+        },
+        "ts": {
+          ".validate": "newData.isNumber()"
+        },
+        "text": {
+          ".validate": "newData.isString() && newData.val().length <= 500"
+        },
+        "img": {
+          ".validate": "newData.isString() && newData.val().beginsWith('data:image/jpeg;base64,') && newData.val().length < 220000"
+        },
+        "iw": {
+          ".validate": "newData.isNumber()"
+        },
+        "ih": {
+          ".validate": "newData.isNumber()"
+        },
+        "$other": {
+          ".validate": false
+        }
+      }
+    },
+    "postLikes": {
+      "$postId": {
+        ".read": "auth != null && root.child('disabled').child(auth.uid).val() !== true",
+        ".write": "auth != null && root.child('disabled').child(auth.uid).val() !== true && !newData.exists() && (root.child('posts').child($postId).child('uid').val() === auth.uid || root.child('admins').child(auth.uid).val() === true)",
+        "$uid": {
+          ".write": "auth != null && root.child('disabled').child(auth.uid).val() !== true && ((auth.uid === $uid && root.child('posts').child($postId).exists()) || (!newData.exists() && (root.child('admins').child(auth.uid).val() === true)))",
+          ".validate": "newData.val() === true"
+        }
+      }
+    },
+    "postComments": {
+      "$postId": {
+        ".read": "auth != null && root.child('disabled').child(auth.uid).val() !== true",
+        ".write": "auth != null && root.child('disabled').child(auth.uid).val() !== true && !newData.exists() && (root.child('posts').child($postId).child('uid').val() === auth.uid || root.child('admins').child(auth.uid).val() === true)",
+        "$commentId": {
+          ".write": "auth != null && root.child('disabled').child(auth.uid).val() !== true && ((!data.exists() && newData.child('uid').val() === auth.uid && root.child('posts').child($postId).exists()) || (data.exists() && !newData.exists() && (data.child('uid').val() === auth.uid || root.child('posts').child($postId).child('uid').val() === auth.uid || root.child('admins').child(auth.uid).val() === true)))",
+          ".validate": "newData.hasChildren(['uid', 'text', 'ts']) && newData.child('uid').val() === auth.uid && newData.child('ts').val() === now",
+          "uid": {
+            ".validate": "newData.isString()"
+          },
+          "text": {
+            ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 300"
+          },
+          "ts": {
+            ".validate": "newData.isNumber()"
+          },
+          "$other": {
+            ".validate": false
+          }
+        }
       }
     }
   }
