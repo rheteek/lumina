@@ -6637,12 +6637,23 @@ const WEBRTC_ICE_SERVERS = [
     urls: [
       'turn:openrelay.metered.ca:80',
       'turn:openrelay.metered.ca:443',
-      'turn:openrelay.metered.ca:443?transport=tcp'
+      'turn:openrelay.metered.ca:443?transport=tcp',
+      'turns:openrelay.metered.ca:443?transport=tcp'
     ],
     username: 'openrelayproject',
     credential: 'openrelayproject'
   }
 ];
+// Optional: your own TURN (recommended, public relays are unreliable). Set in .env:
+// VITE_TURN_URL=turn:your.host:3478  VITE_TURN_USER=...  VITE_TURN_PASS=...
+try {
+  const _tu = import.meta.env.VITE_TURN_URL;
+  if (_tu) WEBRTC_ICE_SERVERS.unshift({
+    urls: _tu.split(','),
+    username: import.meta.env.VITE_TURN_USER || '',
+    credential: import.meta.env.VITE_TURN_PASS || ''
+  });
+} catch {}
 
 let activeWebCall = null;
 let callTimerInt = 0;
@@ -6673,24 +6684,33 @@ function isCallHandledWeb(callId) {
   return !!callId && handledCallKeys.has(callId);
 }
 
-// Prefer Opus codec in SDP m=audio line
+// Prefer Opus + tune it for clean speech (FEC, mono, 40kbps, 10ms packets)
 function preferOpusSdp(sdp) {
   if (!sdp || typeof sdp !== 'string') return sdp;
-  const lines = sdp.split('\r\n');
-  let mAudioIdx = -1;
-  let opusPt = null;
+  const lines = sdp.split(/\r?\n/);
+  let mAudioIdx = -1, opusPt = null, rtpmapIdx = -1;
   for (let i = 0; i < lines.length; i++) {
     if (lines[i].startsWith('m=audio ')) mAudioIdx = i;
     const m = lines[i].match(/^a=rtpmap:(\d+) opus\/48000/i);
-    if (m) opusPt = m[1];
+    if (m) { opusPt = m[1]; rtpmapIdx = i; }
   }
-  if (mAudioIdx !== -1 && opusPt) {
-    const parts = lines[mAudioIdx].split(' ');
-    if (parts.length > 3) {
-      const header = parts.slice(0, 3);
-      const pts = parts.slice(3).filter(pt => pt !== opusPt);
-      lines[mAudioIdx] = [...header, opusPt, ...pts].join(' ');
-    }
+  if (mAudioIdx === -1 || !opusPt) return sdp;
+  const parts = lines[mAudioIdx].split(' ');
+  if (parts.length > 3) {
+    const pts = parts.slice(3).filter(pt => pt !== opusPt);
+    lines[mAudioIdx] = [...parts.slice(0, 3), opusPt, ...pts].join(' ');
+  }
+  const want = { minptime: '10', useinbandfec: '1', stereo: '0', 'sprop-stereo': '0', maxaveragebitrate: '40000', maxplaybackrate: '48000' };
+  const fIdx = lines.findIndex(l => l.startsWith('a=fmtp:' + opusPt + ' '));
+  if (fIdx !== -1) {
+    const cur = {};
+    lines[fIdx].slice(('a=fmtp:' + opusPt + ' ').length).split(';').forEach(kv => {
+      const [k, v] = kv.split('='); if (k) cur[k.trim()] = v;
+    });
+    Object.assign(cur, want);
+    lines[fIdx] = 'a=fmtp:' + opusPt + ' ' + Object.entries(cur).map(([k, v]) => v === undefined ? k : k + '=' + v).join(';');
+  } else {
+    lines.splice(rtpmapIdx + 1, 0, 'a=fmtp:' + opusPt + ' ' + Object.entries(want).map(([k, v]) => k + '=' + v).join(';'));
   }
   return lines.join('\r\n');
 }
@@ -6783,18 +6803,47 @@ async function addOrQueueRemoteIceCandidate(candObj) {
   }
 }
 
-async function setupWebRtcPeerConnection(cid, callId, isCaller, isVideo) {
-  cleanupWebRtcMedia();
-  pendingRemoteIceCandidates = [];
-
-  webLocalStream = await navigator.mediaDevices.getUserMedia({
+async function acquireLocalMedia(isVideo) {
+  if (!window.isSecureContext || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    const e = new Error('Calls need HTTPS'); e.name = 'InsecureContext'; throw e;
+  }
+  const stream = await navigator.mediaDevices.getUserMedia({
     audio: {
       echoCancellation: true,
       noiseSuppression: true,
-      autoGainControl: true
+      autoGainControl: true,
+      channelCount: 1,
+      sampleRate: 48000
     },
     video: isVideo ? { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } } : false
   });
+  stream.getAudioTracks().forEach(t => { try { t.contentHint = 'speech'; } catch {} });
+  return stream;
+}
+
+function callMediaErrorMsg(err, isVideo) {
+  const n = err && err.name;
+  if (n === 'InsecureContext') return 'Calls only work on an HTTPS page.';
+  if (n === 'NotAllowedError' || n === 'SecurityError') return 'Allow microphone' + (isVideo ? ' and camera' : '') + ' in browser settings, then retry.';
+  if (n === 'NotFoundError' || n === 'OverconstrainedError') return 'No microphone' + (isVideo ? '/camera' : '') + ' found.';
+  if (n === 'NotReadableError') return 'Microphone/camera is being used by another app.';
+  return 'Could not start the call. Check your connection.';
+}
+
+function playRemoteMedia() {
+  const remAudio = $('#call-remote-audio');
+  if (remAudio && remAudio.srcObject) { remAudio.muted = false; remAudio.volume = 1; remAudio.play().catch(() => {}); }
+  const remVid = $('#call-remote-video');
+  if (remVid && remVid.srcObject) { remVid.muted = true; remVid.play().catch(() => {}); }
+}
+// If the browser blocked autoplay, the first tap anywhere starts the sound
+['click', 'touchend'].forEach(ev => document.addEventListener(ev, () => { if (activeWebCall) playRemoteMedia(); }, { passive: true }));
+
+async function setupWebRtcPeerConnection(cid, callId, isCaller, isVideo, preStream) {
+  cleanupWebRtcMedia();
+  pendingRemoteIceCandidates = [];
+
+  webLocalStream = preStream || await acquireLocalMedia(isVideo);
 
   if (isVideo) {
     const localVid = $('#call-local-video');
@@ -6805,7 +6854,7 @@ async function setupWebRtcPeerConnection(cid, callId, isCaller, isVideo) {
     }
   }
 
-  webPeerConnection = new RTCPeerConnection({ iceServers: WEBRTC_ICE_SERVERS });
+  webPeerConnection = new RTCPeerConnection({ iceServers: WEBRTC_ICE_SERVERS, iceCandidatePoolSize: 4 });
   webRemoteStream = new MediaStream();
 
   webLocalStream.getTracks().forEach(track => {
@@ -6819,19 +6868,17 @@ async function setupWebRtcPeerConnection(cid, callId, isCaller, isVideo) {
       webRemoteStream.addTrack(event.track);
     }
     const remAudio = $('#call-remote-audio');
-    if (remAudio) {
-      remAudio.srcObject = webRemoteStream;
-      remAudio.play().catch(() => {});
-    }
+    if (remAudio) remAudio.srcObject = webRemoteStream;
     if (isVideo || webRemoteStream.getVideoTracks().length > 0) {
       const remVid = $('#call-remote-video');
       if (remVid) {
+        remVid.muted = true; // sound comes from the <audio> element only (avoids double voice/echo)
         remVid.srcObject = webRemoteStream;
         remVid.hidden = false;
-        remVid.play().catch(() => {});
       }
       if ($('#call-center-av-wrap')) $('#call-center-av-wrap').hidden = true;
     }
+    playRemoteMedia();
   };
 
   const myCandPath = 'chats/' + cid + '/calls/' + callId + '/' + (isCaller ? 'callerCandidates' : 'calleeCandidates');
@@ -6850,8 +6897,17 @@ async function setupWebRtcPeerConnection(cid, callId, isCaller, isVideo) {
     const st = webPeerConnection.connectionState;
     if (st === 'connected' && activeWebCall.state !== 'connected') {
       onWebCallConnected();
-    } else if (st === 'failed' || st === 'Closed') {
-      // Let signaling listener handle normal end
+    } else if (st === 'failed') {
+      toast('Call connection failed (network/TURN). Try again.', true);
+      endWebCall(false, false);
+    } else if (st === 'disconnected') {
+      const pc = webPeerConnection;
+      setTimeout(() => {
+        if (webPeerConnection === pc && pc.connectionState === 'disconnected' && activeWebCall) {
+          toast('Call lost connection.', true);
+          endWebCall(false, false);
+        }
+      }, 7000);
     }
   };
 }
@@ -6884,6 +6940,7 @@ function onWebCallConnected() {
   stopCallRingTone();
   activeWebCall.state = 'connected';
   activeWebCall.connectedAtMs = Date.now();
+  playRemoteMedia();
   syncCallModalUI();
   clearInterval(callTimerInt);
   callTimerInt = setInterval(syncCallModalUI, 1000);
@@ -6899,13 +6956,17 @@ function attachCallSignalingListeners(cid, callId, isCaller) {
   const callRef = db.ref('chats/' + cid + '/calls/' + callId);
   const remoteCandRef = callRef.child(isCaller ? 'calleeCandidates' : 'callerCandidates');
 
+  let seenNode = false;
   const onCallVal = async snap => {
     const val = snap.val();
     if (!activeWebCall || activeWebCall.callId !== callId) return;
     if (!val) {
-      endWebCall(true, false);
+      // Caller attaches this listener before the node is written; only treat
+      // "missing" as ended if we had already seen the call exist.
+      if (seenNode) endWebCall(true, false);
       return;
     }
+    seenNode = true;
     if (val.status === 'ended' || val.status === 'declined') {
       endWebCall(true, val.status === 'declined');
       return;
@@ -7006,7 +7067,8 @@ window.__cognitoStartCall = async (peerUid, callType = 'audio') => {
   playCallRingTone(true);
 
   try {
-    await setupWebRtcPeerConnection(cid, callId, true, isVideo);
+    const stream = await acquireLocalMedia(isVideo);
+    await setupWebRtcPeerConnection(cid, callId, true, isVideo, stream);
     attachCallSignalingListeners(cid, callId, true);
 
     const rawOffer = await webPeerConnection.createOffer({
@@ -7041,7 +7103,7 @@ window.__cognitoStartCall = async (peerUid, callType = 'audio') => {
     await db.ref().update(up).catch(() => {});
   } catch (err) {
     console.warn('Failed to start WebRTC call:', err);
-    toast('Microphone' + (isVideo ? '/Camera' : '') + ' permission is required for calls.', true);
+    toast(callMediaErrorMsg(err, isVideo), true);
     endWebCall(false, false);
   }
 };
@@ -7055,15 +7117,17 @@ async function acceptWebCall() {
   stopCallRingTone();
 
   try {
+    const stream = await acquireLocalMedia(c.isVideo);
     const snap = await db.ref('chats/' + cid + '/calls/' + callId).once('value');
     const callData = snap.val() || {};
     if (!callData.offer || !callData.offer.sdp) {
+      stream.getTracks().forEach(t => t.stop());
       toast('Call offer expired or ended.', true);
       endWebCall(true, false);
       return;
     }
 
-    await setupWebRtcPeerConnection(cid, callId, false, c.isVideo);
+    await setupWebRtcPeerConnection(cid, callId, false, c.isVideo, stream);
     attachCallSignalingListeners(cid, callId, false);
 
     await webPeerConnection.setRemoteDescription(new RTCSessionDescription({
@@ -7090,7 +7154,7 @@ async function acceptWebCall() {
     }).catch(() => {});
   } catch (err) {
     console.warn('Failed to accept WebRTC call:', err);
-    toast('Could not connect microphone/camera.', true);
+    toast(callMediaErrorMsg(err, c.isVideo), true);
     endWebCall(false, true);
   }
 }
