@@ -1969,12 +1969,8 @@ html[data-theme="light"] {
 /* 2. Glowing Green Online Avatar Ring (#30d158) & Warm Red In-Chat Avatar Ring (#ff453a) — No Corner Dot! */
 .avw.on .dot,
 .avw.in-dm .dot {
-/* 2. Glowing Green Online Avatar Ring (#30d158) & Warm Red In-Chat Avatar Ring (#ff453a) — No Corner Dot! */
-.avw.on .dot,
-.avw.in-dm .dot {
   display: none !important;
 }
-.avw.on:not(.in-dm) .av {
 .avw.on:not(.in-dm) .av {
   border: 2.2px solid #30d158 !important;
   box-shadow:
@@ -1982,9 +1978,6 @@ html[data-theme="light"] {
     0 0 16px rgba(48, 209, 88, 0.82),
     0 0 32px rgba(48, 209, 88, 0.42) !important;
 }
-#c-av.online-glow:not(.indm-glow) .avw .av,
-#c-av:not(.indm-glow) .avw.on:not(.in-dm) .av,
-#pcard.online-glow:not(.indm-glow) .pcard-av-wrap .avw .av {
 #c-av.online-glow:not(.indm-glow) .avw .av,
 #c-av:not(.indm-glow) .avw.on:not(.in-dm) .av,
 #pcard.online-glow:not(.indm-glow) .pcard-av-wrap .avw .av {
@@ -2011,23 +2004,6 @@ dialog#dlg-card:has(#pcard.online-glow:not(.indm-glow)) {
     0 0 0 3px rgba(255, 69, 58, 0.38),
     0 0 20px rgba(255, 59, 48, 0.92),
     0 0 42px rgba(255, 94, 58, 0.58) !important;
-#c-who.online-pill {
-  border-color: rgba(48, 209, 88, 0.65) !important;
-}
-dialog#dlg-card:has(#pcard.online-glow:not(.indm-glow)) {
-  border: 2px solid #30d158 !important;
-}
-
-/* Warm Red In-Chat (In-DM) Glow Ring & Pill Border (Matches Kotlin inDmWarmRed #FF453A) */
-.avw.in-dm .av,
-#c-av.indm-glow .avw .av,
-#c-av .avw.in-dm .av,
-#pcard.indm-glow .pcard-av-wrap .avw .av {
-  border: 2.4px solid #ff453a !important;
-  box-shadow:
-    0 0 0 3px rgba(255, 69, 58, 0.38),
-    0 0 20px rgba(255, 59, 48, 0.92),
-    0 0 42px rgba(255, 94, 58, 0.58) !important;
 }
 #c-who.indm-pill {
   border-color: rgba(255, 69, 58, 0.72) !important;
@@ -2038,16 +2014,6 @@ dialog#dlg-card:has(#pcard.online-glow:not(.indm-glow)) {
 }
 dialog#dlg-card:has(#pcard.indm-glow) {
   border: 2px solid #ff453a !important;
-#c-who.indm-pill {
-  border-color: rgba(255, 69, 58, 0.72) !important;
-  box-shadow: 0 4px 16px rgba(255, 69, 58, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.38) !important;
-}
-#pcard.indm-glow .pcard-banner {
-  background: linear-gradient(135deg, #ff6961 0%, #ff3b30 52%, #9e1b12 100%) !important;
-}
-dialog#dlg-card:has(#pcard.indm-glow) {
-  border: 2px solid #ff453a !important;
-}
 }
 
 /* 3. Translucent Top Header Layout in DM (Matches ConversationScreen.kt 100%) */
@@ -4544,17 +4510,18 @@ html[data-theme="dark"] {
   color: #fff;
 }
 
-/* Orbia Cosmic Violet & Indigo Theme (Matches New Orbia Infinity Logo — Replaces Chalk Theme) */
+/* Orbia Cosmic Violet & Indigo Theme + Full iOS 26 / VisionOS Liquid Glass UI */
 :root, html[data-theme="light"] {
-  --bg: #f5f3ff !important;
-  --chatbg: #f5f3ff !important;
-  --panel: rgba(255, 255, 255, 0.90) !important;
-  --raised: #ede9fe !important;
-  --hover: #ddd6fe !important;
-  --line: rgba(124, 58, 237, 0.15) !important;
-  --glass: rgba(255, 255, 255, 0.86) !important;
-  --glass-strong: #ffffff !important;
-  --glass-border: rgba(139, 92, 246, 0.20) !important;
+  --bg: #f4f1ff !important;
+  --chatbg: #f4f1ff !important;
+  --panel: rgba(255, 255, 255, 0.72) !important;
+  --raised: rgba(237, 233, 254, 0.78) !important;
+  --hover: rgba(221, 214, 254, 0.85) !important;
+  --line: rgba(124, 58, 237, 0.16) !important;
+  --glass: rgba(255, 255, 255, 0.68) !important;
+  --glass-strong: rgba(255, 255, 255, 0.86) !important;
+  --glass-border: rgba(255, 255, 255, 0.78) !important;
+  --liquid-spec: inset 0 1.5px 0 rgba(255, 255, 255, 0.88), inset 0 -1px 0 rgba(124, 58, 237, 0.10), 0 10px 28px rgba(91, 33, 182, 0.09);
   --text: #140f2d !important;
   --muted: #5b537d !important;
   --faint: #8b82ad !important;
@@ -4562,37 +4529,39 @@ html[data-theme="dark"] {
   --accent2: #9333ea !important;
   --accent-ink: #ffffff !important;
   --accent-text: #6d28d9 !important;
-  --grad: linear-gradient(135deg, #9333ea 0%, #6d28d9 55%, #4f46e5 100%) !important;
+  --grad: linear-gradient(135deg, #a855f7 0%, #7c3aed 52%, #4f46e5 100%) !important;
   --chat-wallpaper-grad:
-    radial-gradient(circle at 82% 14%, rgba(168, 85, 247, 0.16) 0%, transparent 48%),
-    radial-gradient(circle at 18% 84%, rgba(99, 102, 241, 0.14) 0%, transparent 52%),
-    linear-gradient(165deg, #f8f6ff 0%, #f1edff 52%, #ebe4ff 100%) !important;
-  --chat-wallpaper-normal: #f5f3ff !important;
+    radial-gradient(circle at 82% 14%, rgba(168, 85, 247, 0.22) 0%, transparent 48%),
+    radial-gradient(circle at 18% 84%, rgba(99, 102, 241, 0.18) 0%, transparent 52%),
+    radial-gradient(circle at 50% 48%, rgba(236, 72, 153, 0.10) 0%, transparent 56%),
+    linear-gradient(165deg, #f8f6ff 0%, #f0ebff 52%, #e8e0ff 100%) !important;
+  --chat-wallpaper-normal: #f4f1ff !important;
   --chat-wallpaper: var(--chat-wallpaper-grad) !important;
-  --bub-mine-grad: linear-gradient(165deg, #9333ea 0%, #7c3aed 52%, #5b21b6 100%) !important;
-  --bub-theirs-bg: rgba(255, 255, 255, 0.94) !important;
-  --bub-theirs-border: rgba(124, 58, 237, 0.16) !important;
+  --bub-mine-grad: linear-gradient(165deg, rgba(168, 85, 247, 0.94) 0%, rgba(124, 58, 237, 0.95) 52%, rgba(91, 33, 182, 0.96) 100%) !important;
+  --bub-theirs-bg: rgba(255, 255, 255, 0.78) !important;
+  --bub-theirs-border: rgba(255, 255, 255, 0.85) !important;
   --bub-theirs-text: #140f2d !important;
   --bub-theirs-meta: #6b628c !important;
-  --composer-glass: rgba(255, 255, 255, 0.92) !important;
-  --composer-border: rgba(124, 58, 237, 0.22) !important;
+  --composer-glass: rgba(255, 255, 255, 0.76) !important;
+  --composer-border: rgba(255, 255, 255, 0.86) !important;
   --composer-text: #140f2d !important;
   --composer-placeholder: #8b82ad !important;
-  --hdr-pill-bg: rgba(255, 255, 255, 0.90) !important;
-  --hdr-pill-border: rgba(124, 58, 237, 0.18) !important;
+  --hdr-pill-bg: rgba(255, 255, 255, 0.74) !important;
+  --hdr-pill-border: rgba(255, 255, 255, 0.85) !important;
   --hdr-pill-text: #140f2d !important;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     --bg: #080612 !important;
     --chatbg: #080612 !important;
-    --panel: rgba(20, 15, 38, 0.88) !important;
-    --raised: #1a1433 !important;
-    --hover: #261e47 !important;
-    --line: rgba(168, 85, 247, 0.18) !important;
-    --glass: rgba(20, 15, 38, 0.84) !important;
-    --glass-strong: #17112e !important;
-    --glass-border: rgba(168, 85, 247, 0.24) !important;
+    --panel: rgba(22, 16, 44, 0.64) !important;
+    --raised: rgba(34, 25, 66, 0.72) !important;
+    --hover: rgba(48, 36, 92, 0.82) !important;
+    --line: rgba(168, 85, 247, 0.22) !important;
+    --glass: rgba(22, 16, 44, 0.66) !important;
+    --glass-strong: rgba(28, 20, 56, 0.84) !important;
+    --glass-border: rgba(255, 255, 255, 0.18) !important;
+    --liquid-spec: inset 0 1px 0 rgba(255, 255, 255, 0.28), inset 0 -1px 0 rgba(168, 85, 247, 0.14), 0 12px 32px rgba(0, 0, 0, 0.42);
     --text: #f5f3ff !important;
     --muted: #a69ec7 !important;
     --faint: #6f6794 !important;
@@ -4602,35 +4571,37 @@ html[data-theme="dark"] {
     --accent-text: #c4b5fd !important;
     --grad: linear-gradient(135deg, #a855f7 0%, #7c3aed 55%, #4f46e5 100%) !important;
     --chat-wallpaper-grad:
-      radial-gradient(circle at 80% 16%, rgba(147, 51, 234, 0.30) 0%, transparent 48%),
-      radial-gradient(circle at 22% 84%, rgba(79, 70, 229, 0.25) 0%, transparent 52%),
-      linear-gradient(165deg, #090614 0%, #130d2b 48%, #090716 100%) !important;
+      radial-gradient(circle at 80% 16%, rgba(147, 51, 234, 0.34) 0%, transparent 48%),
+      radial-gradient(circle at 22% 84%, rgba(79, 70, 229, 0.28) 0%, transparent 52%),
+      radial-gradient(circle at 50% 50%, rgba(192, 132, 252, 0.14) 0%, transparent 58%),
+      linear-gradient(165deg, #090614 0%, #140d2e 48%, #090716 100%) !important;
     --chat-wallpaper-normal: #080612 !important;
     --chat-wallpaper: var(--chat-wallpaper-grad) !important;
-    --bub-mine-grad: linear-gradient(165deg, #9333ea 0%, #7c3aed 52%, #5b21b6 100%) !important;
-    --bub-theirs-bg: rgba(28, 21, 54, 0.88) !important;
-    --bub-theirs-border: rgba(168, 85, 247, 0.24) !important;
+    --bub-mine-grad: linear-gradient(165deg, rgba(168, 85, 247, 0.92) 0%, rgba(124, 58, 237, 0.94) 52%, rgba(91, 33, 182, 0.96) 100%) !important;
+    --bub-theirs-bg: rgba(30, 22, 58, 0.68) !important;
+    --bub-theirs-border: rgba(255, 255, 255, 0.18) !important;
     --bub-theirs-text: #f5f3ff !important;
-    --bub-theirs-meta: rgba(221, 214, 254, 0.70) !important;
-    --composer-glass: rgba(22, 16, 44, 0.88) !important;
-    --composer-border: rgba(168, 85, 247, 0.28) !important;
+    --bub-theirs-meta: rgba(221, 214, 254, 0.72) !important;
+    --composer-glass: rgba(26, 19, 52, 0.68) !important;
+    --composer-border: rgba(255, 255, 255, 0.22) !important;
     --composer-text: #f5f3ff !important;
-    --composer-placeholder: #7c73a3 !important;
-    --hdr-pill-bg: rgba(22, 16, 44, 0.88) !important;
-    --hdr-pill-border: rgba(168, 85, 247, 0.24) !important;
+    --composer-placeholder: #8a80b3 !important;
+    --hdr-pill-bg: rgba(26, 19, 52, 0.68) !important;
+    --hdr-pill-border: rgba(255, 255, 255, 0.22) !important;
     --hdr-pill-text: #f5f3ff !important;
   }
 }
 html[data-theme="dark"] {
   --bg: #080612 !important;
   --chatbg: #080612 !important;
-  --panel: rgba(20, 15, 38, 0.88) !important;
-  --raised: #1a1433 !important;
-  --hover: #261e47 !important;
-  --line: rgba(168, 85, 247, 0.18) !important;
-  --glass: rgba(20, 15, 38, 0.84) !important;
-  --glass-strong: #17112e !important;
-  --glass-border: rgba(168, 85, 247, 0.24) !important;
+  --panel: rgba(22, 16, 44, 0.64) !important;
+  --raised: rgba(34, 25, 66, 0.72) !important;
+  --hover: rgba(48, 36, 92, 0.82) !important;
+  --line: rgba(168, 85, 247, 0.22) !important;
+  --glass: rgba(22, 16, 44, 0.66) !important;
+  --glass-strong: rgba(28, 20, 56, 0.84) !important;
+  --glass-border: rgba(255, 255, 255, 0.18) !important;
+  --liquid-spec: inset 0 1px 0 rgba(255, 255, 255, 0.28), inset 0 -1px 0 rgba(168, 85, 247, 0.14), 0 12px 32px rgba(0, 0, 0, 0.42);
   --text: #f5f3ff !important;
   --muted: #a69ec7 !important;
   --faint: #6f6794 !important;
@@ -4640,30 +4611,60 @@ html[data-theme="dark"] {
   --accent-text: #c4b5fd !important;
   --grad: linear-gradient(135deg, #a855f7 0%, #7c3aed 55%, #4f46e5 100%) !important;
   --chat-wallpaper-grad:
-    radial-gradient(circle at 80% 16%, rgba(147, 51, 234, 0.30) 0%, transparent 48%),
-    radial-gradient(circle at 22% 84%, rgba(79, 70, 229, 0.25) 0%, transparent 52%),
-    linear-gradient(165deg, #090614 0%, #130d2b 48%, #090716 100%) !important;
+    radial-gradient(circle at 80% 16%, rgba(147, 51, 234, 0.34) 0%, transparent 48%),
+    radial-gradient(circle at 22% 84%, rgba(79, 70, 229, 0.28) 0%, transparent 52%),
+    radial-gradient(circle at 50% 50%, rgba(192, 132, 252, 0.14) 0%, transparent 58%),
+    linear-gradient(165deg, #090614 0%, #140d2e 48%, #090716 100%) !important;
   --chat-wallpaper-normal: #080612 !important;
   --chat-wallpaper: var(--chat-wallpaper-grad) !important;
-  --bub-mine-grad: linear-gradient(165deg, #9333ea 0%, #7c3aed 52%, #5b21b6 100%) !important;
-  --bub-theirs-bg: rgba(28, 21, 54, 0.88) !important;
-  --bub-theirs-border: rgba(168, 85, 247, 0.24) !important;
+  --bub-mine-grad: linear-gradient(165deg, rgba(168, 85, 247, 0.92) 0%, rgba(124, 58, 237, 0.94) 52%, rgba(91, 33, 182, 0.96) 100%) !important;
+  --bub-theirs-bg: rgba(30, 22, 58, 0.68) !important;
+  --bub-theirs-border: rgba(255, 255, 255, 0.18) !important;
   --bub-theirs-text: #f5f3ff !important;
-  --bub-theirs-meta: rgba(221, 214, 254, 0.70) !important;
-  --composer-glass: rgba(22, 16, 44, 0.88) !important;
-  --composer-border: rgba(168, 85, 247, 0.28) !important;
+  --bub-theirs-meta: rgba(221, 214, 254, 0.72) !important;
+  --composer-glass: rgba(26, 19, 52, 0.68) !important;
+  --composer-border: rgba(255, 255, 255, 0.22) !important;
   --composer-text: #f5f3ff !important;
-  --composer-placeholder: #7c73a3 !important;
-  --hdr-pill-bg: rgba(22, 16, 44, 0.88) !important;
-  --hdr-pill-border: rgba(168, 85, 247, 0.24) !important;
+  --composer-placeholder: #8a80b3 !important;
+  --hdr-pill-bg: rgba(26, 19, 52, 0.68) !important;
+  --hdr-pill-border: rgba(255, 255, 255, 0.22) !important;
   --hdr-pill-text: #f5f3ff !important;
 }
 
-/* Chat Bubbles & Strict Anti-Overflow Rules */
+/* Liquid Glass App Background & Refractive Surfaces */
+body, #app, #side, .page {
+  background: var(--chat-wallpaper) !important;
+  background-attachment: fixed !important;
+}
+#nav,
+.ios26-search,
+.group,
+.up-card,
+dialog,
+#c-who,
+.chat-bar #c-back,
+.chat-bar #c-more,
+.chat-call-btn,
+#in,
+#attach,
+.snd-1x-toggle {
+  backdrop-filter: blur(28px) saturate(195%) !important;
+  -webkit-backdrop-filter: blur(28px) saturate(195%) !important;
+  box-shadow: var(--liquid-spec) !important;
+  border: 1px solid var(--glass-border) !important;
+}
+.group, .up-card, dialog {
+  background: var(--glass) !important;
+}
+
+/* Liquid Glass Chat Bubbles & Strict Anti-Overflow Rules */
 .mine .bub {
   background: var(--bub-mine-grad) !important;
   color: #ffffff !important;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 4px 14px rgba(124, 58, 237, 0.30) !important;
+  border: 1px solid rgba(255, 255, 255, 0.28) !important;
+  backdrop-filter: blur(22px) saturate(180%) !important;
+  -webkit-backdrop-filter: blur(22px) saturate(180%) !important;
+  box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.42), inset 0 -1px 0 rgba(0, 0, 0, 0.18), 0 6px 18px rgba(124, 58, 237, 0.32) !important;
   overflow-wrap: anywhere !important;
   word-break: break-word !important;
 }
@@ -4671,6 +4672,9 @@ html[data-theme="dark"] {
   background: var(--bub-theirs-bg) !important;
   color: var(--bub-theirs-text) !important;
   border: 1px solid var(--bub-theirs-border) !important;
+  backdrop-filter: blur(26px) saturate(190%) !important;
+  -webkit-backdrop-filter: blur(26px) saturate(190%) !important;
+  box-shadow: var(--liquid-spec) !important;
   overflow-wrap: anywhere !important;
   word-break: break-word !important;
 }
@@ -4679,10 +4683,11 @@ html[data-theme="dark"] {
   word-break: break-word;
   min-width: 0;
 }
-#send {
+#send, .btn.primary, .pbtn:not(.line):not(.ghost):not(.warn):not(.warnline) {
   background: var(--grad) !important;
   color: #ffffff !important;
-  box-shadow: 0 4px 14px rgba(124, 58, 237, 0.35) !important;
+  border: 1px solid rgba(255, 255, 255, 0.28) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.42), 0 6px 18px rgba(124, 58, 237, 0.36) !important;
 }
 .mark {
   background: transparent !important;
@@ -4806,8 +4811,10 @@ html[data-theme="dark"] {
   border: 1.5px solid rgba(10, 132, 255, 0.55);
   display: grid;
   place-items: center;
-  background: var(--panel);
-  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.22);
+  background: var(--glass);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  box-shadow: var(--liquid-spec);
 }
 .connect-orbit-node.friend .connect-node-ring {
   border: 2px solid #34c759;
@@ -4848,7 +4855,10 @@ html[data-theme="dark"] {
   font-size: 11px;
   font-weight: 700;
   color: var(--text);
-  background: color-mix(in srgb, var(--panel) 90%, transparent);
+  background: var(--glass-strong);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid var(--glass-border);
   padding: 1px 7px;
   border-radius: 999px;
   max-width: 84px;

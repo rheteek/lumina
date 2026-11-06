@@ -1,11 +1,11 @@
 {
-  "name": "Cognito",
-  "short_name": "Cognito",
+  "name": "Orbia",
+  "short_name": "Orbia",
   "description": "Fast, private messaging and 24-hour thoughts.",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#030914",
-  "theme_color": "#030914",
+  "background_color": "#080612",
+  "theme_color": "#080612",
   "orientation": "portrait",
   "gcm_sender_id": "1008255883121",
   "icons": [
