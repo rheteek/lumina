@@ -2490,7 +2490,7 @@ html[data-theme="light"] {
 /* ── Req 4: 4-Tab Bottom Navigation Pill (Chats | Search | People | Me) ── */
 @media (max-width: 859px) {
   #nav::before {
-    width: calc((100% - 8px) / 5) !important;
+    width: calc((100% - 8px) / 4) !important;
   }
 }
 #nav .tab.on {
@@ -5038,7 +5038,7 @@ dialog [hidden],
 /* ═══ Instagram-Style 5-Tab Home Feed, Profile Stats, Follow List & Peer Feed Profile ═══ */
 @media (max-width: 859px) {
   #nav::before {
-    width: calc((100% - 8px) / 5) !important;
+    width: calc((100% - 8px) / 4) !important;
   }
 }
 #v-home > .bar,
@@ -5488,4 +5488,37 @@ dialog [hidden],
   font-size: 13.5px;
   color: var(--text);
   overflow-wrap: anywhere;
+}
+
+
+/* ═══ Minimal Flat Instagram Posts & Profile Override (No Card Wrapper) ═══ */
+.ig-feed-wrap,
+.ig-profile-feed-list {
+  padding: 0 0 24px !important;
+  gap: 0 !important;
+}
+.ig-post-card {
+  border-radius: 0 !important;
+  background: transparent !important;
+  border: 0 !important;
+  border-bottom: 0.5px solid var(--line) !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+.ig-profile-card {
+  border-radius: 0 !important;
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  padding: 8px 4px 12px !important;
+}
+.ig-profile-grid {
+  gap: 2px !important;
+}
+.ig-grid-tile {
+  border-radius: 0 !important;
+  border: 0 !important;
 }

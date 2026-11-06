@@ -1360,7 +1360,7 @@ function back()    {
 }
 function showTab(t) {
   S.tab = t;
-  const idx = t === 'home' ? 0 : (t === 'chats' ? 1 : (t === 'search' ? 2 : (t === 'people' ? 3 : 4)));
+  const idx = t === 'home' ? 0 : (t === 'chats' ? 1 : (t === 'search' ? 2 : 3));
   $('#nav').style.setProperty('--tab-idx', String(idx));
   if ($('#v-home')) $('#v-home').hidden = t !== 'home';
   $('#v-list').hidden = t !== 'chats';
@@ -2747,8 +2747,7 @@ function actionBtns(uid, big) {
   };
   if (rel === 'blocked') out.push(mk('Unblock', 'line', unblockUser));
   else if (rel === 'contact') {
-    out.push(mk('Following', 'line', removeFriend));
-    out.push(mk('Message', '', openChatWith));
+    out.push(mk('Following', 'line', uId => openFeedProfile(uId)));
   }
   else if (rel === 'incoming') { out.push(mk('Accept', '', acceptReq)); out.push(mk('Decline', 'line', declineReq)); }
   else if (rel.startsWith('sent')) {
@@ -6097,6 +6096,7 @@ async function toAvatar(file, size = 288) {
   return out;
 }
 $('#pf-remove').addEventListener('click', async () => {
+  if (!(await ask('Remove profile photo?', 'Your current profile photo will be removed.', 'Remove'))) return;
   const uid = S.me.uid;
   try {
     await db.ref().update({ ['photos/' + uid]: null, ['users/' + uid + '/pv']: null, ['users/' + uid + '/photoURL']: null });
@@ -8148,6 +8148,7 @@ if ($('#chat-q-clear')) {
   });
 }
 if ($('#home-new-post-btn')) $('#home-new-post-btn').addEventListener('click', openPostCreateModal);
+if ($('#chat-new-grp-btn')) $('#chat-new-grp-btn').addEventListener('click', openGroupCreate);
 if ($('#home-composer-bar')) $('#home-composer-bar').addEventListener('click', openPostCreateModal);
 if ($('#pf-top-new-post-btn')) $('#pf-top-new-post-btn').addEventListener('click', openPostCreateModal);
 if ($('#pf-new-post-btn')) $('#pf-new-post-btn').addEventListener('click', openPostCreateModal);
@@ -8380,8 +8381,7 @@ export default function App() {
   <nav id="nav" aria-label="Main">
     <button className="tab on" id="t-home" data-t="home" type="button" aria-label="Home"><svg className="ic"><use href="#i-home"/></svg></button>
     <button className="tab" id="t-chats" data-t="chats" type="button" aria-label="Messages"><svg className="ic"><use href="#i-chat"/></svg><b className="tbadge" id="tb-chats" hidden></b></button>
-    <button className="tab" id="t-search" data-t="search" type="button" aria-label="Search"><svg className="ic"><use href="#i-search"/></svg></button>
-    <button className="tab" id="t-people" data-t="people" type="button" aria-label="People"><svg className="ic"><use href="#i-users"/></svg><b className="tbadge" id="tb-people" hidden></b></button>
+    <button className="tab" id="t-search" data-t="search" type="button" aria-label="Search"><svg className="ic"><use href="#i-search"/></svg><b className="tbadge" id="tb-people" hidden></b></button>
     <button className="tab" id="b-me" data-t="me" type="button" aria-label="Your profile"></button>
   </nav>
 
@@ -8389,14 +8389,7 @@ export default function App() {
 
     <section id="v-home" className="page">
       <header className="bar">
-        <div style={{ display: 'inline-flex', alignItems: 'center', gap: '10px' }}>
-          <img className="mark" alt="" src="/logo.png?v=3.4" style={{ width: '32px', height: '32px', borderRadius: '9px' }} />
-          <h1 data-app="">Orbia</h1>
-        </div>
-        <button className="pbtn" id="home-new-post-btn" type="button" style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', height: '36px', padding: '0 14px' }}>
-          <svg className="ic" style={{ width: '16px', height: '16px' }}><use href="#i-plus"/></svg>
-          <span>Post</span>
-        </button>
+        <img className="mark" alt="Logo" src="/logo.png?v=3.5" style={{ width: '62px', height: '32px', objectFit: 'contain' }} />
       </header>
       <div className="scroll" style={{ paddingBottom: '100px' }}>
         <div id="strip" aria-label="Stories and status updates"></div>
@@ -8412,6 +8405,7 @@ export default function App() {
     <section id="v-list" className="page" hidden>
       <header className="bar">
         <h1>Messages</h1>
+        <button className="theme-toggle" id="chat-new-grp-btn" type="button" title="New Group" aria-label="New Group"><svg className="ic"><use href="#i-edit"/></svg></button>
       </header>
       <div id="chat-searchrow" className="ios26-search">
         <svg className="ic search-ic"><use href="#i-search"/></svg>
@@ -8599,7 +8593,7 @@ export default function App() {
       </header>
       <div id="chat-dropdown" className="app-dropdown" role="menu" hidden>
         <button className="dd-item" id="cm-pin" type="button"><span>Pin chat</span><svg className="ic"><use href="#i-pin"/></svg></button>
-        <button className="dd-item" id="cm-ttl" type="button"><span>Disappearing messages: Off</span><span className="dd-ic">Off</span></button>
+        <button className="dd-item" id="cm-ttl" hidden type="button"><span>Disappearing messages: Off</span><span className="dd-ic">Off</span></button>
         <button className="dd-item" id="cm-profile" type="button"><span>View profile</span><svg className="ic"><use href="#i-user"/></svg></button>
         <div className="dd-sep"></div>
         <button className="dd-item danger" id="cm-del" type="button"><span>Delete chat</span><svg className="ic"><use href="#i-trash"/></svg></button>
@@ -8614,7 +8608,7 @@ export default function App() {
         <button className="icon" id="pin-bar-x" type="button" aria-label="Unpin message"><svg className="ic" style={{ width: '18px', height: '18px' }}><use href="#i-x"/></svg></button>
       </div>
       <div id="msgs" className="scroll" role="log" aria-live="polite">
-        <div id="ttl-note"></div>
+        <div id="ttl-note" hidden></div>
         <div id="more-wrap" hidden><button id="more" type="button">Load earlier messages</button></div>
         <div id="empty-icebreaker" className="icebreaker-card" hidden></div>
       </div>
@@ -8658,7 +8652,7 @@ export default function App() {
     <div className="up-tiles-row">
       <button type="button" className="up-tile" id="up-tile-msg"><svg className="ic"><use href="#i-chat"/></svg><span>message</span></button>
       <button type="button" className="up-tile" id="up-tile-pin"><svg className="ic"><use href="#i-pin"/></svg><span>pin</span></button>
-      <button type="button" className="up-tile" id="up-tile-ttl"><svg className="ic"><use href="#i-clock"/></svg><span>24h off</span></button>
+      <button type="button" className="up-tile" id="up-tile-ttl" hidden><svg className="ic"><use href="#i-clock"/></svg><span>24h off</span></button>
       <button type="button" className="up-tile" id="up-tile-photo"><svg className="ic"><use href="#i-image"/></svg><span>photo</span></button>
     </div>
     <div className="up-card" id="up-open-feed-profile-card" style={{ cursor: 'pointer' }}>
@@ -8699,7 +8693,7 @@ export default function App() {
         </span>
         <input type="checkbox" id="up-opt-pin-cb" /><i></i>
       </label>
-      <label className="toggle up-opt-row" id="up-opt-ttl-row">
+      <label className="toggle up-opt-row" id="up-opt-ttl-row" hidden>
         <svg className="ic" style={{ color: '#38bdf8' }}><use href="#i-clock"/></svg>
         <span className="up-opt-body">
           <span className="up-opt-title">Disappearing Messages</span>
@@ -8780,7 +8774,7 @@ export default function App() {
     <div className="up-tiles-row">
       <button type="button" className="up-tile" id="gp-tile-msg"><svg className="ic"><use href="#i-chat"/></svg><span>message</span></button>
       <button type="button" className="up-tile" id="gp-tile-pin"><svg className="ic"><use href="#i-pin"/></svg><span>pin</span></button>
-      <button type="button" className="up-tile" id="gp-tile-ttl"><svg className="ic"><use href="#i-clock"/></svg><span>24h off</span></button>
+      <button type="button" className="up-tile" id="gp-tile-ttl" hidden><svg className="ic"><use href="#i-clock"/></svg><span>24h off</span></button>
       <button type="button" className="up-tile" id="gp-tile-fourth"><svg className="ic"><use href="#i-image"/></svg><span>photo</span></button>
     </div>
     <div className="up-card" id="gp-admin-name-card" hidden>
@@ -8801,7 +8795,7 @@ export default function App() {
         </span>
         <input type="checkbox" id="gp-opt-pin-cb" /><i></i>
       </label>
-      <label className="toggle up-opt-row" id="gp-opt-ttl-row">
+      <label className="toggle up-opt-row" id="gp-opt-ttl-row" hidden>
         <svg className="ic" style={{ color: '#38bdf8' }}><use href="#i-clock"/></svg>
         <span className="up-opt-body">
           <span className="up-opt-title">Disappearing Messages</span>
@@ -8871,11 +8865,11 @@ export default function App() {
   <div id="bg-card" className="pcard" hidden></div>
 </dialog>
 
-<dialog id="dlg-msg" aria-label="Delete message">
-  <div className="dlg-h"><h2>Delete message?</h2></div>
+<dialog id="dlg-msg" aria-label="Unsend message">
+  <div className="dlg-h"><h2>Unsend message?</h2></div>
   <div className="dlg-b">
-    <button className="btn warn" id="dm-all" type="button">Delete for everyone</button>
-    <button className="btn" id="dm-me" type="button">Delete for me</button>
+    <button className="btn warn" id="dm-all" type="button">Unsend</button>
+    <button className="btn" id="dm-me" type="button" hidden>Remove</button>
     <button className="btn" id="dm-no" type="button">Cancel</button>
   </div>
 </dialog>
