@@ -5551,15 +5551,7 @@ html[data-theme="dark"] {
   max-width: 390px !important;
   padding: 24px 20px !important;
 }
-.auth-brand .mark {
-  width: 78px !important;
-  height: 52px !important;
-  object-fit: contain !important;
-  border-radius: 0 !important;
-  background: transparent !important;
-  box-shadow: none !important;
-  filter: drop-shadow(0 0 18px rgba(168, 85, 247, 0.55));
-}
+
 .auth-brand h1 {
   font-size: 32px !important;
   font-weight: 800 !important;
