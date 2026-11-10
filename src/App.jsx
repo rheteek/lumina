@@ -71,7 +71,7 @@ const db   = firebase.database();
 const TS   = firebase.database.ServerValue.TIMESTAMP;
 const PAGE = 40;                       // messages loaded per page
 const LOGO = ($('link[rel="icon"]') && $('link[rel="icon"]').href) || LOGO_DATA_URI;
-const APP_NAME = 'Orbia';                      // the app's name — change it here (and in <title>)
+const APP_NAME = 'Cognito';                      // the app's name — change it here (and in <title>)
 const APP_VERSION_CODE = (window.CognitoAndroid && typeof window.CognitoAndroid.getVersionCode === 'function')
   ? (Number(window.CognitoAndroid.getVersionCode()) || 7)
   : 7;
@@ -544,17 +544,33 @@ const AUTH_ERR = {
 };
 const errText = (e, fallback) => AUTH_ERR[e && e.code] || fallback || 'Something went wrong. Try again.';
 
-const PANELS = ['login', 'register', 'gate'];
+const PANELS = ['welcome', 'login', 'register', 'gate'];
+const AUTH_HEAD = {
+  welcome:  ['Cognito', 'A space for thoughts,<br>people and ideas.'],
+  login:    ['Welcome Back <span class="wave">👋</span>', 'Login to your Cognito account'],
+  register: ['Create Account', 'Join Cognito and be part of the community'],
+  gate:     ['Almost there', 'Complete your profile'],
+};
 function showPanel(name) {
-  PANELS.forEach(p => { $('#' + p).hidden = p !== name; });
+  if (name === 'login' && store.get('cognito.welcomed') !== '1') name = 'welcome';
+  PANELS.forEach(p => { const e = $('#' + p); if (e) e.hidden = p !== name; });
   const tabs = $('#auth-tabs');
   if (tabs) {
-    tabs.hidden = name === 'gate';
     $('#tab-login').classList.toggle('on', name === 'login');
     $('#tab-register').classList.toggle('on', name === 'register');
   }
+  const hd = AUTH_HEAD[name] || AUTH_HEAD.login;
+  if ($('#auth-h1')) $('#auth-h1').innerHTML = hd[0];
+  if ($('#auth-sub')) $('#auth-sub').innerHTML = hd[1];
+  $('#auth').dataset.panel = name;
   $('#auth').hidden = false; $('#app').hidden = true; $('#boot').hidden = true;
 }
+$('#wl-start').addEventListener('click', () => { store.set('cognito.welcomed', '1'); setMsg('#r-err', ''); showPanel('register'); });
+$('#wl-create').addEventListener('click', () => { store.set('cognito.welcomed', '1'); setMsg('#r-err', ''); showPanel('register'); });
+$('#wl-login').addEventListener('click', () => { store.set('cognito.welcomed', '1'); authMsg(''); showPanel('login'); });
+$('#soc-google').addEventListener('click', () => toast('Google sign-in is coming soon'));
+$('#soc-apple').addEventListener('click', () => toast('Apple sign-in is coming soon'));
+$('#soc-email').addEventListener('click', () => { const e = $('#email'); if (e) e.focus(); });
 $('#tab-login').addEventListener('click', () => { authMsg(''); showPanel('login'); });
 $('#tab-register').addEventListener('click', () => { setMsg('#r-err', ''); showPanel('register'); });
 $$('.pw-eye').forEach(btn => {
@@ -5999,7 +6015,7 @@ function paintProfile() {
   if ($('#my-stat-posts')) $('#my-stat-posts').textContent = String(myPostCnt);
   if ($('#my-stat-followers')) $('#my-stat-followers').textContent = String(myFollowers.length);
   if ($('#my-stat-following')) $('#my-stat-following').textContent = String(myFollowing.length);
-  if ($('#pf-link-txt')) $('#pf-link-txt').textContent = 'orbia.in/' + (rec.username || 'me');
+  if ($('#pf-link-txt')) $('#pf-link-txt').textContent = 'cognito.in/' + (rec.username || 'me');
   const stAvSlot = $('#st-pf-av');
   if (stAvSlot) stAvSlot.replaceChildren(avw(S.me.uid, 52));
   if ($('#st-pf-name')) paintName($('#st-pf-name'), S.me.uid);
@@ -7771,7 +7787,7 @@ function renderExploreGrid() {
   if (!posts.length) {
     const emp = document.createElement('div');
     emp.className = 'empty';
-    emp.innerHTML = '<strong>Explore Orbia</strong>Search people by @username above or share a photo to appear in Explore.';
+    emp.innerHTML = '<strong>Explore Cognito</strong>Search people by @username above or share a photo to appear in Explore.';
     gridBox.appendChild(emp);
     return;
   }
@@ -8464,7 +8480,7 @@ if ($('#st-row-help')) $('#st-row-help').addEventListener('click', () => {
   if (d) d.hidden = !d.hidden;
 });
 if ($('#st-row-about')) $('#st-row-about').addEventListener('click', () => {
-  toast('Orbia v3.5 · Connect • Share • Explore');
+  toast('Cognito · Connect • Share • Explore');
 });
 
 // Chat Settings (28033.png Phone 2) Audio & Video call buttons
@@ -8708,41 +8724,52 @@ export default function App() {
   <symbol id="i-nfc" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="12" cy="10" r="2.5"/><path d="M7.5 16.5c1.2-1.8 2.8-2.7 4.5-2.7s3.3.9 4.5 2.7"/></symbol>
 </defs></svg>
 
-<div id="boot"><img className="mark" alt="" src="/logo.png?v=3.5" /></div>
+<div id="boot"><div className="boot-inner"><img className="mark" alt="" src="/logo.png?v=4" /><div className="boot-word">Cognito</div><div className="boot-tag">Connect · Share · Explore</div></div></div>
 
 
 <main id="auth" hidden>
   <div id="auth-box">
     <div className="auth-brand">
-      <img className="mark" alt="Orbia" src="/logo.png?v=3.5" />
-      <h1 data-app="">Orbia</h1>
-      <p>Connect • Share • Explore</p>
+      <img className="mark" alt="Cognito" src="/logo.png?v=4" />
+      <h1 id="auth-h1">Cognito</h1>
+      <p id="auth-sub">Connect • Share • Explore</p>
     </div>
 
-    <div className="auth-tabs" id="auth-tabs">
+    <div className="auth-tabs" id="auth-tabs" hidden>
       <button type="button" id="tab-login" className="on">Sign In</button>
       <button type="button" id="tab-register">Create Account</button>
+    </div>
+
+    <div id="welcome" className="panel" hidden>
+      <button className="btn primary auth-submit-btn" id="wl-start" type="button">Get Started →</button>
+      <button className="btn outline auth-submit-btn" id="wl-create" type="button">Create Account</button>
+      <p className="alt">Already have an account? <button className="link" id="wl-login" type="button">Log In</button></p>
     </div>
 
     <form id="login" className="panel" noValidate>
       <div className="inp-wrap"><svg className="ic"><use href="#i-mail"/></svg><input id="email" type="email" autoComplete="username" inputMode="email" autoCapitalize="off" spellCheck="false" placeholder="Email address" aria-label="Email address" /></div>
       <div className="inp-wrap"><svg className="ic"><use href="#i-lock"/></svg><input id="pass" type="password" autoComplete="current-password" placeholder="Password" aria-label="Password" /><button type="button" className="pw-eye" data-for="pass" aria-label="Show password"><svg className="ic"><use href="#i-eye"/></svg></button></div>
       <p className="status bad" id="auth-err" role="alert"></p>
-      <button className="btn primary auth-submit-btn" id="auth-btn" type="submit">Sign In</button>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '2px' }}>
-        <button className="link" id="forgot" type="button">Forgot password?</button>
-        <button className="link" id="go-register" type="button">New here? Join →</button>
+      <div className="auth-forgot-row"><button className="link" id="forgot" type="button">Forgot password?</button></div>
+      <button className="btn primary auth-submit-btn" id="auth-btn" type="submit">Log In</button>
+      <div className="auth-or"><span>or continue with</span></div>
+      <div className="auth-social">
+        <button type="button" className="soc-btn" id="soc-google" aria-label="Continue with Google"><svg viewBox="0 0 24 24" width="22" height="22"><path fill="#EA4335" d="M12 10.2v3.9h5.5c-.2 1.3-1.6 3.9-5.5 3.9a6 6 0 1 1 0-12c1.9 0 3.1.8 3.8 1.5l2.6-2.5A9.6 9.6 0 0 0 12 2.4a9.6 9.6 0 1 0 0 19.2c5.5 0 9.2-3.9 9.2-9.3 0-.6-.1-1.1-.2-1.6z"/></svg></button>
+        <button type="button" className="soc-btn" id="soc-apple" aria-label="Continue with Apple"><svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor"><path d="M16.4 12.7c0-2.3 1.9-3.4 2-3.5a4.3 4.3 0 0 0-3.4-1.8c-1.4-.1-2.8.9-3.5.9s-1.8-.8-3-.8a4.5 4.5 0 0 0-3.8 2.3c-1.6 2.8-.4 7 1.2 9.2.8 1.1 1.7 2.4 2.9 2.3 1.2 0 1.6-.7 3-.7s1.8.7 3 .7 2-1.1 2.8-2.2a9.7 9.7 0 0 0 1.3-2.6 4 4 0 0 1-2.5-3.8zM14.1 6a3.9 3.9 0 0 0 .9-2.8 4 4 0 0 0-2.6 1.4 3.7 3.7 0 0 0-.9 2.7 3.3 3.3 0 0 0 2.6-1.3z"/></svg></button>
+        <button type="button" className="soc-btn" id="soc-email" aria-label="Continue with Email"><svg className="ic"><use href="#i-mail"/></svg></button>
       </div>
+      <p className="alt">Don’t have an account? <button className="link" id="go-register" type="button">Sign Up</button></p>
     </form>
 
     <form id="register" className="panel" noValidate hidden>
-      <div className="inp-wrap"><svg className="ic"><use href="#i-user"/></svg><input id="r-name" autoComplete="name" maxLength="40" placeholder="Full name" aria-label="Full name" /></div>
+      <div className="inp-wrap"><svg className="ic"><use href="#i-user"/></svg><input id="r-name" autoComplete="name" maxLength="40" placeholder="Full Name" aria-label="Full name" /></div>
       <div className="inp-wrap"><svg className="ic"><use href="#i-at"/></svg><input id="r-user" autoComplete="off" autoCapitalize="off" spellCheck="false" maxLength="20" placeholder="username (3–20 chars)" aria-label="Username" /><span id="r-un-badge" className="un-live-badge" hidden></span></div>
       <div className="inp-wrap"><svg className="ic"><use href="#i-mail"/></svg><input id="r-email" type="email" autoComplete="email" inputMode="email" autoCapitalize="off" spellCheck="false" placeholder="Email address" aria-label="Email address" /></div>
       <div className="inp-wrap"><svg className="ic"><use href="#i-lock"/></svg><input id="r-pass" type="password" autoComplete="new-password" placeholder="Password (at least 8 chars)" aria-label="Password" /><button type="button" className="pw-eye" data-for="r-pass" aria-label="Show password"><svg className="ic"><use href="#i-eye"/></svg></button></div>
       <div className="inp-wrap"><svg className="ic"><use href="#i-lock"/></svg><input id="r-pass2" type="password" autoComplete="new-password" placeholder="Confirm password" aria-label="Confirm password" /><button type="button" className="pw-eye" data-for="r-pass2" aria-label="Show password"><svg className="ic"><use href="#i-eye"/></svg></button></div>
       <p className="status bad" id="r-err" role="alert"></p>
-      <button className="btn primary auth-submit-btn" id="r-btn" type="submit">Create Account</button>
+      <button className="btn primary auth-submit-btn" id="r-btn" type="submit">Sign Up</button>
+      <p className="auth-terms">By continuing, you agree to our<br/><a href="#terms" className="link">Terms &amp; Privacy Policy</a></p>
       <p className="alt">Already have an account? <button className="link" id="go-login" type="button">Log In</button></p>
     </form>
 
@@ -8774,7 +8801,7 @@ export default function App() {
     {/* ── 1. HOME SCREEN (28029.png Phone 2) ── */}
     <section id="v-home" className="page">
       <header className="bar cognito-home-bar">
-        <img className="mark" alt="Orbia" src="/logo.png?v=3.5" style={{ width: '62px', height: '32px', objectFit: 'contain' }} />
+        <div className="cog-brand"><img className="mark" alt="Cognito" src="/logo.png?v=4" /><span>Cognito</span></div>
         <div className="cognito-top-actions">
           <button className="cognito-icon-btn" id="home-new-post-btn" type="button" title="Create Post" aria-label="Create Post">
             <svg className="ic"><use href="#i-plus-box"/></svg>
@@ -8815,7 +8842,7 @@ export default function App() {
       </div>
       <div id="app-update-bar" className="app-update-banner" hidden>
         <div className="aub-body">
-          <strong id="aub-title">Orbia Update Available</strong>
+          <strong id="aub-title">Cognito Update Available</strong>
           <span id="aub-sub">Tap Update to install the latest version</span>
         </div>
         <button className="pbtn" id="aub-btn" type="button">Update</button>
@@ -8898,7 +8925,7 @@ export default function App() {
 
             <div className="cognito-profile-meta-row">
               <span className="cognito-meta-item"><svg className="ic"><use href="#i-location"/></svg><span>India</span></span>
-              <span className="cognito-meta-item link"><svg className="ic"><use href="#i-link"/></svg><span id="pf-web-link">orbia.in/me</span></span>
+              <span className="cognito-meta-item link"><svg className="ic"><use href="#i-link"/></svg><span id="pf-web-link">cognito.in/me</span></span>
             </div>
           </div>
 
@@ -9063,9 +9090,9 @@ export default function App() {
 
           {/* 8. About Cognito */}
           <button type="button" className="cognito-st-item" id="st-row-about">
-            <span className="cognito-st-ic"><img src="/logo.png?v=3.5" alt="" style={{ width: '24px', height: '16px', objectFit: 'contain' }} /></span>
+            <span className="cognito-st-ic"><img src="/logo.png?v=4" alt="" style={{ width: '24px', height: '16px', objectFit: 'contain' }} /></span>
             <span className="cognito-st-txt">
-              <strong>About Orbia</strong>
+              <strong>About Cognito</strong>
               <small>App version, terms, privacy policy</small>
             </span>
             <svg className="ic cognito-chev"><use href="#i-chevron"/></svg>
@@ -9104,8 +9131,8 @@ export default function App() {
   {/* ── APPLE iMESSAGE CONVERSATION VIEW (#conv) — KEPT 100% INTACT ── */}
   <section id="chat">
     <div id="chat-empty">
-      <img className="mark" alt="" src="/logo.png?v=3.5" />
-      <strong data-app="">Orbia</strong>
+      <img className="mark" alt="" src="/logo.png?v=4" />
+      <strong data-app="">Cognito</strong>
       <span>Select a conversation to start messaging.</span>
       <span className="sec-note-pill">🔒 Your messages &amp; photos are private and secured</span>
     </div>
