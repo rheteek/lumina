@@ -1,4 +1,4 @@
-/* ═══ ORBIA — APPLE iMESSAGE UI (28296.png) + HEART HAPTICS + NFC RADAR ═══ */
+/* ═══ ORBIA — APPLE iMESSAGE UI (28296.png) + WEBRTC CALLS + EMOJI REACTIONS + HEART HAPTICS + NFC ═══ */
 *, *::before, *::after {
   box-sizing: border-box;
   -webkit-tap-highlight-color: transparent;
@@ -7,7 +7,7 @@
 :root,
 html[data-theme="dark"] {
   --bg: #000000;
-  --panel: #0B0D13;
+  --panel: #0A0A0E;
   --raised: #1C1C1E;
   --raised-2: #2C2C2E;
   --line: rgba(255, 255, 255, 0.1);
@@ -16,19 +16,18 @@ html[data-theme="dark"] {
   --faint: #636366;
   --imsg-blue: #007AFF;
   --imsg-blue-grad: linear-gradient(180deg, #1A8CFF 0%, #007AFF 100%);
-  --them-bub: rgba(36, 41, 51, 0.92);
+  --them-bub: #1C1C1E;
   --them-text: #FFFFFF;
   --them-meta: rgba(255, 255, 255, 0.55);
-  --chat-hdr-bg: rgba(10, 14, 22, 0.88);
-  --chat-comp-bg: rgba(6, 9, 15, 0.94);
-  --input-pill-bg: #1A1D24;
-  --plus-btn-bg: #1E222B;
+  --chat-hdr-bg: rgba(10, 10, 14, 0.92);
+  --chat-comp-bg: rgba(0, 0, 0, 0.96);
+  --input-pill-bg: #1C1C1E;
+  --plus-btn-bg: #1C1C1E;
   --plus-btn-fg: #FFFFFF;
-  --day-pill-bg: rgba(34, 40, 52, 0.88);
-  --day-pill-fg: rgba(255, 255, 255, 0.88);
+  --day-pill-bg: #1C1C1E;
+  --day-pill-fg: #8E8E93;
   --danger: #FF453A;
   --online: #30D158;
-  --grad: linear-gradient(135deg, #007AFF 0%, #5856D6 55%, #A855F7 100%);
 }
 
 html[data-theme="light"] {
@@ -93,6 +92,23 @@ button, input, textarea, select {
   -webkit-overflow-scrolling: touch;
 }
 
+/* ── Verified Badge (.vbadge) — Crisp Blue Starburst with White Checkmark ── */
+.vbadge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  margin-left: 4px;
+  color: #0A84FF;
+  vertical-align: middle;
+  flex: none;
+}
+.vbadge .ic {
+  width: 16px;
+  height: 16px;
+}
+
 /* ── Boot & Auth (#boot, #auth) ── */
 #boot {
   position: fixed;
@@ -111,7 +127,7 @@ button, input, textarea, select {
 #auth {
   position: fixed;
   inset: 0;
-  background: radial-gradient(circle at 50% 15%, rgba(0, 122, 255, 0.18), #000 70%);
+  background: radial-gradient(circle at 50% 15%, rgba(0, 122, 255, 0.16), #000 70%);
   display: grid;
   place-items: center;
   padding: 20px;
@@ -121,7 +137,7 @@ button, input, textarea, select {
 #auth-box {
   width: 100%;
   max-width: 390px;
-  background: rgba(24, 24, 28, 0.9);
+  background: rgba(24, 24, 28, 0.94);
   border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: 28px;
   padding: 28px 22px;
@@ -213,13 +229,13 @@ button, input, textarea, select {
   color: #8E8E93;
 }
 .btn {
-  height: 46px;
+  height: 44px;
   padding: 0 18px;
   border-radius: 14px;
   border: 1px solid var(--line);
   background: var(--raised);
   color: var(--text);
-  font-size: 15px;
+  font-size: 14.5px;
   font-weight: 700;
   cursor: pointer;
   display: inline-flex;
@@ -260,7 +276,7 @@ button, input, textarea, select {
   color: #8E8E93;
 }
 
-/* ── Main App Shell (#app, #side, #chat) ── */
+/* ── Main App Shell: Responsive PC 2-Column Split & Mobile Single View ── */
 #app {
   width: 100%;
   height: 100dvh;
@@ -315,13 +331,13 @@ button, input, textarea, select {
   cursor: pointer;
 }
 .imsg-nfc-pill {
-  height: 28px;
-  padding: 0 10px;
+  height: 30px;
+  padding: 0 12px;
   border-radius: 999px;
   border: 1px solid rgba(10, 132, 255, 0.38);
   background: rgba(10, 132, 255, 0.14);
   color: #0A84FF;
-  font-size: 12px;
+  font-size: 12.5px;
   font-weight: 700;
   display: inline-flex;
   align-items: center;
@@ -416,80 +432,6 @@ button, input, textarea, select {
   color: #FFFFFF;
 }
 
-/* ── Thought / Story Strip (#strip) ── */
-#strip {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  padding: 4px 16px 10px;
-  overflow-x: auto;
-  scrollbar-width: none;
-  border-bottom: 0.5px solid var(--line);
-}
-#strip::-webkit-scrollbar {
-  display: none;
-}
-.st-item {
-  border: 0;
-  background: transparent;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 4px;
-  cursor: pointer;
-  flex: none;
-}
-.st-ring {
-  position: relative;
-  padding: 2.5px;
-  border-radius: 50%;
-  background: rgba(142, 142, 147, 0.25);
-  display: inline-grid;
-  place-items: center;
-}
-.st-ring.unseen {
-  background: linear-gradient(135deg, #0A84FF, #A855F7, #EC4899);
-}
-.st-plus-badge {
-  position: absolute;
-  right: -1px;
-  bottom: -1px;
-  width: 20px;
-  height: 20px;
-  border-radius: 50%;
-  background: #0A84FF;
-  border: 2px solid var(--bg);
-  color: #fff;
-  font-size: 13px;
-  font-weight: 800;
-  display: grid;
-  place-items: center;
-}
-.st-thought-pill {
-  position: absolute;
-  top: -6px;
-  max-width: 76px;
-  padding: 2px 6px;
-  border-radius: 10px;
-  background: var(--raised-2);
-  color: var(--text);
-  font-size: 10px;
-  font-weight: 600;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  box-shadow: 0 2px 8px rgba(0,0,0,0.4);
-}
-.st-lbl {
-  font-size: 11.5px;
-  color: var(--muted);
-  max-width: 64px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
 /* ── Avatars & Profile Circle Glows (.online-glow, .indm-glow, .heart-glow) ── */
 .avw {
   position: relative;
@@ -511,7 +453,7 @@ button, input, textarea, select {
   display: grid;
   place-items: center;
   overflow: hidden;
-  transition: box-shadow 0.22s, border-color 0.22s;
+  transition: box-shadow 0.22s;
 }
 .avw .av img {
   width: 100%;
@@ -523,23 +465,19 @@ button, input, textarea, select {
   display: none;
 }
 
-/* Online Emerald Profile Circle Glow */
 .avw.online-glow .av,
 #c-av.online-glow .avw .av,
 .up-av-wrap.online-glow .avw .av {
   box-shadow: 0 0 0 2.5px #30D158, 0 0 14px rgba(48, 209, 88, 0.65) !important;
 }
-/* Active In-Chat Warm Red Circle Glow */
 .avw.indm-glow .av,
 #c-av.indm-glow .avw .av {
   box-shadow: 0 0 0 2.5px #FF453A, 0 0 16px rgba(255, 69, 58, 0.75) !important;
 }
-/* Heart Resonance Purple-Pink Circle Glow */
 #c-av.heart-glow .avw .av {
   box-shadow: 0 0 0 2.5px #C084FC, 0 0 18px rgba(192, 132, 252, 0.85) !important;
 }
 
-/* Stacked Group Avatar matching "CA Study Group" in 28296.png Phone 1 */
 .grp-stack-wrap {
   position: relative;
 }
@@ -555,10 +493,7 @@ button, input, textarea, select {
   display: grid;
   place-items: center;
 }
-.grp-av-back .ic {
-  width: 16px;
-  height: 16px;
-}
+.grp-av-back .ic { width: 16px; height: 16px; }
 .grp-av-front {
   position: absolute;
   right: 0;
@@ -572,12 +507,9 @@ button, input, textarea, select {
   display: grid;
   place-items: center;
 }
-.grp-av-front .ic {
-  width: 17px;
-  height: 17px;
-}
+.grp-av-front .ic { width: 17px; height: 17px; }
 
-/* ── Conversation List Rows (#list .imsg-row — 28296.png Phone 1) ── */
+/* ── Conversation List Rows (#list .imsg-row) ── */
 #list {
   flex: 1;
   padding: 0 0 96px;
@@ -639,7 +571,6 @@ button, input, textarea, select {
   text-overflow: ellipsis;
   display: inline-flex;
   align-items: center;
-  gap: 4px;
 }
 .rtime {
   font-size: 14px;
@@ -681,7 +612,7 @@ button, input, textarea, select {
   color: var(--muted);
 }
 
-/* ── 4-Tab Bottom Bar (#nav — 28296.png Phone 1: Messages | Calls | People | Settings) ── */
+/* ── 4-Tab Bottom Bar (#nav: Messages | Calls | People | Settings) ── */
 #nav {
   position: fixed;
   left: 0;
@@ -753,7 +684,7 @@ html[data-theme="light"] #nav {
   border: 1.5px solid var(--bg);
 }
 
-/* ── 2. APPLE iMESSAGE CONVERSATION VIEW (#conv — 28296.png Phone 2 Light & Phone 3 Dark) ── */
+/* ── 2. APPLE iMESSAGE CONVERSATION VIEW (#conv — Pure Black Dark / Pure White Light) ── */
 #chat {
   height: 100dvh;
   display: flex;
@@ -783,12 +714,12 @@ html[data-theme="light"] #nav {
   flex-direction: column;
   position: relative;
   overflow: hidden;
+  background: var(--bg);
 }
 
-/* iMessage Centered Avatar + Name Top Header (.imsg-chat-header) */
 .imsg-chat-header {
   min-height: 76px;
-  padding: 8px 14px 8px;
+  padding: 8px 14px;
   background: var(--chat-hdr-bg);
   backdrop-filter: blur(24px);
   -webkit-backdrop-filter: blur(24px);
@@ -827,7 +758,6 @@ html[data-theme="light"] #nav {
   color: var(--text);
   display: inline-flex;
   align-items: center;
-  gap: 4px;
 }
 #c-status {
   font-size: 11px;
@@ -837,7 +767,7 @@ html[data-theme="light"] #nav {
   justify-self: end;
   display: inline-flex;
   align-items: center;
-  gap: 14px;
+  gap: 16px;
 }
 .imsg-hdr-btn {
   border: 0;
@@ -854,26 +784,36 @@ html[data-theme="light"] #nav {
   height: 23px;
 }
 
-/* Conversation Stream (#msgs): Light White (Phone 2) vs Dark Mountain Night Wallpaper (Phone 3) */
+/* Pin Bar (#pin-bar) */
+#pin-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 14px;
+  background: var(--raised);
+  border-bottom: 0.5px solid var(--line);
+}
+.pin-bar-line {
+  width: 3px;
+  height: 26px;
+  border-radius: 99px;
+  background: #007AFF;
+}
+.pin-bar-body { flex: 1; min-width: 0; }
+.pin-bar-lbl { font-size: 11px; font-weight: 700; color: #007AFF; display: inline-flex; align-items: center; gap: 4px; }
+.pin-bar-txt { font-size: 13px; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* Conversation Background (#msgs): Pure White in Light Mode, Pure True Black in Dark Mode (Zero Green Tint!) */
 #msgs {
   flex: 1;
-  padding: 14px 14px 18px;
+  padding: 14px 14px 20px;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 10px;
   position: relative;
-}
-html[data-theme="light"] #msgs {
-  background: #FFFFFF;
-}
-html[data-theme="dark"] #msgs {
-  background-color: #060A12;
-  background-image:
-    radial-gradient(circle at 50% 15%, rgba(20, 40, 80, 0.35) 0%, rgba(5, 8, 15, 0.92) 70%),
-    linear-gradient(180deg, rgba(6, 10, 18, 0.7) 0%, rgba(8, 14, 26, 0.95) 100%);
+  background: var(--bg);
 }
 
-/* Centered "Today" Date Pill (.day) */
 .day {
   align-self: center;
   margin: 4px 0 8px;
@@ -888,17 +828,38 @@ html[data-theme="dark"] #msgs {
   font-weight: 600;
 }
 
-/* Message Rows & Bubbles (.m.them, .m.me — 28296.png Phone 2 & Phone 3) */
+/* Message Rows, Bubbles, Emoji Reactions Pill & Action Dots */
 .m {
   display: flex;
+  align-items: center;
+  gap: 6px;
   width: 100%;
 }
-.m.them {
-  justify-content: flex-start;
+.m.them { justify-content: flex-start; }
+.m.me { justify-content: flex-end; }
+
+.m-act-dots {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 15px;
+  font-weight: 800;
+  cursor: pointer;
+  opacity: 0.55;
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  transition: opacity 0.15s, background 0.15s;
 }
-.m.me {
-  justify-content: flex-end;
+.m:hover .m-act-dots,
+.m-act-dots:focus {
+  opacity: 1;
+  background: var(--raised);
 }
+
 .m .bub {
   position: relative;
   max-width: 76%;
@@ -933,8 +894,8 @@ html[data-theme="dark"] #msgs {
   width: 100%;
   padding: 5px 9px;
   border-radius: 10px;
-  background: rgba(0, 0, 0, 0.16);
-  border-left: 3px solid rgba(255, 255, 255, 0.7);
+  background: rgba(0, 0, 0, 0.18);
+  border-left: 3px solid rgba(255, 255, 255, 0.75);
   display: flex;
   flex-direction: column;
   font-size: 12.5px;
@@ -949,6 +910,17 @@ html[data-theme="dark"] #msgs {
 .m-txt {
   white-space: pre-wrap;
 }
+.m-txt.big-heart-anim {
+  font-size: 36px;
+  line-height: 1.1;
+  display: inline-block;
+  animation: heartBeatPop 0.55s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+@keyframes heartBeatPop {
+  0% { transform: scale(0.4); }
+  60% { transform: scale(1.25); }
+  100% { transform: scale(1); }
+}
 .m-meta {
   margin-left: auto;
   display: inline-flex;
@@ -959,18 +931,112 @@ html[data-theme="dark"] #msgs {
   white-space: nowrap;
   transform: translateY(2px);
 }
-.m.them .m-meta {
-  color: var(--them-meta);
+.m-edited {
+  font-style: italic;
+  opacity: 0.8;
+  margin-right: 2px;
 }
-.m.me .m-meta {
-  color: rgba(255, 255, 255, 0.82);
-}
-.m-ticks {
+.m.them .m-meta { color: var(--them-meta); }
+.m.me .m-meta { color: rgba(255, 255, 255, 0.84); }
+.m-ticks { display: inline-flex; align-items: center; }
+
+/* Emoji Reactions Pill on Bubble (.m-reactions-pill) */
+.m-reactions-pill {
+  position: absolute;
+  bottom: -11px;
+  right: 10px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--raised-2);
+  border: 1.5px solid var(--bg);
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 700;
   display: inline-flex;
   align-items: center;
+  gap: 4px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+  cursor: pointer;
+  z-index: 4;
 }
 
-/* Typing Indicator Bubble (Bottom-Left "• • •" in 28296.png Phone 2 & Phone 3) */
+/* Floating Emoji Reaction & Action Picker (#picker) */
+#picker-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.32);
+  backdrop-filter: blur(3px);
+  z-index: 120;
+}
+#picker {
+  position: fixed;
+  width: 256px;
+  border-radius: 20px;
+  background: rgba(28, 28, 32, 0.96);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 20px 48px rgba(0, 0, 0, 0.65);
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  z-index: 125;
+}
+html[data-theme="light"] #picker {
+  background: rgba(255, 255, 255, 0.98);
+  border-color: rgba(0, 0, 0, 0.1);
+}
+.pk-emoji-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 6px;
+  border-radius: 999px;
+  background: var(--raised);
+}
+.pk-em-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 0;
+  background: transparent;
+  font-size: 17px;
+  cursor: pointer;
+  display: inline-grid;
+  place-items: center;
+  transition: transform 0.15s;
+}
+.pk-em-btn:hover,
+.pk-em-btn.on {
+  transform: scale(1.25);
+  background: rgba(10, 132, 255, 0.22);
+}
+.pk-menu-list {
+  display: flex;
+  flex-direction: column;
+}
+.pk-item {
+  width: 100%;
+  height: 40px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 11px;
+  background: transparent;
+  color: var(--text);
+  font-size: 14.5px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+}
+.pk-item:hover {
+  background: var(--raised);
+}
+.pk-item.danger {
+  color: var(--danger);
+}
+
+/* Typing Indicator Bubble (Bottom-Left "• • •") */
 .imsg-typing-row {
   display: flex;
   justify-content: flex-start;
@@ -995,10 +1061,10 @@ html[data-theme="dark"] #msgs {
 .imsg-typing-bubble span:nth-child(3) { animation-delay: 0.4s; }
 @keyframes imsgDotPulse {
   0%, 60%, 100% { transform: translateY(0); opacity: 0.45; }
-  30% { transform: translateY(-3px); opacity: 1; }
+  30% { transform: translateY(-3.5px); opacity: 1; }
 }
 
-/* ── Bottom Composer Bar (.imsg-composer — 28296.png Phone 2 & Phone 3) ── */
+/* ── Bottom Composer Bar (.imsg-composer) ── */
 .imsg-composer {
   display: flex;
   align-items: center;
@@ -1029,13 +1095,12 @@ html[data-theme="dark"] #msgs {
   flex: 1;
   min-width: 0;
   min-height: 38px;
-  padding: 4px 12px 4px 15px;
+  padding: 5px 15px;
   border-radius: 999px;
   background: var(--input-pill-bg);
   border: 1px solid var(--line);
   display: flex;
   align-items: center;
-  gap: 8px;
 }
 .imsg-input-pill textarea {
   flex: 1;
@@ -1053,18 +1118,9 @@ html[data-theme="dark"] #msgs {
 .imsg-input-pill textarea::placeholder {
   color: var(--muted);
 }
-.imsg-wave-ic {
-  color: var(--muted);
-  display: inline-flex;
-  align-items: center;
-}
-.imsg-wave-ic .ic {
-  width: 19px;
-  height: 19px;
-}
 .imsg-send-btn {
-  width: 34px;
-  height: 34px;
+  width: 36px;
+  height: 36px;
   border-radius: 50%;
   border: 0;
   background: #007AFF;
@@ -1086,14 +1142,14 @@ html[data-theme="dark"] #msgs {
   cursor: pointer;
   user-select: none;
   -webkit-user-select: none;
+  touch-action: none;
   transition: transform 0.18s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.18s;
 }
 #send-heart.holding {
-  transform: scale(1.32);
-  box-shadow: 0 0 22px rgba(168, 85, 247, 0.85);
+  transform: scale(1.36);
+  box-shadow: 0 0 24px rgba(168, 85, 247, 0.9);
 }
 
-/* Floating Heart Haptic Particles */
 .heart-float-particle {
   position: absolute;
   bottom: 68px;
@@ -1103,24 +1159,16 @@ html[data-theme="dark"] #msgs {
   animation: heartFloatUp 1.35s cubic-bezier(0.2, 0.8, 0.3, 1) forwards;
 }
 .heart-float-particle.climax {
-  font-size: 30px;
-  filter: drop-shadow(0 0 12px rgba(192, 132, 252, 0.85));
+  font-size: 32px;
+  filter: drop-shadow(0 0 12px rgba(192, 132, 252, 0.9));
 }
 @keyframes heartFloatUp {
-  0% {
-    opacity: 1;
-    transform: translate(0, 0) scale(0.5);
-  }
-  70% {
-    opacity: 0.95;
-  }
-  100% {
-    opacity: 0;
-    transform: translate(var(--dx, 0px), -260px) scale(var(--sc, 1.2));
-  }
+  0% { opacity: 1; transform: translate(0, 0) scale(0.5); }
+  70% { opacity: 0.95; }
+  100% { opacity: 0; transform: translate(var(--dx, 0px), -260px) scale(var(--sc, 1.2)); }
 }
 
-/* ── Reply Context Bar (#ctx-bar) ── */
+/* ── Reply / Edit Context Bar (#ctx-bar) ── */
 #ctx-bar {
   display: flex;
   align-items: center;
@@ -1135,31 +1183,18 @@ html[data-theme="dark"] #msgs {
   border-radius: 99px;
   background: #007AFF;
 }
-.ctx-body {
-  flex: 1;
-  min-width: 0;
-}
-#ctx-title {
-  font-size: 12px;
-  font-weight: 700;
-  color: #007AFF;
-}
-#ctx-text {
-  font-size: 13px;
-  color: var(--muted);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
+.ctx-body { flex: 1; min-width: 0; }
+#ctx-title { font-size: 12px; font-weight: 700; color: #007AFF; }
+#ctx-text { font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-/* ── NFC / AirDrop Radar Connect Modal (#dlg-namedrop) ── */
+/* ── Dialogs, Group Create Layout & Call Stage ── */
 dialog {
   border: 1px solid rgba(255, 255, 255, 0.14);
   border-radius: 24px;
   background: #14161F;
   color: #FFFFFF;
   padding: 0;
-  width: min(92vw, 390px);
+  width: min(92vw, 410px);
   box-shadow: 0 24px 64px rgba(0, 0, 0, 0.65);
 }
 dialog::backdrop {
@@ -1173,18 +1208,14 @@ dialog::backdrop {
   padding: 14px 18px;
   border-bottom: 0.5px solid rgba(255, 255, 255, 0.1);
 }
-.dlg-h h2 {
-  margin: 0;
-  font-size: 17px;
-  font-weight: 700;
-}
+.dlg-h h2 { margin: 0; font-size: 17px; font-weight: 700; }
 .dlg-b {
   padding: 16px 18px;
   display: flex;
   flex-direction: column;
   gap: 12px;
 }
-.dlg-b input,
+.dlg-b input:not([type="checkbox"]),
 .dlg-b textarea {
   width: 100%;
   padding: 11px 14px;
@@ -1209,6 +1240,145 @@ dialog::backdrop {
   place-items: center;
 }
 
+/* Fixed Group Create Layout (.gc-top-row, .gc-members-box, .gc-member-row) */
+.gc-top-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.gc-inputs-col {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.gc-members-box {
+  max-height: 220px;
+  border-radius: 14px;
+  background: #1A1C26;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  padding: 4px 0;
+}
+.gc-member-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 14px;
+  cursor: pointer;
+  border-bottom: 0.5px solid rgba(255, 255, 255, 0.06);
+}
+.gc-member-row:last-child { border-bottom: 0; }
+.gc-member-row input[type="checkbox"] {
+  width: 19px;
+  height: 19px;
+  accent-color: #007AFF;
+  cursor: pointer;
+  flex: none;
+}
+
+/* WebRTC Call Modal (#dlg-call) */
+#dlg-call {
+  width: min(94vw, 400px);
+  background: #0A0C12;
+  overflow: hidden;
+}
+.call-stage {
+  position: relative;
+  min-height: 440px;
+  padding: 28px 20px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  text-align: center;
+}
+#call-remote-video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  z-index: 1;
+}
+.call-local-pip {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  width: 96px;
+  height: 132px;
+  border-radius: 14px;
+  overflow: hidden;
+  border: 1.5px solid rgba(255, 255, 255, 0.25);
+  background: #000;
+  z-index: 4;
+}
+#call-local-video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.call-top-info,
+.call-center-avatar,
+.call-bottom-bar {
+  position: relative;
+  z-index: 3;
+}
+.call-e2e-pill { font-size: 12px; color: #8E8E93; }
+.call-peer-name { font-size: 24px; font-weight: 800; margin-top: 6px; color: #fff; }
+.call-state-txt { font-size: 14px; color: #0A84FF; margin-top: 4px; font-weight: 600; }
+.call-incoming-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 54px;
+}
+.call-big-circle {
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  border: 0;
+  color: #fff;
+  display: inline-grid;
+  place-items: center;
+  cursor: pointer;
+}
+.call-big-circle.decline { background: #FF3B30; }
+.call-big-circle.accept { background: #30D158; }
+.call-controls-pill {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 10px 18px;
+  border-radius: 999px;
+  background: rgba(28, 28, 34, 0.85);
+  backdrop-filter: blur(18px);
+}
+.call-ctrl-btn {
+  border: 0;
+  background: transparent;
+  color: #fff;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.call-ctrl-circle {
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.14);
+  display: inline-grid;
+  place-items: center;
+}
+.call-ctrl-btn.on .call-ctrl-circle {
+  background: #0A84FF;
+}
+
+/* NFC Radar Modal */
 .namedrop-box {
   padding: 20px 18px;
   background: radial-gradient(circle at 50% 42%, rgba(10, 132, 255, 0.25), #0B0D14 72%);
@@ -1272,7 +1442,7 @@ dialog::backdrop {
   z-index: 6;
 }
 
-/* ── Settings, People & Contact Info Helpers ── */
+/* ── Settings, Segmented Theme Bar & Bottom Version Footer ── */
 .pad { padding: 12px 16px; }
 .sec {
   font-size: 12px;
@@ -1303,7 +1473,7 @@ dialog::backdrop {
   flex-direction: column;
   align-items: center;
   gap: 6px;
-  padding: 10px 0 16px;
+  padding: 6px 0 14px;
 }
 .avbtn {
   position: relative;
@@ -1325,7 +1495,7 @@ dialog::backdrop {
   place-items: center;
 }
 .avbtn .cam .ic { width: 14px; height: 14px; }
-.pf-name-big { font-size: 20px; font-weight: 800; }
+.pf-name-big { font-size: 20px; font-weight: 800; display: inline-flex; align-items: center; }
 .pf-hero-un { font-size: 14px; color: var(--muted); }
 .pf-sec-title {
   font-size: 12px;
@@ -1338,6 +1508,29 @@ dialog::backdrop {
   border-radius: 16px;
   overflow: hidden;
   border: 0.5px solid var(--line);
+}
+.theme-seg-bar {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  background: rgba(120, 120, 128, 0.16);
+  padding: 4px;
+  border-radius: 12px;
+}
+.seg-btn {
+  height: 34px;
+  border-radius: 9px;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 13.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.18s, color 0.18s;
+}
+.seg-btn.on {
+  background: #0A84FF;
+  color: #FFFFFF;
 }
 .field, .row-btn, .toggle {
   width: 100%;
@@ -1363,7 +1556,8 @@ dialog::backdrop {
   outline: none;
 }
 .field .val { color: var(--muted); font-size: 14.5px; }
-.row-btn.danger { color: var(--danger); cursor: pointer; }
+.row-btn { cursor: pointer; }
+.row-btn.danger { color: var(--danger); }
 .toggle { cursor: pointer; }
 .toggle span { display: flex; flex-direction: column; gap: 2px; font-size: 15px; font-weight: 600; }
 .toggle small { font-size: 12px; color: var(--muted); font-weight: 400; }
@@ -1391,6 +1585,15 @@ dialog::backdrop {
 .toggle input:checked + i { background: #30D158; }
 .toggle input:checked + i::after { transform: translateX(18px); }
 
+.settings-version-footer {
+  margin-top: 24px;
+  padding: 8px 0 16px;
+  text-align: center;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
 /* Contact Info Sheet (#v-user-profile) */
 #v-user-profile {
   position: fixed;
@@ -1414,7 +1617,7 @@ dialog::backdrop {
   gap: 6px;
   padding: 12px 0 16px;
 }
-.up-name { font-size: 22px; font-weight: 800; }
+.up-name { font-size: 22px; font-weight: 800; display: inline-flex; align-items: center; }
 .up-un { font-size: 14px; color: var(--muted); }
 .cognito-cs-actions {
   display: flex;
@@ -1498,37 +1701,3 @@ dialog::backdrop {
   transform: translateX(-50%) translateY(0);
 }
 #toast.bad { background: rgba(255, 69, 58, 0.95); }
-
-.call-stage {
-  padding: 32px 20px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 24px;
-  text-align: center;
-}
-.call-e2e-pill { font-size: 12px; color: #8E8E93; }
-.call-peer-name { font-size: 24px; font-weight: 800; margin-top: 6px; }
-.call-state-txt { font-size: 14px; color: #0A84FF; margin-top: 4px; }
-
-/* Verified Badge (.vbadge) — Crisp Blue Starburst with White Checkmark */
-.vbadge {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 16px;
-  height: 16px;
-  margin-left: 4px;
-  color: #0A84FF;
-  vertical-align: middle;
-  flex: none;
-}
-.vbadge .ic {
-  width: 16px;
-  height: 16px;
-  fill: #0A84FF;
-  stroke: none;
-}
-#strip {
-  display: none !important;
-}
