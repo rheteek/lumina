@@ -1,4 +1,4 @@
-/* ═══ ORBIA — HYBRID APPLE iMESSAGE UI + PURPLE ONLINE RING + MUTUAL HEART HAPTICS + ANIMATED NFC RADAR ═══ */
+/* ═══ ORBIA — SMOOTH HYBRID APPLE iMESSAGE UI (LIGHT & DARK ADAPTIVE) ═══ */
 *, *::before, *::after {
   box-sizing: border-box;
   -webkit-tap-highlight-color: transparent;
@@ -10,6 +10,8 @@ html[data-theme="dark"] {
   --panel: #0A0A0E;
   --raised: #1C1C1E;
   --raised-2: #2C2C2E;
+  --dlg-bg: rgba(24, 24, 28, 0.96);
+  --inp-bg: #141418;
   --line: rgba(255, 255, 255, 0.1);
   --text: #FFFFFF;
   --muted: #8E8E93;
@@ -19,22 +21,26 @@ html[data-theme="dark"] {
   --them-bub: #1C1C1E;
   --them-text: #FFFFFF;
   --them-meta: rgba(255, 255, 255, 0.58);
-  --chat-hdr-bg: rgba(10, 10, 14, 0.92);
-  --chat-comp-bg: rgba(0, 0, 0, 0.96);
+  --chat-hdr-bg: rgba(10, 10, 14, 0.88);
+  --chat-comp-bg: rgba(0, 0, 0, 0.92);
   --input-pill-bg: #1C1C1E;
   --plus-btn-bg: #1C1C1E;
   --plus-btn-fg: #FFFFFF;
-  --day-pill-bg: #1C1C1E;
+  --day-pill-bg: rgba(28, 28, 30, 0.88);
   --day-pill-fg: #8E8E93;
   --danger: #FF453A;
   --purple-ring: #A855F7;
+  --auth-radial: radial-gradient(circle at 50% 15%, rgba(168, 85, 247, 0.2), #000000 72%);
+  --shadow-elev: 0 24px 60px rgba(0, 0, 0, 0.65);
 }
 
 html[data-theme="light"] {
   --bg: #FFFFFF;
   --panel: #F2F2F7;
-  --raised: #E9E9EB;
-  --raised-2: #D1D1D6;
+  --raised: #F2F2F7;
+  --raised-2: #E5E5EA;
+  --dlg-bg: rgba(255, 255, 255, 0.97);
+  --inp-bg: #F2F2F7;
   --line: rgba(60, 60, 67, 0.14);
   --text: #000000;
   --muted: #8E8E93;
@@ -44,15 +50,17 @@ html[data-theme="light"] {
   --them-bub: #E9E9EB;
   --them-text: #000000;
   --them-meta: #8E8E93;
-  --chat-hdr-bg: rgba(249, 249, 251, 0.94);
-  --chat-comp-bg: rgba(255, 255, 255, 0.96);
+  --chat-hdr-bg: rgba(249, 249, 251, 0.9);
+  --chat-comp-bg: rgba(255, 255, 255, 0.94);
   --input-pill-bg: #F2F2F7;
   --plus-btn-bg: #E9E9EB;
   --plus-btn-fg: #007AFF;
-  --day-pill-bg: #E9E9EB;
+  --day-pill-bg: rgba(233, 233, 235, 0.9);
   --day-pill-fg: #3C3C43;
   --danger: #FF3B30;
   --purple-ring: #9333EA;
+  --auth-radial: radial-gradient(circle at 50% 15%, rgba(168, 85, 247, 0.14), #F2F2F7 75%);
+  --shadow-elev: 0 20px 48px rgba(0, 0, 0, 0.16);
 }
 
 html, body {
@@ -65,6 +73,7 @@ html, body {
   color: var(--text);
   font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Inter", system-ui, sans-serif;
   -webkit-font-smoothing: antialiased;
+  transition: background-color 0.24s cubic-bezier(0.22, 1, 0.36, 1), color 0.24s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 [hidden] {
@@ -90,6 +99,7 @@ button, input, textarea, select {
 .scroll {
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
+  scroll-behavior: smooth;
 }
 
 /* ── Verified Badge (.vbadge) — Crisp Blue Starburst with White Checkmark ── */
@@ -109,11 +119,11 @@ button, input, textarea, select {
   height: 16px;
 }
 
-/* ── Boot & Auth (#boot, #auth) ── */
+/* ── Boot & Theme-Matched Auth Screen (#boot, #auth) ── */
 #boot {
   position: fixed;
   inset: 0;
-  background: #000;
+  background: var(--bg);
   display: grid;
   place-items: center;
   z-index: 200;
@@ -127,7 +137,7 @@ button, input, textarea, select {
 #auth {
   position: fixed;
   inset: 0;
-  background: radial-gradient(circle at 50% 15%, rgba(168, 85, 247, 0.16), #000 70%);
+  background: var(--auth-radial);
   display: grid;
   place-items: center;
   padding: 20px;
@@ -136,15 +146,18 @@ button, input, textarea, select {
 }
 #auth-box {
   width: 100%;
-  max-width: 390px;
-  background: rgba(24, 24, 28, 0.94);
-  border: 1px solid rgba(255, 255, 255, 0.12);
+  max-width: 392px;
+  background: var(--dlg-bg);
+  backdrop-filter: blur(28px);
+  -webkit-backdrop-filter: blur(28px);
+  border: 1px solid var(--line);
   border-radius: 28px;
   padding: 28px 22px;
   display: flex;
   flex-direction: column;
   gap: 16px;
-  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6);
+  box-shadow: var(--shadow-elev);
+  animation: sheetPop 0.32s cubic-bezier(0.22, 1, 0.36, 1);
 }
 .auth-brand {
   display: flex;
@@ -163,34 +176,37 @@ button, input, textarea, select {
   font-size: 30px;
   font-weight: 800;
   letter-spacing: -0.02em;
-  color: #fff;
+  color: var(--text);
 }
 .auth-brand p {
   margin: 0;
   font-size: 13.5px;
-  color: #8E8E93;
+  color: var(--muted);
 }
 .auth-tabs {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  background: #141418;
+  background: var(--inp-bg);
   padding: 4px;
   border-radius: 14px;
   gap: 4px;
+  border: 0.5px solid var(--line);
 }
 .auth-tabs button {
   height: 38px;
   border-radius: 11px;
   border: 0;
   background: transparent;
-  color: #8E8E93;
+  color: var(--muted);
   font-size: 14px;
   font-weight: 700;
   cursor: pointer;
+  transition: background 0.2s, color 0.2s, transform 0.15s;
 }
 .auth-tabs button.on {
   background: #007AFF;
   color: #fff;
+  box-shadow: 0 3px 10px rgba(0, 122, 255, 0.3);
 }
 .panel {
   display: flex;
@@ -204,11 +220,16 @@ button, input, textarea, select {
   height: 48px;
   padding: 0 14px;
   border-radius: 14px;
-  background: #141418;
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: var(--inp-bg);
+  border: 1px solid var(--line);
+  transition: border-color 0.18s, box-shadow 0.18s;
+}
+.inp-wrap:focus-within {
+  border-color: #007AFF;
+  box-shadow: 0 0 0 3px rgba(0, 122, 255, 0.15);
 }
 .inp-wrap .ic {
-  color: #8E8E93;
+  color: var(--muted);
   width: 18px;
   height: 18px;
 }
@@ -217,16 +238,19 @@ button, input, textarea, select {
   min-width: 0;
   border: 0;
   background: transparent;
-  color: #fff;
+  color: var(--text);
   font-size: 15px;
   outline: none;
+}
+.inp-wrap input::placeholder {
+  color: var(--muted);
 }
 .pw-eye {
   border: 0;
   background: transparent;
   padding: 4px;
   cursor: pointer;
-  color: #8E8E93;
+  color: var(--muted);
 }
 .btn {
   height: 44px;
@@ -242,6 +266,10 @@ button, input, textarea, select {
   align-items: center;
   justify-content: center;
   gap: 8px;
+  transition: transform 0.14s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.14s, background 0.18s;
+}
+.btn:active {
+  transform: scale(0.97);
 }
 .btn.primary {
   background: #007AFF;
@@ -249,15 +277,15 @@ button, input, textarea, select {
   color: #fff;
 }
 .btn.warn {
-  background: rgba(255, 69, 58, 0.16);
+  background: rgba(255, 69, 58, 0.14);
   border-color: rgba(255, 69, 58, 0.35);
-  color: #FF453A;
+  color: var(--danger);
 }
 .link {
   border: 0;
   background: transparent;
   color: #007AFF;
-  font-size: 13.5px;
+  font-size: 14px;
   font-weight: 600;
   cursor: pointer;
   padding: 2px 4px;
@@ -267,13 +295,13 @@ button, input, textarea, select {
   font-size: 13px;
   text-align: center;
 }
-.status.bad { color: #FF453A; }
+.status.bad { color: var(--danger); }
 .status.ok { color: #A855F7; }
 .alt {
   margin: 4px 0 0;
   text-align: center;
   font-size: 13.5px;
-  color: #8E8E93;
+  color: var(--muted);
 }
 
 /* ── Main App Shell: Responsive PC 2-Column Split & Mobile Single View ── */
@@ -312,6 +340,11 @@ button, input, textarea, select {
   display: flex;
   flex-direction: column;
   overflow: hidden;
+  animation: pageFadeIn 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+@keyframes pageFadeIn {
+  from { opacity: 0.6; transform: translateY(3px); }
+  to { opacity: 1; transform: translateY(0); }
 }
 
 /* ── 1. APPLE iMESSAGE LIST HEADER & FILTER PILLS ── */
@@ -331,18 +364,25 @@ button, input, textarea, select {
   cursor: pointer;
 }
 .imsg-nfc-pill {
-  height: 30px;
-  padding: 0 12px;
+  height: 31px;
+  padding: 0 13px;
   border-radius: 999px;
   border: 1px solid rgba(168, 85, 247, 0.45);
   background: rgba(168, 85, 247, 0.16);
-  color: #C084FC;
+  color: var(--purple-ring);
   font-size: 12.5px;
   font-weight: 700;
   display: inline-flex;
   align-items: center;
   gap: 5px;
   cursor: pointer;
+  transition: transform 0.15s;
+}
+html[data-theme="dark"] .imsg-nfc-pill {
+  color: #C084FC;
+}
+.imsg-nfc-pill:active {
+  transform: scale(0.95);
 }
 .imsg-compose-btn {
   border: 0;
@@ -379,6 +419,7 @@ button, input, textarea, select {
   display: flex;
   align-items: center;
   gap: 8px;
+  border: 0.5px solid var(--line);
 }
 .imsg-search-bar .search-ic {
   width: 17px;
@@ -425,7 +466,7 @@ button, input, textarea, select {
   font-size: 14px;
   font-weight: 600;
   cursor: pointer;
-  transition: background 0.18s, color 0.18s;
+  transition: background 0.18s, color 0.18s, transform 0.14s;
 }
 .cognito-pill-chip.on {
   background: #0A84FF;
@@ -465,7 +506,6 @@ button, input, textarea, select {
   display: none !important;
 }
 
-/* ONLY Purple Ring for Online & Heart Glow (No green or red rings!) */
 .avw.on .av,
 .avw.online-glow .av,
 #c-av.online-glow .avw .av,
@@ -517,7 +557,7 @@ button, input, textarea, select {
   padding: 11px 18px;
   cursor: pointer;
   position: relative;
-  transition: background 0.15s;
+  transition: background 0.16s ease;
 }
 .imsg-row::after {
   content: "";
@@ -616,9 +656,9 @@ button, input, textarea, select {
   width: 380px;
   height: calc(64px + env(safe-area-inset-bottom, 0px));
   padding: 6px 8px calc(6px + env(safe-area-inset-bottom, 0px));
-  background: rgba(12, 12, 16, 0.94);
-  backdrop-filter: blur(24px);
-  -webkit-backdrop-filter: blur(24px);
+  background: rgba(12, 12, 16, 0.92);
+  backdrop-filter: blur(26px);
+  -webkit-backdrop-filter: blur(26px);
   border-top: 0.5px solid var(--line);
   display: grid;
   grid-template-columns: repeat(4, 1fr);
@@ -626,7 +666,7 @@ button, input, textarea, select {
   z-index: 50;
 }
 html[data-theme="light"] #nav {
-  background: rgba(249, 249, 251, 0.94);
+  background: rgba(249, 249, 251, 0.92);
 }
 @media (max-width: 859px) {
   #nav {
@@ -644,6 +684,10 @@ html[data-theme="light"] #nav {
   gap: 3px;
   cursor: pointer;
   padding: 2px 0;
+  transition: color 0.16s, transform 0.14s;
+}
+#nav .tab:active {
+  transform: scale(0.92);
 }
 #nav .tab.on {
   color: #0A84FF;
@@ -680,7 +724,7 @@ html[data-theme="light"] #nav {
   border: 1.5px solid var(--bg);
 }
 
-/* ── 2. APPLE iMESSAGE CONVERSATION VIEW (#conv) ── */
+/* ── 2. APPLE iMESSAGE CONVERSATION VIEW (#conv) & ADAPTIVE CHAT BACKGROUNDS ── */
 #chat {
   height: 100dvh;
   display: flex;
@@ -717,8 +761,8 @@ html[data-theme="light"] #nav {
   min-height: 76px;
   padding: 8px 14px;
   background: var(--chat-hdr-bg);
-  backdrop-filter: blur(24px);
-  -webkit-backdrop-filter: blur(24px);
+  backdrop-filter: blur(26px);
+  -webkit-backdrop-filter: blur(26px);
   border-bottom: 0.5px solid var(--line);
   display: grid;
   grid-template-columns: 1fr auto 1fr;
@@ -799,7 +843,7 @@ html[data-theme="light"] #nav {
 .pin-bar-lbl { font-size: 11px; font-weight: 700; color: #007AFF; display: inline-flex; align-items: center; gap: 4px; }
 .pin-bar-txt { font-size: 13px; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-/* Conversation Background (#msgs) */
+/* Conversation Background (#msgs) with Dual-Theme Adaptive Presets! */
 #msgs {
   flex: 1;
   padding: 14px 14px 20px;
@@ -807,7 +851,76 @@ html[data-theme="light"] #nav {
   flex-direction: column;
   gap: 10px;
   position: relative;
-  background: var(--bg);
+  background-color: var(--bg);
+  background-size: cover;
+  background-position: center;
+  transition: background 0.28s ease;
+}
+
+/* Dark Theme Chat Background Presets */
+html[data-theme="dark"] #msgs[data-chat-bg="orbia"] {
+  background: radial-gradient(circle at 80% 18%, rgba(168, 85, 247, 0.25), transparent 52%),
+              radial-gradient(circle at 20% 82%, rgba(10, 132, 255, 0.2), transparent 55%),
+              linear-gradient(180deg, #070510 0%, #0E0720 50%, #05050A 100%);
+}
+html[data-theme="dark"] #msgs[data-chat-bg="ocean"] {
+  background: radial-gradient(circle at 75% 22%, rgba(14, 165, 233, 0.24), transparent 55%),
+              radial-gradient(circle at 20% 80%, rgba(37, 99, 235, 0.22), transparent 55%),
+              linear-gradient(180deg, #020813 0%, #071930 55%, #030914 100%);
+}
+html[data-theme="dark"] #msgs[data-chat-bg="aurora"] {
+  background: radial-gradient(circle at 75% 20%, rgba(16, 185, 129, 0.22), transparent 50%),
+              radial-gradient(circle at 25% 78%, rgba(139, 92, 246, 0.22), transparent 55%),
+              linear-gradient(180deg, #030D0B 0%, #071C18 52%, #050811 100%);
+}
+html[data-theme="dark"] #msgs[data-chat-bg="sunset"] {
+  background: radial-gradient(circle at 80% 22%, rgba(244, 63, 94, 0.24), transparent 52%),
+              radial-gradient(circle at 22% 80%, rgba(168, 85, 247, 0.22), transparent 55%),
+              linear-gradient(180deg, #120409 0%, #1F0918 52%, #09040C 100%);
+}
+html[data-theme="dark"] #msgs[data-chat-bg="alpine"] {
+  background: radial-gradient(circle at 50% 15%, rgba(56, 189, 248, 0.16), transparent 55%),
+              linear-gradient(180deg, #050B16 0%, #0C1B33 62%, #07101E 100%);
+}
+html[data-theme="dark"] #msgs[data-chat-bg="cosmos"] {
+  background-color: #05050B;
+  background-image: radial-gradient(rgba(255, 255, 255, 0.16) 1px, transparent 1px),
+                    radial-gradient(rgba(168, 85, 247, 0.24) 1px, transparent 1px);
+  background-size: 36px 36px, 54px 54px;
+  background-position: 0 0, 18px 18px;
+}
+
+/* Light Theme Chat Background Presets */
+html[data-theme="light"] #msgs[data-chat-bg="orbia"] {
+  background: radial-gradient(circle at 80% 18%, rgba(168, 85, 247, 0.16), transparent 52%),
+              radial-gradient(circle at 20% 82%, rgba(10, 132, 255, 0.14), transparent 55%),
+              linear-gradient(180deg, #FAF7FF 0%, #F3ECFF 52%, #F8FAFC 100%);
+}
+html[data-theme="light"] #msgs[data-chat-bg="ocean"] {
+  background: radial-gradient(circle at 75% 22%, rgba(14, 165, 233, 0.18), transparent 55%),
+              radial-gradient(circle at 20% 80%, rgba(59, 130, 246, 0.14), transparent 55%),
+              linear-gradient(180deg, #F0F9FF 0%, #E0F2FE 55%, #F8FAFC 100%);
+}
+html[data-theme="light"] #msgs[data-chat-bg="aurora"] {
+  background: radial-gradient(circle at 75% 20%, rgba(16, 185, 129, 0.16), transparent 50%),
+              radial-gradient(circle at 25% 78%, rgba(139, 92, 246, 0.14), transparent 55%),
+              linear-gradient(180deg, #F0FDF4 0%, #DCFCE7 52%, #F5F3FF 100%);
+}
+html[data-theme="light"] #msgs[data-chat-bg="sunset"] {
+  background: radial-gradient(circle at 80% 22%, rgba(244, 63, 94, 0.16), transparent 52%),
+              radial-gradient(circle at 22% 80%, rgba(251, 146, 60, 0.15), transparent 55%),
+              linear-gradient(180deg, #FFF1F2 0%, #FFE4E6 52%, #FFF7ED 100%);
+}
+html[data-theme="light"] #msgs[data-chat-bg="alpine"] {
+  background: radial-gradient(circle at 50% 15%, rgba(56, 189, 248, 0.18), transparent 55%),
+              linear-gradient(180deg, #F0F9FF 0%, #E2E8F0 65%, #F8FAFC 100%);
+}
+html[data-theme="light"] #msgs[data-chat-bg="cosmos"] {
+  background-color: #F8FAFC;
+  background-image: radial-gradient(rgba(100, 116, 139, 0.22) 1px, transparent 1px),
+                    radial-gradient(rgba(168, 85, 247, 0.22) 1px, transparent 1px);
+  background-size: 32px 32px, 48px 48px;
+  background-position: 0 0, 16px 16px;
 }
 
 .day {
@@ -819,16 +932,22 @@ html[data-theme="light"] #nav {
   padding: 4px 14px;
   border-radius: 999px;
   background: var(--day-pill-bg);
+  backdrop-filter: blur(10px);
   color: var(--day-pill-fg);
   font-size: 12px;
   font-weight: 600;
 }
 
-/* Message Rows & Tap-to-Action Bubbles (No 3-dots clutter!) */
+/* ── Message Rows, Apple iMessage Media Cards & Tap-to-Action Bubbles ── */
 .m {
   display: flex;
   align-items: center;
   width: 100%;
+  animation: msgPopIn 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+}
+@keyframes msgPopIn {
+  from { opacity: 0.4; transform: translateY(4px) scale(0.98); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
 }
 .m.them { justify-content: flex-start; }
 .m.me { justify-content: flex-end; }
@@ -846,10 +965,10 @@ html[data-theme="light"] #nav {
   align-items: flex-end;
   gap: 6px 8px;
   cursor: pointer;
-  transition: transform 0.12s ease;
+  transition: transform 0.14s cubic-bezier(0.22, 1, 0.36, 1);
 }
 .m .bub:active {
-  transform: scale(0.98);
+  transform: scale(0.97);
 }
 .m.them .bub {
   background: var(--them-bub);
@@ -861,6 +980,56 @@ html[data-theme="light"] #nav {
   color: #FFFFFF;
   border-bottom-right-radius: 6px;
 }
+
+/* Apple iMessage Frameless & Captioned Media Cards */
+.m.has-media .bub {
+  max-width: 264px;
+  padding: 4px;
+  border-radius: 22px;
+  overflow: visible;
+}
+.m.media-only .bub {
+  padding: 0 !important;
+  background: transparent !important;
+  border-radius: 22px;
+}
+.imsg-media-card {
+  width: 100%;
+  border-radius: 19px;
+  overflow: hidden;
+  position: relative;
+  border: 0.5px solid var(--line);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.18);
+}
+.m-img {
+  width: 100%;
+  max-width: 260px;
+  max-height: 320px;
+  display: block;
+  object-fit: cover;
+  cursor: pointer;
+  transition: transform 0.2s;
+}
+.m.has-media:not(.media-only) .m-txt {
+  padding: 4px 10px 2px;
+  width: 100%;
+}
+.m.has-media:not(.media-only) .m-meta {
+  padding: 0 10px 4px;
+}
+.m-meta.media-overlay-meta {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.58);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  color: #FFFFFF !important;
+  z-index: 3;
+}
+
 .m-sender {
   width: 100%;
   font-size: 12px;
@@ -877,13 +1046,6 @@ html[data-theme="light"] #nav {
   display: flex;
   flex-direction: column;
   font-size: 12.5px;
-}
-.m-img {
-  width: 100%;
-  max-width: 240px;
-  border-radius: 14px;
-  object-fit: cover;
-  cursor: pointer;
 }
 .m-txt {
   white-space: pre-wrap;
@@ -951,25 +1113,24 @@ html[data-theme="light"] #nav {
   position: fixed;
   inset: 0;
   background: rgba(0, 0, 0, 0.32);
-  backdrop-filter: blur(3px);
+  backdrop-filter: blur(4px);
   z-index: 120;
 }
 #picker {
   position: fixed;
-  width: 254px;
-  border-radius: 20px;
-  background: rgba(28, 28, 32, 0.96);
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  box-shadow: 0 20px 48px rgba(0, 0, 0, 0.65);
+  width: 256px;
+  border-radius: 22px;
+  background: var(--dlg-bg);
+  backdrop-filter: blur(28px);
+  -webkit-backdrop-filter: blur(28px);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow-elev);
   padding: 8px;
   display: flex;
   flex-direction: column;
   gap: 6px;
   z-index: 125;
-}
-html[data-theme="light"] #picker {
-  background: rgba(255, 255, 255, 0.98);
-  border-color: rgba(0, 0, 0, 0.1);
+  animation: sheetPop 0.2s cubic-bezier(0.22, 1, 0.36, 1);
 }
 .pk-emoji-bar {
   display: flex;
@@ -1050,13 +1211,15 @@ html[data-theme="light"] #picker {
   30% { transform: translateY(-3.5px); opacity: 1; }
 }
 
-/* ── Bottom Composer Bar & Full-Screen Mutual Heart Burst ── */
+/* ── Apple iMessage Bottom Composer Bar, Inline Image Attachment Card & Emoji Popover ── */
 .imsg-composer {
   display: flex;
-  align-items: center;
+  align-items: flex-end;
   gap: 10px;
   padding: 8px 12px calc(10px + env(safe-area-inset-bottom, 0px));
   background: var(--chat-comp-bg);
+  backdrop-filter: blur(26px);
+  -webkit-backdrop-filter: blur(26px);
   border-top: 0.5px solid var(--line);
   z-index: 20;
 }
@@ -1071,22 +1234,39 @@ html[data-theme="light"] #picker {
   place-items: center;
   cursor: pointer;
   flex: none;
+  margin-bottom: 1px;
+  transition: transform 0.15s;
+}
+.imsg-plus-btn:active {
+  transform: scale(0.92);
 }
 .imsg-plus-btn .ic {
   width: 20px;
   height: 20px;
   stroke-width: 2.4;
 }
+
 .imsg-input-pill {
   flex: 1;
   min-width: 0;
   min-height: 38px;
-  padding: 5px 15px;
-  border-radius: 999px;
+  padding: 5px 8px 5px 15px;
+  border-radius: 22px;
   background: var(--input-pill-bg);
   border: 1px solid var(--line);
   display: flex;
+  flex-direction: column;
+  gap: 8px;
+  transition: border-color 0.18s;
+}
+.imsg-input-pill:focus-within {
+  border-color: rgba(0, 122, 255, 0.5);
+}
+.imsg-input-row {
+  display: flex;
   align-items: center;
+  gap: 6px;
+  width: 100%;
 }
 .imsg-input-pill textarea {
   flex: 1;
@@ -1104,6 +1284,70 @@ html[data-theme="light"] #picker {
 .imsg-input-pill textarea::placeholder {
   color: var(--muted);
 }
+
+/* Apple iMessage Emoji Button inside Input Pill */
+.imsg-emoji-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  display: inline-grid;
+  place-items: center;
+  cursor: pointer;
+  flex: none;
+  transition: color 0.15s, transform 0.15s;
+}
+.imsg-emoji-btn:hover,
+.imsg-emoji-btn.on {
+  color: #007AFF;
+  transform: scale(1.08);
+}
+.imsg-emoji-btn .ic {
+  width: 21px;
+  height: 21px;
+}
+
+/* Apple iMessage Inline Photo Attachment Preview Card inside Input Pill */
+.imsg-att-card {
+  padding-top: 4px;
+  display: flex;
+  align-items: center;
+}
+.imsg-att-thumb-wrap {
+  position: relative;
+  display: inline-block;
+  border-radius: 16px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.22);
+}
+#imsg-att-img {
+  max-width: 168px;
+  max-height: 148px;
+  display: block;
+  object-fit: cover;
+  border-radius: 15px;
+}
+.imsg-att-remove {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 0;
+  background: rgba(0, 0, 0, 0.68);
+  backdrop-filter: blur(6px);
+  color: #FFFFFF;
+  font-size: 11px;
+  font-weight: 800;
+  cursor: pointer;
+  display: inline-grid;
+  place-items: center;
+}
+
 .imsg-send-btn {
   width: 36px;
   height: 36px;
@@ -1115,27 +1359,80 @@ html[data-theme="light"] #picker {
   place-items: center;
   cursor: pointer;
   flex: none;
+  margin-bottom: 1px;
+  opacity: 0.42;
+  transition: opacity 0.18s, transform 0.16s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
-#send-heart {
-  width: 38px;
-  height: 38px;
-  border-radius: 50%;
-  border: 0;
-  background: var(--plus-btn-bg);
-  font-size: 20px;
-  display: inline-grid;
-  place-items: center;
-  cursor: pointer;
-  user-select: none;
-  -webkit-user-select: none;
-  touch-action: none;
-  transition: transform 0.18s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.18s;
+.imsg-send-btn.ready {
+  opacity: 1;
 }
-#send-heart.holding {
-  transform: scale(1.38);
-  box-shadow: 0 0 26px rgba(168, 85, 247, 0.92);
+.imsg-send-btn:active {
+  transform: scale(0.9);
 }
 
+/* Apple iMessage Emoji Popover Tray (#emoji-popover) */
+.imsg-emoji-popover {
+  position: absolute;
+  right: 14px;
+  bottom: calc(64px + env(safe-area-inset-bottom, 0px));
+  width: min(92vw, 316px);
+  border-radius: 22px;
+  background: var(--dlg-bg);
+  backdrop-filter: blur(28px);
+  -webkit-backdrop-filter: blur(28px);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow-elev);
+  padding: 12px;
+  z-index: 45;
+  animation: sheetPop 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.em-pop-hdr {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.em-heart-pulse-chip {
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(168, 85, 247, 0.45);
+  background: rgba(168, 85, 247, 0.16);
+  color: var(--purple-ring);
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+html[data-theme="dark"] .em-heart-pulse-chip {
+  color: #D8B4FE;
+}
+.em-pop-grid {
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  gap: 4px;
+}
+.em-cell {
+  height: 34px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  font-size: 20px;
+  cursor: pointer;
+  display: inline-grid;
+  place-items: center;
+  transition: transform 0.14s, background 0.14s;
+}
+.em-cell:hover {
+  background: var(--raised);
+  transform: scale(1.18);
+}
+
+/* Mutual Heart Particles & Full-Screen Burst */
 .heart-float-particle {
   position: absolute;
   bottom: 68px;
@@ -1154,7 +1451,6 @@ html[data-theme="light"] #picker {
   100% { opacity: 0; transform: translate(var(--dx, 0px), -270px) scale(var(--sc, 1.25)); }
 }
 
-/* Full-Screen Center Mutual Heart Burst when both users tap/hold heart! */
 .mutual-heart-stage-burst {
   position: absolute;
   inset: 0;
@@ -1208,42 +1504,57 @@ html[data-theme="light"] #picker {
 #ctx-title { font-size: 12px; font-weight: 700; color: #007AFF; }
 #ctx-text { font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-/* ── Dialogs, Group Create Layout, NFC Radar & Profile Card ── */
+/* ── Theme-Adaptive Apple Dialogs & Sheets ── */
 dialog {
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  border-radius: 24px;
-  background: #14161F;
-  color: #FFFFFF;
+  border: 1px solid var(--line);
+  border-radius: 26px;
+  background: var(--dlg-bg);
+  backdrop-filter: blur(28px);
+  -webkit-backdrop-filter: blur(28px);
+  color: var(--text);
   padding: 0;
-  width: min(92vw, 410px);
-  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.65);
+  width: min(92vw, 416px);
+  box-shadow: var(--shadow-elev);
+  animation: sheetPop 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+@keyframes sheetPop {
+  from { opacity: 0; transform: scale(0.95) translateY(8px); }
+  to { opacity: 1; transform: scale(1) translateY(0); }
 }
 dialog::backdrop {
-  background: rgba(0, 0, 0, 0.62);
+  background: rgba(0, 0, 0, 0.54);
   backdrop-filter: blur(8px);
 }
-.dlg-h {
+.dlg-h,
+.ios-sheet-hdr {
   display: flex;
   align-items: center;
   justify-content: space-between;
   padding: 14px 18px;
-  border-bottom: 0.5px solid rgba(255, 255, 255, 0.1);
+  border-bottom: 0.5px solid var(--line);
 }
-.dlg-h h2 { margin: 0; font-size: 17px; font-weight: 700; }
+.dlg-h h2,
+.ios-sheet-hdr h2 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--text);
+}
 .dlg-b {
   padding: 16px 18px;
   display: flex;
   flex-direction: column;
   gap: 12px;
 }
-.dlg-b input:not([type="checkbox"]),
-.dlg-b textarea {
+.dlg-b > input:not([type="checkbox"]),
+.dlg-b > textarea,
+#bg-wrap input {
   width: 100%;
   padding: 11px 14px;
   border-radius: 12px;
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  background: #1E202B;
-  color: #fff;
+  border: 1px solid var(--line);
+  background: var(--inp-bg);
+  color: var(--text);
   outline: none;
 }
 .dlg-act {
@@ -1270,7 +1581,7 @@ dialog::backdrop {
 }
 .pcard-bio {
   font-size: 13px;
-  color: #A855F7;
+  color: var(--purple-ring);
   font-weight: 600;
   margin: 2px 0 6px;
 }
@@ -1281,58 +1592,97 @@ dialog::backdrop {
   margin-top: 6px;
 }
 
-/* Fixed Group Create Layout */
-.gc-top-row {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-}
-.gc-inputs-col {
-  flex: 1;
-  min-width: 0;
+/* ── Apple iOS New Group Creation Sheet (#dlg-grp-create) ── */
+.gc-ios-hero {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 0;
+}
+.gc-photo-hint {
+  font-size: 12px;
+  color: #007AFF;
+  font-weight: 600;
+}
+.gc-ios-inputs .field {
+  min-height: 44px;
+}
+.gc-ios-inputs .field span {
+  font-size: 14.5px;
+  font-weight: 600;
+  min-width: 96px;
+}
+.gc-ios-inputs .field input {
+  text-align: left;
 }
 .gc-members-box {
   max-height: 220px;
-  border-radius: 14px;
-  background: #1A1C26;
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  padding: 4px 0;
+  border-radius: 16px;
+  background: var(--raised);
+  border: 0.5px solid var(--line);
+  padding: 2px 0;
 }
 .gc-member-row {
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 8px 14px;
+  padding: 9px 14px;
   cursor: pointer;
-  border-bottom: 0.5px solid rgba(255, 255, 255, 0.06);
+  border-bottom: 0.5px solid var(--line);
+  transition: background 0.15s;
 }
 .gc-member-row:last-child { border-bottom: 0; }
 .gc-member-row input[type="checkbox"] {
-  width: 19px;
-  height: 19px;
-  accent-color: #007AFF;
-  cursor: pointer;
-  flex: none;
+  display: none;
+}
+.gc-ios-check {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 1.5px solid var(--muted);
+  color: transparent;
+  font-size: 13px;
+  font-weight: 800;
+  display: inline-grid;
+  place-items: center;
+  transition: background 0.16s, border-color 0.16s, color 0.16s;
+}
+.gc-member-row.checked .gc-ios-check {
+  background: #007AFF;
+  border-color: #007AFF;
+  color: #FFFFFF;
 }
 
-/* WebRTC Call Modal (#dlg-call) */
+/* ── Apple iOS 18 Call & FaceTime Video Call Modal (#dlg-call) ── */
 #dlg-call {
-  width: min(94vw, 400px);
-  background: #0A0C12;
+  width: min(95vw, 412px);
+  border-radius: 34px;
+  background: #090A10;
+  color: #FFFFFF;
+  border: 1px solid rgba(255, 255, 255, 0.16);
   overflow: hidden;
 }
 .call-stage {
   position: relative;
-  min-height: 440px;
-  padding: 28px 20px;
+  min-height: 520px;
+  padding: 32px 22px 26px;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: space-between;
   text-align: center;
+  overflow: hidden;
+}
+.call-ambient-bg {
+  position: absolute;
+  inset: -35px;
+  background-size: cover;
+  background-position: center;
+  filter: blur(48px) saturate(180%) brightness(0.42);
+  opacity: 0.85;
+  z-index: 0;
+  pointer-events: none;
 }
 #call-remote-video {
   position: absolute;
@@ -1344,13 +1694,14 @@ dialog::backdrop {
 }
 .call-local-pip {
   position: absolute;
-  top: 16px;
-  right: 16px;
-  width: 96px;
-  height: 132px;
-  border-radius: 14px;
+  top: 20px;
+  right: 18px;
+  width: 106px;
+  height: 150px;
+  border-radius: 20px;
   overflow: hidden;
-  border: 1.5px solid rgba(255, 255, 255, 0.25);
+  border: 1.5px solid rgba(255, 255, 255, 0.32);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.5);
   background: #000;
   z-index: 4;
 }
@@ -1365,35 +1716,96 @@ dialog::backdrop {
   position: relative;
   z-index: 3;
 }
-.call-e2e-pill { font-size: 12px; color: #8E8E93; }
-.call-peer-name { font-size: 24px; font-weight: 800; margin-top: 6px; color: #fff; }
-.call-state-txt { font-size: 14px; color: #0A84FF; margin-top: 4px; font-weight: 600; }
+.call-e2e-pill {
+  display: inline-block;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  backdrop-filter: blur(12px);
+  font-size: 11.5px;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.82);
+}
+.call-peer-name {
+  font-size: 30px;
+  font-weight: 800;
+  letter-spacing: -0.025em;
+  margin-top: 8px;
+  color: #FFFFFF;
+}
+.call-state-txt {
+  font-size: 15px;
+  color: rgba(255, 255, 255, 0.78);
+  margin-top: 4px;
+  font-weight: 600;
+}
+.call-center-avatar {
+  position: relative;
+  display: grid;
+  place-items: center;
+  margin: 18px 0;
+}
+.call-pulse-ring {
+  position: absolute;
+  width: 132px;
+  height: 132px;
+  border-radius: 50%;
+  border: 2px solid rgba(168, 85, 247, 0.55);
+  animation: iosCallSonar 2.6s infinite ease-out;
+  pointer-events: none;
+}
+.call-pulse-ring.delay {
+  animation-delay: 1.3s;
+}
+@keyframes iosCallSonar {
+  0% { transform: scale(0.95); opacity: 0.9; }
+  100% { transform: scale(1.75); opacity: 0; }
+}
 .call-incoming-row {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 54px;
+  gap: 72px;
+  padding-bottom: 6px;
+}
+.call-inc-action {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.9);
 }
 .call-big-circle {
-  width: 64px;
-  height: 64px;
+  width: 68px;
+  height: 68px;
   border-radius: 50%;
   border: 0;
   color: #fff;
   display: inline-grid;
   place-items: center;
   cursor: pointer;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.4);
+  transition: transform 0.15s;
+}
+.call-big-circle:active {
+  transform: scale(0.92);
 }
 .call-big-circle.decline { background: #FF3B30; }
-.call-big-circle.accept { background: #A855F7; }
+.call-big-circle.accept { background: #30D158; }
+
 .call-controls-pill {
   display: flex;
   align-items: center;
-  gap: 18px;
-  padding: 10px 18px;
-  border-radius: 999px;
-  background: rgba(28, 28, 34, 0.85);
-  backdrop-filter: blur(18px);
+  justify-content: center;
+  gap: 14px;
+  padding: 12px 18px;
+  border-radius: 36px;
+  background: rgba(34, 34, 38, 0.76);
+  backdrop-filter: blur(30px);
+  -webkit-backdrop-filter: blur(30px);
+  border: 0.5px solid rgba(255, 255, 255, 0.16);
 }
 .call-ctrl-btn {
   border: 0;
@@ -1402,24 +1814,38 @@ dialog::backdrop {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 4px;
+  gap: 5px;
   font-size: 11px;
   font-weight: 600;
   cursor: pointer;
 }
 .call-ctrl-circle {
-  width: 46px;
-  height: 46px;
+  width: 52px;
+  height: 52px;
   border-radius: 50%;
-  background: rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.16);
+  color: #FFFFFF;
   display: inline-grid;
   place-items: center;
+  transition: background 0.18s, color 0.18s, transform 0.14s;
+}
+.call-ctrl-btn:active .call-ctrl-circle {
+  transform: scale(0.92);
 }
 .call-ctrl-btn.on .call-ctrl-circle {
-  background: #0A84FF;
+  background: #FFFFFF;
+  color: #000000;
+}
+.call-ctrl-circle.end-red {
+  background: #FF3B30 !important;
+  color: #FFFFFF !important;
 }
 
 /* ── Animated NFC / AirDrop Radar Modal (#dlg-namedrop) ── */
+#dlg-namedrop {
+  background: #090A10;
+  border-color: rgba(168, 85, 247, 0.35);
+}
 .namedrop-box {
   padding: 20px 18px;
   background: radial-gradient(circle at 50% 45%, rgba(168, 85, 247, 0.28), rgba(10, 132, 255, 0.15) 45%, #090A10 78%);
@@ -1451,7 +1877,6 @@ dialog::backdrop {
   display: grid;
   place-items: center;
 }
-/* 360-degree Rotating Radar Sweep Beam */
 .nfc-radar-sweep {
   position: absolute;
   width: 248px;
@@ -1510,12 +1935,23 @@ dialog::backdrop {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 4px;
-  font-size: 11.5px;
-  font-weight: 700;
+  gap: 2px;
   cursor: pointer;
   z-index: 6;
   animation: orbitNodePop 0.45s cubic-bezier(0.34, 1.56, 0.64, 1) backwards;
+}
+.orbit-peer-name {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #fff;
+}
+.orbit-peer-add-pill {
+  font-size: 10px;
+  font-weight: 800;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: #0A84FF;
+  color: #fff;
 }
 .orbit-peer-node:hover .avw {
   transform: scale(1.1);
@@ -1554,7 +1990,7 @@ dialog::backdrop {
 .pbtn.warn-pill {
   background: rgba(255, 69, 58, 0.14);
   border: 1px solid rgba(255, 69, 58, 0.35);
-  color: #FF453A;
+  color: var(--danger);
 }
 .imsg-settings-hero {
   display: flex;
@@ -1686,14 +2122,15 @@ dialog::backdrop {
   color: var(--muted);
 }
 
-/* Contact Info Sheet (#v-user-profile) */
+/* ── Chat Settings / Contact Info Sheet (#v-user-profile) & Chat Background Swatches ── */
 #v-user-profile {
   position: fixed;
   inset: 0;
   background: var(--bg);
   z-index: 80;
   overflow-y: auto;
-  padding: 0 16px 40px;
+  padding: 0 16px 48px;
+  animation: pageFadeIn 0.22s cubic-bezier(0.22, 1, 0.36, 1);
 }
 .up-topbar {
   display: flex;
@@ -1707,7 +2144,7 @@ dialog::backdrop {
   flex-direction: column;
   align-items: center;
   gap: 6px;
-  padding: 12px 0 16px;
+  padding: 8px 0 14px;
 }
 .up-name { font-size: 22px; font-weight: 800; display: inline-flex; align-items: center; }
 .up-un { font-size: 14px; color: var(--muted); }
@@ -1715,7 +2152,7 @@ dialog::backdrop {
   display: flex;
   justify-content: center;
   gap: 24px;
-  margin-bottom: 18px;
+  margin-bottom: 16px;
 }
 .cognito-cs-circle-btn {
   border: 0;
@@ -1734,14 +2171,25 @@ dialog::backdrop {
   height: 48px;
   border-radius: 50%;
   background: var(--raised);
+  border: 0.5px solid var(--line);
   display: grid;
   place-items: center;
+}
+.up-sec-hdr {
+  max-width: 480px;
+  margin: 12px auto 6px;
+  padding: 0 4px;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--muted);
+  letter-spacing: 0.04em;
 }
 .up-card {
   max-width: 480px;
   margin: 0 auto 14px;
   background: var(--raised);
   border-radius: 16px;
+  border: 0.5px solid var(--line);
   overflow: hidden;
 }
 .up-opt-row {
@@ -1759,6 +2207,77 @@ dialog::backdrop {
 }
 .up-card > *:last-child { border-bottom: 0; }
 .up-opt-body { flex: 1; text-align: left; }
+
+/* Chat Background Picker Grid in Chat Settings (#up-bg-grid) */
+.up-bg-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 10px;
+}
+.up-bg-swatch {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+}
+.up-bg-swatch small {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.up-bg-swatch.on small {
+  color: #007AFF;
+  font-weight: 700;
+}
+.sw-preview {
+  width: 100%;
+  height: 58px;
+  border-radius: 13px;
+  border: 2px solid var(--line);
+  display: grid;
+  place-items: center;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text);
+  transition: transform 0.15s, border-color 0.15s, box-shadow 0.15s;
+}
+.up-bg-swatch.on .sw-preview {
+  border-color: #007AFF;
+  box-shadow: 0 0 0 2px rgba(0, 122, 255, 0.28);
+  transform: scale(1.03);
+}
+.sw-default {
+  background: linear-gradient(135deg, #121216 50%, #F2F2F7 50%);
+}
+.sw-orbia {
+  background: linear-gradient(135deg, #2E1065 0%, #7E22CE 55%, #C084FC 100%);
+}
+.sw-ocean {
+  background: linear-gradient(135deg, #082F49 0%, #0284C7 55%, #7DD3FC 100%);
+}
+.sw-aurora {
+  background: linear-gradient(135deg, #064E3B 0%, #10B981 55%, #A7F3D0 100%);
+}
+.sw-sunset {
+  background: linear-gradient(135deg, #4C0519 0%, #E11D48 55%, #FDA4AF 100%);
+}
+.sw-alpine {
+  background: linear-gradient(180deg, #0F172A 0%, #334155 55%, #94A3B8 100%);
+}
+.sw-cosmos {
+  background-color: #0F172A;
+  background-image: radial-gradient(rgba(255, 255, 255, 0.5) 1px, transparent 1px);
+  background-size: 10px 10px;
+}
+.sw-custom {
+  background: var(--inp-bg);
+  border-style: dashed;
+  color: #007AFF;
+}
 
 .empty {
   padding: 36px 20px;
@@ -1778,11 +2297,13 @@ dialog::backdrop {
   transform: translateX(-50%) translateY(20px);
   padding: 10px 18px;
   border-radius: 999px;
-  background: rgba(28, 28, 30, 0.95);
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  color: #fff;
+  background: var(--dlg-bg);
+  backdrop-filter: blur(20px);
+  border: 1px solid var(--line);
+  color: var(--text);
   font-size: 13.5px;
   font-weight: 600;
+  box-shadow: var(--shadow-elev);
   opacity: 0;
   pointer-events: none;
   transition: opacity 0.2s, transform 0.2s;
@@ -1792,4 +2313,7 @@ dialog::backdrop {
   opacity: 1;
   transform: translateX(-50%) translateY(0);
 }
-#toast.bad { background: rgba(255, 69, 58, 0.95); }
+#toast.bad {
+  background: rgba(255, 69, 58, 0.96);
+  color: #FFFFFF;
+}
