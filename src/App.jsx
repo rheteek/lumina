@@ -1409,10 +1409,12 @@ function bootCognitoController() {
       bub.appendChild(sender);
     }
 
-    if (m.replyTo && m.replyTo.text) {
+    const repText = (m.replyToObj && m.replyToObj.text) || m.replyText || (m.replyTo && m.replyTo.text);
+    if (repText) {
+      const repName = (m.replyToObj && m.replyToObj.name) || (m.replyUid ? nameOf(m.replyUid) : 'Message');
       const q = document.createElement('div');
       q.className = 'm-reply-quote';
-      q.innerHTML = `<strong>${(m.replyTo.name || 'Message').replace(/[<>&]/g, '')}</strong><span>${String(m.replyTo.text).slice(0, 90).replace(/[<>&]/g, '')}</span>`;
+      q.innerHTML = `<strong>${String(repName).replace(/[<>&]/g, '')}</strong><span>${String(repText).slice(0, 90).replace(/[<>&]/g, '')}</span>`;
       bub.appendChild(q);
     }
 
@@ -1668,17 +1670,23 @@ function bootCognitoController() {
     const me = S.me.uid;
     const base = 'chats/' + cid;
     const key = db.ref(base + '/messages').push().key || ('m_' + Date.now());
-    const msg = { uid: me, ts: TS, text };
-    if (S.cur.replyingTo) {
-      msg.replyTo = S.cur.replyingTo;
+    const replyInfo = S.cur.replyingTo ? { ...S.cur.replyingTo } : null;
+    // Firebase database.rules.json for lumina-chat-21207 uses 'timestamp: TS' on chats/$cid/messages/$key
+    const msg = { uid: me, timestamp: TS, text };
+    if (replyInfo && replyInfo.key) {
+      msg.replyTo = replyInfo.key;
+      msg.replyText = String(replyInfo.text || '').slice(0, 200);
+      msg.replyUid = replyInfo.uid || me;
     }
     clearCtxBar();
 
-    // Optimistic append
-    S.cur.msgs.set(key, { uid: me, ts: nowMs(), text, replyTo: msg.replyTo });
+    // Optimistic append in UI immediately
+    const optimisticMsg = { uid: me, timestamp: nowMs(), ts: nowMs(), text, replyToObj: replyInfo };
+    S.cur.msgs.set(key, optimisticMsg);
     const msgsEl = $('#msgs');
     if (msgsEl) {
-      msgsEl.appendChild(buildMessageRow(key, S.cur.msgs.get(key)));
+      const existing = msgsEl.querySelector(`.m[data-key="${CSS.escape(key)}"]`);
+      if (!existing) msgsEl.appendChild(buildMessageRow(key, optimisticMsg));
       msgsEl.scrollTop = msgsEl.scrollHeight;
     }
 
@@ -1706,7 +1714,32 @@ function bootCognitoController() {
       up['userChats/' + peerUid + '/' + me + '/from'] = me;
       up['userChats/' + peerUid + '/' + me + '/unread'] = firebase.database.ServerValue.increment(1);
     }
-    await db.ref().update(up).catch(onDenied);
+
+    try {
+      await db.ref().update(up);
+    } catch (err1) {
+      // Fallback: write message node and userChats nodes individually in case multi-path update or reply fields were restricted
+      try {
+        await db.ref(base + '/messages/' + key).set({ uid: me, timestamp: TS, text });
+      } catch {
+        try {
+          await db.ref(base + '/messages/' + key).set({ uid: me, ts: TS, text });
+        } catch (err3) {
+          onDenied(err3);
+          toast('Couldn’t send message. Check connection or friend status.', true);
+          return;
+        }
+      }
+      db.ref('userChats/' + me + '/' + peerUid).update({ last: text, ts: TS, from: me, unread: 0 }).catch(() => {});
+      if (!grp) {
+        db.ref('userChats/' + peerUid + '/' + me).update({
+          last: text,
+          ts: TS,
+          from: me,
+          unread: firebase.database.ServerValue.increment(1)
+        }).catch(() => {});
+      }
+    }
   }
 
   let lastTypWrite = 0;
@@ -1732,7 +1765,8 @@ function bootCognitoController() {
     });
   }
   if ($('#send')) {
-    $('#send').addEventListener('click', () => {
+    const triggerSendFromInput = e => {
+      if (e) e.preventDefault();
       const inp = $('#in');
       if (!inp || !inp.value.trim()) return;
       const v = inp.value;
@@ -1740,7 +1774,9 @@ function bootCognitoController() {
       syncSendAndMicButtons();
       triggerSingleTouchHaptic(12);
       sendMessageText(v);
-    });
+    };
+    $('#send').addEventListener('pointerdown', triggerSendFromInput);
+    $('#send').addEventListener('click', triggerSendFromInput);
   }
 
   /* ═══ Heart Animation + 3× Haptic Hold & Climax Burst (#send-heart) ═══ */
@@ -1864,7 +1900,7 @@ function bootCognitoController() {
       const peerUid = S.cur.uid;
       const me = S.me.uid;
       const key = db.ref('chats/' + cid + '/messages').push().key || ('m_' + Date.now());
-      const msg = { uid: me, ts: TS, th: pendingPhotoDataUrl, text: cap };
+      const msg = { uid: me, timestamp: TS, ts: TS, th: pendingPhotoDataUrl, text: cap };
       $('#dlg-send').close();
       await db.ref().update({
         ['chats/' + cid + '/messages/' + key]: msg,
@@ -2511,7 +2547,7 @@ export default function App() {
           <symbol id="i-chat" viewBox="0 0 24 24"><path d="M12 3C6.5 3 2 6.6 2 11c0 2.1 1 4.1 2.7 5.5-.2 1.4-.9 2.8-1.7 3.8 1.8-.2 3.6-.8 4.9-1.7 1.3.4 2.7.6 4.1.6 5.5 0 10-3.6 10-8.2S17.5 3 12 3z" fill="currentColor" stroke="none"/></symbol>
           <symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-3.4 3.2-5.5 6.5-5.5s5.9 2.1 6.5 5.5"/><circle cx="17.5" cy="9" r="2.5"/><path d="M17.2 14.5c2.6.1 4.4 1.9 4.9 4.5"/></symbol>
           <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 20c.8-4 3.8-6 8-6s7.2 2 8 6"/></symbol>
-          <symbol id="i-verified" viewBox="0 0 24 24"><path d="M12.00 1.70 L15.33 3.96 L19.28 4.72 L20.04 8.67 L22.30 12.00 L20.04 15.33 L19.28 19.28 L15.33 20.04 L12.00 22.30 L8.67 20.04 L4.72 19.28 L3.96 15.33 L1.70 12.00 L3.96 8.67 L4.72 4.72 L8.67 3.96Z" fill="currentColor" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round"/><path d="M8.1 12.4l2.7 2.7 5.2-5.6" fill="none" stroke="#fff" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round"/></symbol>
+          <symbol id="i-verified" viewBox="0 0 24 24"><path d="M12.00 1.70 L15.33 3.96 L19.28 4.72 L20.04 8.67 L22.30 12.00 L20.04 15.33 L19.28 19.28 L15.33 20.04 L12.00 22.30 L8.67 20.04 L4.72 19.28 L3.96 15.33 L1.70 12.00 L3.96 8.67 L4.72 4.72 L8.67 3.96Z" fill="#0A84FF" stroke="#0A84FF" strokeWidth="1.4" strokeLinejoin="round"/><path d="M8.1 12.4l2.7 2.7 5.2-5.6" fill="none" stroke="#FFFFFF" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"/></symbol>
           <symbol id="i-compose" viewBox="0 0 24 24"><path d="M11 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5"/><path d="M18.5 2.5a2.12 2.12 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></symbol>
           <symbol id="i-heart" viewBox="0 0 24 24"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></symbol>
           <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></symbol>
@@ -2629,13 +2665,7 @@ export default function App() {
           {/* ── 1. APPLE iMESSAGE LIST SCREEN (28296.png Phone 1) ── */}
           <section id="v-list" className="page">
             <div className="imsg-top-utility">
-              <div style={{ display: 'inline-flex', alignItems: 'center', gap: '12px' }}>
-                <button type="button" className="imsg-edit-link" id="msg-edit-btn">Edit</button>
-                <button type="button" className="imsg-nfc-pill" id="msg-nfc-btn" title="Nearby NFC Radar Connect">
-                  <svg className="ic" style={{ width: '15px', height: '15px' }}><use href="#i-nfc"/></svg>
-                  <span>NFC</span>
-                </button>
-              </div>
+              <button type="button" className="imsg-edit-link" id="msg-edit-btn">Edit</button>
               <button className="imsg-compose-btn" id="chat-new-grp-btn" type="button" title="New Group / Compose" aria-label="New Group">
                 <svg className="ic"><use href="#i-compose"/></svg>
               </button>
@@ -2657,7 +2687,7 @@ export default function App() {
               <button type="button" className="cognito-pill-chip" id="msg-chip-groups" data-mc="groups">Groups</button>
             </div>
 
-            <div id="strip" aria-label="Thought notes and stories"></div>
+            <div id="strip" aria-label="Thought notes and stories" hidden></div>
 
             <div id="list" className="scroll"></div>
             <div id="list-empty" className="empty" hidden></div>
@@ -2790,9 +2820,6 @@ export default function App() {
               </div>
 
               <div className="chat-call-actions" id="c-call-actions">
-                <button className="imsg-hdr-btn" id="c-theme-toggle" type="button" title="Switch Light / Dark Chat Theme" aria-label="Switch Theme">
-                  <svg className="ic" style={{ width: '19px', height: '19px' }}><use href="#i-sun"/></svg>
-                </button>
                 <button className="imsg-hdr-btn" id="c-call-video" type="button" title="Video Call" aria-label="Video Call">
                   <svg className="ic"><use href="#i-video"/></svg>
                 </button>
