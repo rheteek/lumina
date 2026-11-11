@@ -1,4 +1,4 @@
-/* ═══ ORBIA — APPLE iMESSAGE UI (28296.png) + WEBRTC CALLS + EMOJI REACTIONS + HEART HAPTICS + NFC ═══ */
+/* ═══ ORBIA — HYBRID APPLE iMESSAGE UI + PURPLE ONLINE RING + MUTUAL HEART HAPTICS + ANIMATED NFC RADAR ═══ */
 *, *::before, *::after {
   box-sizing: border-box;
   -webkit-tap-highlight-color: transparent;
@@ -18,7 +18,7 @@ html[data-theme="dark"] {
   --imsg-blue-grad: linear-gradient(180deg, #1A8CFF 0%, #007AFF 100%);
   --them-bub: #1C1C1E;
   --them-text: #FFFFFF;
-  --them-meta: rgba(255, 255, 255, 0.55);
+  --them-meta: rgba(255, 255, 255, 0.58);
   --chat-hdr-bg: rgba(10, 10, 14, 0.92);
   --chat-comp-bg: rgba(0, 0, 0, 0.96);
   --input-pill-bg: #1C1C1E;
@@ -27,7 +27,7 @@ html[data-theme="dark"] {
   --day-pill-bg: #1C1C1E;
   --day-pill-fg: #8E8E93;
   --danger: #FF453A;
-  --online: #30D158;
+  --purple-ring: #A855F7;
 }
 
 html[data-theme="light"] {
@@ -52,7 +52,7 @@ html[data-theme="light"] {
   --day-pill-bg: #E9E9EB;
   --day-pill-fg: #3C3C43;
   --danger: #FF3B30;
-  --online: #34C759;
+  --purple-ring: #9333EA;
 }
 
 html, body {
@@ -127,7 +127,7 @@ button, input, textarea, select {
 #auth {
   position: fixed;
   inset: 0;
-  background: radial-gradient(circle at 50% 15%, rgba(0, 122, 255, 0.16), #000 70%);
+  background: radial-gradient(circle at 50% 15%, rgba(168, 85, 247, 0.16), #000 70%);
   display: grid;
   place-items: center;
   padding: 20px;
@@ -268,7 +268,7 @@ button, input, textarea, select {
   text-align: center;
 }
 .status.bad { color: #FF453A; }
-.status.ok { color: #30D158; }
+.status.ok { color: #A855F7; }
 .alt {
   margin: 4px 0 0;
   text-align: center;
@@ -314,7 +314,7 @@ button, input, textarea, select {
   overflow: hidden;
 }
 
-/* ── 1. APPLE iMESSAGE LIST HEADER & FILTER PILLS (28296.png Phone 1) ── */
+/* ── 1. APPLE iMESSAGE LIST HEADER & FILTER PILLS ── */
 .imsg-top-utility {
   display: flex;
   align-items: center;
@@ -334,9 +334,9 @@ button, input, textarea, select {
   height: 30px;
   padding: 0 12px;
   border-radius: 999px;
-  border: 1px solid rgba(10, 132, 255, 0.38);
-  background: rgba(10, 132, 255, 0.14);
-  color: #0A84FF;
+  border: 1px solid rgba(168, 85, 247, 0.45);
+  background: rgba(168, 85, 247, 0.16);
+  color: #C084FC;
   font-size: 12.5px;
   font-weight: 700;
   display: inline-flex;
@@ -432,7 +432,7 @@ button, input, textarea, select {
   color: #FFFFFF;
 }
 
-/* ── Avatars & Profile Circle Glows (.online-glow, .indm-glow, .heart-glow) ── */
+/* ── Avatars & ONLY Purple Ring When Online (.online-glow / .heart-glow) ── */
 .avw {
   position: relative;
   width: var(--s, 48px);
@@ -446,7 +446,7 @@ button, input, textarea, select {
   width: 100%;
   height: 100%;
   border-radius: 50%;
-  background: hsl(var(--h, 210) 65% 42%);
+  background: hsl(var(--h, 255) 62% 44%);
   color: #fff;
   font-weight: 700;
   font-size: calc(var(--s, 48px) * 0.36);
@@ -462,20 +462,16 @@ button, input, textarea, select {
   display: block;
 }
 .avw .dot {
-  display: none;
+  display: none !important;
 }
 
+/* ONLY Purple Ring for Online & Heart Glow (No green or red rings!) */
+.avw.on .av,
 .avw.online-glow .av,
 #c-av.online-glow .avw .av,
+#c-av.heart-glow .avw .av,
 .up-av-wrap.online-glow .avw .av {
-  box-shadow: 0 0 0 2.5px #30D158, 0 0 14px rgba(48, 209, 88, 0.65) !important;
-}
-.avw.indm-glow .av,
-#c-av.indm-glow .avw .av {
-  box-shadow: 0 0 0 2.5px #FF453A, 0 0 16px rgba(255, 69, 58, 0.75) !important;
-}
-#c-av.heart-glow .avw .av {
-  box-shadow: 0 0 0 2.5px #C084FC, 0 0 18px rgba(192, 132, 252, 0.85) !important;
+  box-shadow: 0 0 0 2.5px var(--purple-ring), 0 0 15px rgba(168, 85, 247, 0.72) !important;
 }
 
 .grp-stack-wrap {
@@ -684,7 +680,7 @@ html[data-theme="light"] #nav {
   border: 1.5px solid var(--bg);
 }
 
-/* ── 2. APPLE iMESSAGE CONVERSATION VIEW (#conv — Pure Black Dark / Pure White Light) ── */
+/* ── 2. APPLE iMESSAGE CONVERSATION VIEW (#conv) ── */
 #chat {
   height: 100dvh;
   display: flex;
@@ -803,7 +799,7 @@ html[data-theme="light"] #nav {
 .pin-bar-lbl { font-size: 11px; font-weight: 700; color: #007AFF; display: inline-flex; align-items: center; gap: 4px; }
 .pin-bar-txt { font-size: 13px; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-/* Conversation Background (#msgs): Pure White in Light Mode, Pure True Black in Dark Mode (Zero Green Tint!) */
+/* Conversation Background (#msgs) */
 #msgs {
   flex: 1;
   padding: 14px 14px 20px;
@@ -828,41 +824,18 @@ html[data-theme="light"] #nav {
   font-weight: 600;
 }
 
-/* Message Rows, Bubbles, Emoji Reactions Pill & Action Dots */
+/* Message Rows & Tap-to-Action Bubbles (No 3-dots clutter!) */
 .m {
   display: flex;
   align-items: center;
-  gap: 6px;
   width: 100%;
 }
 .m.them { justify-content: flex-start; }
 .m.me { justify-content: flex-end; }
 
-.m-act-dots {
-  width: 26px;
-  height: 26px;
-  border-radius: 50%;
-  border: 0;
-  background: transparent;
-  color: var(--muted);
-  font-size: 15px;
-  font-weight: 800;
-  cursor: pointer;
-  opacity: 0.55;
-  display: inline-grid;
-  place-items: center;
-  flex: none;
-  transition: opacity 0.15s, background 0.15s;
-}
-.m:hover .m-act-dots,
-.m-act-dots:focus {
-  opacity: 1;
-  background: var(--raised);
-}
-
 .m .bub {
   position: relative;
-  max-width: 76%;
+  max-width: 78%;
   padding: 9px 13px 7px;
   border-radius: 20px;
   font-size: 16px;
@@ -871,7 +844,12 @@ html[data-theme="light"] #nav {
   display: inline-flex;
   flex-wrap: wrap;
   align-items: flex-end;
-  gap: 6px 10px;
+  gap: 6px 8px;
+  cursor: pointer;
+  transition: transform 0.12s ease;
+}
+.m .bub:active {
+  transform: scale(0.98);
 }
 .m.them .bub {
   background: var(--them-bub);
@@ -911,14 +889,14 @@ html[data-theme="light"] #nav {
   white-space: pre-wrap;
 }
 .m-txt.big-heart-anim {
-  font-size: 36px;
+  font-size: 38px;
   line-height: 1.1;
   display: inline-block;
-  animation: heartBeatPop 0.55s cubic-bezier(0.34, 1.56, 0.64, 1);
+  animation: heartBeatPop 0.6s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 @keyframes heartBeatPop {
-  0% { transform: scale(0.4); }
-  60% { transform: scale(1.25); }
+  0% { transform: scale(0.35); }
+  60% { transform: scale(1.28); }
   100% { transform: scale(1); }
 }
 .m-meta {
@@ -937,8 +915,16 @@ html[data-theme="light"] #nav {
   margin-right: 2px;
 }
 .m.them .m-meta { color: var(--them-meta); }
-.m.me .m-meta { color: rgba(255, 255, 255, 0.84); }
-.m-ticks { display: inline-flex; align-items: center; }
+.m.me .m-meta { color: rgba(255, 255, 255, 0.86); }
+.m-delivery-status {
+  font-weight: 600;
+  font-size: 10.5px;
+  opacity: 0.88;
+}
+.m-delivery-status.seen {
+  opacity: 1;
+  font-weight: 700;
+}
 
 /* Emoji Reactions Pill on Bubble (.m-reactions-pill) */
 .m-reactions-pill {
@@ -970,7 +956,7 @@ html[data-theme="light"] #nav {
 }
 #picker {
   position: fixed;
-  width: 256px;
+  width: 254px;
   border-radius: 20px;
   background: rgba(28, 28, 32, 0.96);
   border: 1px solid rgba(255, 255, 255, 0.14);
@@ -1008,7 +994,7 @@ html[data-theme="light"] #picker {
 .pk-em-btn:hover,
 .pk-em-btn.on {
   transform: scale(1.25);
-  background: rgba(10, 132, 255, 0.22);
+  background: rgba(168, 85, 247, 0.25);
 }
 .pk-menu-list {
   display: flex;
@@ -1064,7 +1050,7 @@ html[data-theme="light"] #picker {
   30% { transform: translateY(-3.5px); opacity: 1; }
 }
 
-/* ── Bottom Composer Bar (.imsg-composer) ── */
+/* ── Bottom Composer Bar & Full-Screen Mutual Heart Burst ── */
 .imsg-composer {
   display: flex;
   align-items: center;
@@ -1146,26 +1132,61 @@ html[data-theme="light"] #picker {
   transition: transform 0.18s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.18s;
 }
 #send-heart.holding {
-  transform: scale(1.36);
-  box-shadow: 0 0 24px rgba(168, 85, 247, 0.9);
+  transform: scale(1.38);
+  box-shadow: 0 0 26px rgba(168, 85, 247, 0.92);
 }
 
 .heart-float-particle {
   position: absolute;
   bottom: 68px;
-  font-size: 24px;
+  font-size: 25px;
   pointer-events: none;
   z-index: 60;
-  animation: heartFloatUp 1.35s cubic-bezier(0.2, 0.8, 0.3, 1) forwards;
+  animation: heartFloatUp 1.38s cubic-bezier(0.2, 0.8, 0.3, 1) forwards;
 }
 .heart-float-particle.climax {
-  font-size: 32px;
-  filter: drop-shadow(0 0 12px rgba(192, 132, 252, 0.9));
+  font-size: 34px;
+  filter: drop-shadow(0 0 14px rgba(192, 132, 252, 0.92));
 }
 @keyframes heartFloatUp {
   0% { opacity: 1; transform: translate(0, 0) scale(0.5); }
   70% { opacity: 0.95; }
-  100% { opacity: 0; transform: translate(var(--dx, 0px), -260px) scale(var(--sc, 1.2)); }
+  100% { opacity: 0; transform: translate(var(--dx, 0px), -270px) scale(var(--sc, 1.25)); }
+}
+
+/* Full-Screen Center Mutual Heart Burst when both users tap/hold heart! */
+.mutual-heart-stage-burst {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  display: grid;
+  place-items: center;
+  z-index: 70;
+}
+.mutual-heart-core {
+  font-size: 92px;
+  filter: drop-shadow(0 0 32px rgba(168, 85, 247, 0.95));
+  animation: mutualHeartBoom 1.35s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+.mutual-heart-ring {
+  position: absolute;
+  width: 110px;
+  height: 110px;
+  border-radius: 50%;
+  border: 3px solid rgba(192, 132, 252, 0.85);
+  box-shadow: 0 0 36px rgba(168, 85, 247, 0.8);
+  animation: mutualRingWave 1.25s ease-out forwards;
+}
+@keyframes mutualHeartBoom {
+  0% { transform: scale(0.2); opacity: 0; }
+  30% { transform: scale(1.28); opacity: 1; }
+  55% { transform: scale(0.95); opacity: 1; }
+  75% { transform: scale(1.15); opacity: 0.95; }
+  100% { transform: scale(1.55); opacity: 0; }
+}
+@keyframes mutualRingWave {
+  0% { transform: scale(0.5); opacity: 1; }
+  100% { transform: scale(3.4); opacity: 0; }
 }
 
 /* ── Reply / Edit Context Bar (#ctx-bar) ── */
@@ -1187,7 +1208,7 @@ html[data-theme="light"] #picker {
 #ctx-title { font-size: 12px; font-weight: 700; color: #007AFF; }
 #ctx-text { font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-/* ── Dialogs, Group Create Layout & Call Stage ── */
+/* ── Dialogs, Group Create Layout, NFC Radar & Profile Card ── */
 dialog {
   border: 1px solid rgba(255, 255, 255, 0.14);
   border-radius: 24px;
@@ -1240,7 +1261,27 @@ dialog::backdrop {
   place-items: center;
 }
 
-/* Fixed Group Create Layout (.gc-top-row, .gc-members-box, .gc-member-row) */
+/* Profile Preview Card (#dlg-card) opened from NFC Radar & People list */
+.pcard-av-wrap {
+  display: inline-grid;
+  place-items: center;
+  padding: 4px;
+  border-radius: 50%;
+}
+.pcard-bio {
+  font-size: 13px;
+  color: #A855F7;
+  font-weight: 600;
+  margin: 2px 0 6px;
+}
+.pcard-act-row {
+  width: 100%;
+  display: flex;
+  gap: 10px;
+  margin-top: 6px;
+}
+
+/* Fixed Group Create Layout */
 .gc-top-row {
   display: flex;
   align-items: center;
@@ -1344,7 +1385,7 @@ dialog::backdrop {
   cursor: pointer;
 }
 .call-big-circle.decline { background: #FF3B30; }
-.call-big-circle.accept { background: #30D158; }
+.call-big-circle.accept { background: #A855F7; }
 .call-controls-pill {
   display: flex;
   align-items: center;
@@ -1378,21 +1419,51 @@ dialog::backdrop {
   background: #0A84FF;
 }
 
-/* NFC Radar Modal */
+/* ── Animated NFC / AirDrop Radar Modal (#dlg-namedrop) ── */
 .namedrop-box {
   padding: 20px 18px;
-  background: radial-gradient(circle at 50% 42%, rgba(10, 132, 255, 0.25), #0B0D14 72%);
+  background: radial-gradient(circle at 50% 45%, rgba(168, 85, 247, 0.28), rgba(10, 132, 255, 0.15) 45%, #090A10 78%);
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 14px;
+  overflow: hidden;
+}
+.nfc-live-badge {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: rgba(168, 85, 247, 0.22);
+  color: #C084FC;
+  display: inline-grid;
+  place-items: center;
+  animation: nfcIconPulse 1.8s infinite ease-in-out;
+}
+@keyframes nfcIconPulse {
+  0%, 100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(168, 85, 247, 0.5); }
+  50% { transform: scale(1.1); box-shadow: 0 0 14px 4px rgba(168, 85, 247, 0.35); }
 }
 .connect-orbit-stage {
   position: relative;
-  width: 260px;
-  height: 260px;
+  width: 268px;
+  height: 268px;
+  border-radius: 50%;
   display: grid;
   place-items: center;
+}
+/* 360-degree Rotating Radar Sweep Beam */
+.nfc-radar-sweep {
+  position: absolute;
+  width: 248px;
+  height: 248px;
+  border-radius: 50%;
+  background: conic-gradient(from 0deg, rgba(168, 85, 247, 0.38) 0deg, rgba(10, 132, 255, 0.12) 60deg, transparent 120deg, transparent 360deg);
+  animation: radarSpin 3.4s linear infinite;
+  pointer-events: none;
+}
+@keyframes radarSpin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
 }
 .airdrop-rings-wrap {
   position: absolute;
@@ -1403,18 +1474,19 @@ dialog::backdrop {
 }
 .airdrop-rings-wrap .ring {
   position: absolute;
-  width: 80px;
-  height: 80px;
+  width: 82px;
+  height: 82px;
   border-radius: 50%;
-  border: 1.5px solid rgba(10, 132, 255, 0.55);
+  border: 1.5px solid rgba(168, 85, 247, 0.62);
+  box-shadow: 0 0 16px rgba(168, 85, 247, 0.35);
   animation: nfcRadarPulse 3.2s infinite cubic-bezier(0.2, 0.7, 0.4, 1);
 }
 .airdrop-rings-wrap .ring:nth-child(2) { animation-delay: 0.8s; }
 .airdrop-rings-wrap .ring:nth-child(3) { animation-delay: 1.6s; }
 .airdrop-rings-wrap .ring:nth-child(4) { animation-delay: 2.4s; }
 @keyframes nfcRadarPulse {
-  0% { transform: scale(0.85); opacity: 0.9; }
-  100% { transform: scale(3.1); opacity: 0; }
+  0% { transform: scale(0.85); opacity: 0.95; }
+  100% { transform: scale(3.15); opacity: 0; }
 }
 .connect-center-me {
   position: relative;
@@ -1424,6 +1496,9 @@ dialog::backdrop {
   align-items: center;
   gap: 6px;
   cursor: pointer;
+}
+.connect-center-ring .avw .av {
+  box-shadow: 0 0 0 3px #A855F7, 0 0 24px rgba(168, 85, 247, 0.85) !important;
 }
 .orbit-peer-node {
   position: absolute;
@@ -1435,14 +1510,22 @@ dialog::backdrop {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 3px;
+  gap: 4px;
   font-size: 11.5px;
   font-weight: 700;
   cursor: pointer;
   z-index: 6;
+  animation: orbitNodePop 0.45s cubic-bezier(0.34, 1.56, 0.64, 1) backwards;
+}
+.orbit-peer-node:hover .avw {
+  transform: scale(1.1);
+}
+@keyframes orbitNodePop {
+  from { opacity: 0; scale: 0.4; }
+  to { opacity: 1; scale: 1; }
 }
 
-/* ── Settings, Segmented Theme Bar & Bottom Version Footer ── */
+/* ── Settings, Compact Inline Theme Switcher & Bottom Version Footer ── */
 .pad { padding: 12px 16px; }
 .sec {
   font-size: 12px;
@@ -1453,13 +1536,13 @@ dialog::backdrop {
   margin: 12px 0 6px;
 }
 .pbtn {
-  height: 32px;
-  padding: 0 14px;
+  height: 30px;
+  padding: 0 13px;
   border-radius: 999px;
   border: 0;
   background: #0A84FF;
   color: #fff;
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 700;
   cursor: pointer;
 }
@@ -1467,6 +1550,11 @@ dialog::backdrop {
   background: transparent;
   border: 1px solid var(--line);
   color: var(--text);
+}
+.pbtn.warn-pill {
+  background: rgba(255, 69, 58, 0.14);
+  border: 1px solid rgba(255, 69, 58, 0.35);
+  color: #FF453A;
 }
 .imsg-settings-hero {
   display: flex;
@@ -1509,33 +1597,37 @@ dialog::backdrop {
   overflow: hidden;
   border: 0.5px solid var(--line);
 }
-.theme-seg-bar {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 6px;
-  background: rgba(120, 120, 128, 0.16);
-  padding: 4px;
-  border-radius: 12px;
+
+/* Sleek Compact Inline Theme Switcher (.theme-seg-inline) */
+.theme-seg-inline {
+  display: inline-flex;
+  align-items: center;
+  background: rgba(120, 120, 128, 0.18);
+  padding: 2px;
+  border-radius: 999px;
+  gap: 2px;
 }
-.seg-btn {
-  height: 34px;
-  border-radius: 9px;
+.theme-seg-inline .seg-btn {
+  height: 26px;
+  padding: 0 11px;
+  border-radius: 999px;
   border: 0;
   background: transparent;
   color: var(--muted);
-  font-size: 13.5px;
+  font-size: 12px;
   font-weight: 700;
   cursor: pointer;
-  transition: background 0.18s, color 0.18s;
+  transition: background 0.16s, color 0.16s;
 }
-.seg-btn.on {
+.theme-seg-inline .seg-btn.on {
   background: #0A84FF;
   color: #FFFFFF;
 }
+
 .field, .row-btn, .toggle {
   width: 100%;
-  min-height: 48px;
-  padding: 10px 14px;
+  min-height: 46px;
+  padding: 9px 14px;
   border: 0;
   border-bottom: 0.5px solid var(--line);
   background: transparent;
@@ -1582,7 +1674,7 @@ dialog::backdrop {
   background: #fff;
   transition: transform 0.2s;
 }
-.toggle input:checked + i { background: #30D158; }
+.toggle input:checked + i { background: #A855F7; }
 .toggle input:checked + i::after { transform: translateX(18px); }
 
 .settings-version-footer {
