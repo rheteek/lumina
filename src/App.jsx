@@ -30,10 +30,10 @@ async function ensureFirebaseLoaded() {
   loadSingleScript('https://www.gstatic.com/firebasejs/10.7.1/firebase-analytics-compat.js', () => !!(window.firebase && window.firebase.analytics)).catch(() => {});
 }
 
-let __cognitoBooted = false;
 function bootOrbiaEngine() {
-  if (__cognitoBooted) return;
-  __cognitoBooted = true;
+  const loginFormEl = document.getElementById('login');
+  if (loginFormEl && loginFormEl.dataset.orbiaBound === '1') return;
+  if (loginFormEl) loginFormEl.dataset.orbiaBound = '1';
 
   window.__FIREBASE_CONFIG__ = window.__FIREBASE_CONFIG__ || {
     apiKey:            "AIzaSyBzUaAuJ0_EG-fcKrCGXHMCFcx7vzUIjmw",
@@ -222,6 +222,15 @@ function bootOrbiaEngine() {
     appUpdate: null,
     cur: null
   };
+
+
+  let activeProfileUid = null;
+  let pendingPhotoDataUrl = null;
+  let rowMenuUid = null;
+  let delMsgKey = null;
+  let peerTypingExpireT = 0;
+  let lastMyHeartTapMs = 0;
+  let lastPeerHeartTapMs = 0;
 
   applyThemePref(themePref);
 
@@ -722,34 +731,52 @@ function bootOrbiaEngine() {
   let registering = false;
   let authSeq = 0;
 
-  if ($('#login')) {
-    $('#login').addEventListener('submit', async e => {
-      e.preventDefault();
-      let email = ($('#email') ? $('#email').value.trim() : '');
-      const pass = ($('#pass') ? $('#pass').value : '');
-      const btn = $('#auth-btn');
-      if (!email || !pass) return authMsg('Enter your email and password.');
-      authMsg('');
-      if (btn) { btn.disabled = true; btn.textContent = 'Signing in…'; }
-      try {
-        if (!email.includes('@') || email.startsWith('@')) {
-          const cleanUn = email.replace(/^@/, '').toLowerCase();
-          const uidSnap = await db.ref('usernames/' + cleanUn).once('value').catch(() => null);
-          const uid = uidSnap && uidSnap.val();
-          if (uid) {
-            const emSnap = await db.ref('users/' + uid + '/email').once('value').catch(() => null);
-            if (emSnap && emSnap.val()) email = emSnap.val();
-          }
-        }
-        const cred = await auth.signInWithEmailAndPassword(email, pass);
-        if (cred && cred.user) await routeAuth(cred.user);
-      } catch (err) {
-        authMsg(errText(err));
-      } finally {
-        if (btn) { btn.disabled = false; btn.textContent = 'Sign In'; }
-      }
-    });
+  function onceWithTimeout(ref, ms = 2500) {
+    return Promise.race([
+      ref.once('value'),
+      new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), ms))
+    ]);
   }
+
+  let signingInBusy = false;
+  async function handleLoginSubmit(e) {
+    if (e) e.preventDefault();
+    if (signingInBusy) return;
+    let email = ($('#email') ? $('#email').value.trim() : '');
+    const pass = ($('#pass') ? $('#pass').value : '');
+    const btn = $('#auth-btn');
+    if (!email || !pass) return authMsg('Enter your email and password.');
+    authMsg('');
+    signingInBusy = true;
+    if (btn) { btn.disabled = true; btn.textContent = 'Signing in…'; }
+    try {
+      if (!email.includes('@') || email.startsWith('@')) {
+        const cleanUn = email.replace(/^@/, '').toLowerCase();
+        const uidSnap = await onceWithTimeout(db.ref('usernames/' + cleanUn), 2500).catch(() => null);
+        const uid = uidSnap && uidSnap.val();
+        if (uid) {
+          const emSnap = await onceWithTimeout(db.ref('users/' + uid + '/email'), 2000).catch(() => null);
+          const metaSnap = (!emSnap || !emSnap.val()) ? await onceWithTimeout(db.ref('userMeta/' + uid + '/email'), 2000).catch(() => null) : null;
+          if (emSnap && emSnap.val()) email = emSnap.val();
+          else if (metaSnap && metaSnap.val()) email = metaSnap.val();
+        }
+        if (!email.includes('@')) {
+          return authMsg('Please sign in with your email address first (your @username will link automatically).');
+        }
+      }
+      const cred = await auth.signInWithEmailAndPassword(email, pass);
+      if (cred && cred.user) {
+        await routeAuth(cred.user);
+      }
+    } catch (err) {
+      authMsg(errText(err));
+    } finally {
+      signingInBusy = false;
+      if (btn) { btn.disabled = false; btn.textContent = 'Sign In'; }
+    }
+  }
+  if ($('#login')) $('#login').addEventListener('submit', handleLoginSubmit);
+  if ($('#auth-btn')) $('#auth-btn').addEventListener('click', handleLoginSubmit);
 
   if ($('#forgot')) {
     $('#forgot').addEventListener('click', async () => {
@@ -857,24 +884,37 @@ function bootOrbiaEngine() {
   async function routeAuth(user) {
     const seq = ++authSeq;
     if (!user) { stopSession(); showPanel('login'); return; }
-    const off = await db.ref('disabled/' + user.uid).once('value').then(x => x.val() === true).catch(() => false);
+    const off = await onceWithTimeout(db.ref('disabled/' + user.uid), 2200).then(x => x && x.val() === true).catch(() => false);
     if (seq !== authSeq) return;
     if (off) {
       await auth.signOut().catch(() => {});
       setTimeout(() => authMsg('Your account has been disabled by the administrator.'), 150);
       return;
     }
-    let un = null;
-    try {
-      const snap = await db.ref('users/' + user.uid + '/username').once('value');
-      un = snap.val();
-    } catch (e) { onDenied(e); }
+    let un = store.get('cognito.un.' + user.uid) || null;
+    if (!un) {
+      try {
+        const snap = await onceWithTimeout(db.ref('users/' + user.uid + '/username'), 2200);
+        un = snap && snap.val();
+        if (un) store.set('cognito.un.' + user.uid, un);
+      } catch (e) { onDenied(e); }
+    }
     if (seq !== authSeq) return;
     if (!un) {
-      showPanel('gate');
-      if ($('#g-name')) $('#g-name').value = user.displayName || (user.email || '').split('@')[0];
-      if ($('#g-user')) $('#g-user').value = '';
-      return;
+      const fallbackUn = String(user.displayName || (user.email || 'member').split('@')[0])
+        .toLowerCase()
+        .replace(/[^a-z0-9_.]/g, '')
+        .slice(0, 20);
+      if (fallbackUn.length >= 3) {
+        un = fallbackUn;
+        store.set('cognito.un.' + user.uid, un);
+        setUsername(user.uid, un, null, user.displayName || fallbackUn).catch(() => {});
+      } else {
+        showPanel('gate');
+        if ($('#g-name')) $('#g-name').value = user.displayName || (user.email || '').split('@')[0];
+        if ($('#g-user')) $('#g-user').value = '';
+        return;
+      }
     }
     startSession(user);
   }
@@ -899,6 +939,7 @@ function bootOrbiaEngine() {
 
     listen(db.ref('.info/serverTimeOffset'), 'value', s => { serverOffset = Number(s.val() || 0); });
     db.ref('users/' + S.me.uid + '/name').set(S.me.name).catch(() => {});
+    if (S.me.email) db.ref('users/' + S.me.uid + '/email').set(S.me.email).catch(() => {});
     watchUser(S.me.uid);
     initPresence();
 
@@ -1371,7 +1412,6 @@ function bootOrbiaEngine() {
     });
   }
 
-  let rowMenuUid = null;
   function openRowMenu(uid) {
     rowMenuUid = uid;
     const ix = S.index.get(uid) || {};
@@ -1663,7 +1703,6 @@ function bootOrbiaEngine() {
     notice.hidden = true;
   }
 
-  let pendingPhotoDataUrl = null;
 
   function syncSendButtonState() {
     const inp = $('#in');
@@ -1817,7 +1856,6 @@ function bootOrbiaEngine() {
     return row;
   }
 
-  let delMsgKey = null;
   function promptUnsendMessage(key) {
     delMsgKey = key;
     const dlg = $('#dlg-msg');
@@ -1837,9 +1875,6 @@ function bootOrbiaEngine() {
     });
   }
 
-  let peerTypingExpireT = 0;
-  let lastMyHeartTapMs = 0;
-  let lastPeerHeartTapMs = 0;
 
   function openChat(uid) {
     if (!uid || !S.me) return;
@@ -3488,7 +3523,6 @@ function bootOrbiaEngine() {
   }
 
   /* ═══ Contact Info & Chat Settings Sheet (#v-user-profile — With Adaptive Dark/Light Chat Backgrounds!) ═══ */
-  let activeProfileUid = null;
   function openUserProfile(uid) {
     if (!uid || !S.me) return;
     activeProfileUid = uid;
