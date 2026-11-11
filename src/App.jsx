@@ -31,7 +31,7 @@ async function ensureFirebaseLoaded() {
 }
 
 let __cognitoBooted = false;
-function bootCognitoController() {
+function bootOrbiaEngine() {
   if (__cognitoBooted) return;
   __cognitoBooted = true;
 
@@ -54,11 +54,11 @@ function bootCognitoController() {
 
   const APP_NAME = 'Orbia';
   const APP_VERSION_CODE = (window.CognitoAndroid && typeof window.CognitoAndroid.getVersionCode === 'function')
-    ? (Number(window.CognitoAndroid.getVersionCode()) || 9)
-    : 9;
+    ? (Number(window.CognitoAndroid.getVersionCode()) || 10)
+    : 10;
   const APP_VERSION_NAME = (window.CognitoAndroid && typeof window.CognitoAndroid.getVersionName === 'function')
-    ? String(window.CognitoAndroid.getVersionName() || '3.7.0')
-    : '3.7.0';
+    ? String(window.CognitoAndroid.getVersionName() || '3.8.0')
+    : '3.8.0';
 
   const $  = (sel, root = document) => root ? root.querySelector(sel) : null;
   const $$ = (sel, root = document) => root ? Array.from(root.querySelectorAll(sel)) : [];
@@ -89,8 +89,8 @@ function bootCognitoController() {
     $$('#pf-theme-seg .seg-btn').forEach(b => {
       b.classList.toggle('on', b.dataset.thm === themePref);
     });
+    applyActiveChatWallpaper();
   }
-  applyThemePref(themePref);
   if (sysDarkMql && sysDarkMql.addEventListener) {
     sysDarkMql.addEventListener('change', () => {
       if (themePref === 'system') applyThemePref('system');
@@ -137,7 +137,6 @@ function bootCognitoController() {
     pulseSubBassHaptic(ms, 60);
   }
 
-  // Exact 3-Time Heartbeat Vibration ([85, 70, 85, 70, 120])
   function vibrate3Times(pattern = [85, 70, 85, 70, 120]) {
     try {
       if (window.CognitoAndroid && typeof window.CognitoAndroid.vibratePattern === 'function') {
@@ -212,7 +211,9 @@ function bootCognitoController() {
     presencePub: new Map(),
     groups: new Map(),
     index: new Map(),
-    deletedChats: new Map(), // peerUid -> deletedAtMs
+    deletedChats: new Map(), // peerUid -> deletedAtMs (hides row in DM list until new message)
+    clearedChats: new Map(), // peerUid -> clearedAtMs (permanently hides old messages <= clearedAtMs)
+    chatBgs: new Map(),      // peerUid or 'default' -> presetId or dataUrl
     contacts: new Map(),
     incoming: new Map(),
     sent: new Map(),
@@ -222,14 +223,27 @@ function bootCognitoController() {
     cur: null
   };
 
-  function loadDeletedChats() {
+  applyThemePref(themePref);
+
+  function loadDeletedAndClearedChats() {
     S.deletedChats.clear();
+    S.clearedChats.clear();
+    S.chatBgs.clear();
     if (!S.me) return;
     try {
-      const raw = JSON.parse(store.get('cognito.delChats.' + S.me.uid) || '{}');
-      Object.entries(raw).forEach(([k, v]) => S.deletedChats.set(k, Number(v || 0)));
+      const rawDel = JSON.parse(store.get('cognito.delChats.' + S.me.uid) || '{}');
+      Object.entries(rawDel).forEach(([k, v]) => S.deletedChats.set(k, Number(v || 0)));
+    } catch {}
+    try {
+      const rawClr = JSON.parse(store.get('cognito.clrChats.' + S.me.uid) || '{}');
+      Object.entries(rawClr).forEach(([k, v]) => S.clearedChats.set(k, Number(v || 0)));
+    } catch {}
+    try {
+      const rawBgs = JSON.parse(store.get('cognito.chatBgs.' + S.me.uid) || '{}');
+      Object.entries(rawBgs).forEach(([k, v]) => { if (v) S.chatBgs.set(k, String(v)); });
     } catch {}
   }
+
   function saveDeletedChats() {
     if (!S.me) return;
     try {
@@ -237,6 +251,88 @@ function bootCognitoController() {
       S.deletedChats.forEach((v, k) => { obj[k] = v; });
       store.set('cognito.delChats.' + S.me.uid, JSON.stringify(obj));
     } catch {}
+  }
+
+  function saveClearedChats() {
+    if (!S.me) return;
+    try {
+      const obj = {};
+      S.clearedChats.forEach((v, k) => { obj[k] = v; });
+      store.set('cognito.clrChats.' + S.me.uid, JSON.stringify(obj));
+    } catch {}
+  }
+
+  function saveChatBgs() {
+    if (!S.me) return;
+    try {
+      const obj = {};
+      S.chatBgs.forEach((v, k) => { obj[k] = v; });
+      store.set('cognito.chatBgs.' + S.me.uid, JSON.stringify(obj));
+    } catch {}
+  }
+
+  /* ═══ Dual-Theme Adaptive Chat Backgrounds (Dark & Light Theme Support) ═══ */
+  const CHAT_BG_PRESETS = [
+    { id: 'default', label: 'Default' },
+    { id: 'orbia',   label: 'Orbia Glow' },
+    { id: 'ocean',   label: 'Oceanic' },
+    { id: 'aurora',  label: 'Aurora' },
+    { id: 'sunset',  label: 'Sunset' },
+    { id: 'alpine',  label: 'Alpine' },
+    { id: 'cosmos',  label: 'Starlight' }
+  ];
+
+  function getChatWallpaperForPeer(peerUid) {
+    if (!peerUid) return S.chatBgs.get('default') || 'default';
+    return S.chatBgs.get(peerUid) || S.chatBgs.get('default') || 'default';
+  }
+
+  function applyActiveChatWallpaper() {
+    const msgsEl = $('#msgs');
+    if (!msgsEl) return;
+    const peerUid = S.cur && S.cur.uid ? S.cur.uid : null;
+    const bgVal = getChatWallpaperForPeer(peerUid);
+    msgsEl.removeAttribute('data-chat-bg');
+    msgsEl.style.backgroundImage = '';
+    if (!bgVal || bgVal === 'default') {
+      msgsEl.setAttribute('data-chat-bg', 'default');
+    } else if (bgVal.startsWith('data:image/') || bgVal.startsWith('https://')) {
+      msgsEl.setAttribute('data-chat-bg', 'custom');
+      msgsEl.style.backgroundImage = `url("${bgVal}")`;
+    } else {
+      msgsEl.setAttribute('data-chat-bg', bgVal);
+    }
+    syncWallpaperSwatchesUI(peerUid);
+  }
+
+  function setChatWallpaperForPeer(peerUid, bgVal) {
+    if (!S.me) return;
+    const targetKey = peerUid || (S.cur && S.cur.uid) || 'default';
+    if (!bgVal || bgVal === 'default') {
+      S.chatBgs.set(targetKey, 'default');
+      S.chatBgs.set('default', 'default');
+    } else {
+      S.chatBgs.set(targetKey, bgVal);
+      S.chatBgs.set('default', bgVal);
+    }
+    saveChatBgs();
+    if (!bgVal.startsWith('data:image/')) {
+      db.ref('settings/' + S.me.uid + '/chatBgs/' + targetKey).set(bgVal || 'default').catch(() => {});
+      db.ref('settings/' + S.me.uid + '/chatBgs/default').set(bgVal || 'default').catch(() => {});
+    }
+    applyActiveChatWallpaper();
+  }
+
+  function syncWallpaperSwatchesUI(peerUid) {
+    const curBg = getChatWallpaperForPeer(peerUid || activeProfileUid || (S.cur && S.cur.uid));
+    $$('#up-bg-grid .up-bg-swatch').forEach(btn => {
+      const id = btn.dataset.bg;
+      if (id === 'custom') {
+        btn.classList.toggle('on', curBg.startsWith('data:image/'));
+      } else {
+        btn.classList.toggle('on', curBg === id);
+      }
+    });
   }
 
   const prefs = { sound: store.get('cognito.sound') !== '0' };
@@ -426,7 +522,6 @@ function bootCognitoController() {
     return wrap;
   }
 
-  // ONLY Purple Ring (.online-glow) when online — no green or red indicators!
   function paintAvatarNode(wrap, uid) {
     if (!wrap || !uid || isGroup(uid)) return;
     const av = wrap.querySelector('.av');
@@ -486,7 +581,7 @@ function bootCognitoController() {
           c.height = Math.max(1, Math.round(img.height * scale));
           const ctx = c.getContext('2d');
           ctx.drawImage(img, 0, 0, c.width, c.height);
-          resolve(c.toDataURL('image/jpeg', 0.84));
+          resolve(c.toDataURL('image/jpeg', 0.85));
         };
         img.src = reader.result;
       };
@@ -797,7 +892,7 @@ function bootCognitoController() {
       email: user.email || '',
       name: user.displayName || (user.email || 'Me').split('@')[0]
     };
-    loadDeletedChats();
+    loadDeletedAndClearedChats();
     $('#boot').hidden = true;
     $('#auth').hidden = true;
     $('#app').hidden = false;
@@ -806,6 +901,27 @@ function bootCognitoController() {
     db.ref('users/' + S.me.uid + '/name').set(S.me.name).catch(() => {});
     watchUser(S.me.uid);
     initPresence();
+
+    // Sync user's clearedChats & chatBgs from Firebase settings
+    listen(db.ref('settings/' + S.me.uid + '/clearedChats'), 'value', s => {
+      const v = s.val() || {};
+      Object.entries(v).forEach(([peerId, ts]) => {
+        const curClr = S.clearedChats.get(peerId) || 0;
+        if (Number(ts || 0) > curClr) S.clearedChats.set(peerId, Number(ts));
+      });
+      saveClearedChats();
+      if (S.cur && S.cur.renderChatMessages) S.cur.renderChatMessages();
+      scheduleListRender();
+    });
+
+    listen(db.ref('settings/' + S.me.uid + '/chatBgs'), 'value', s => {
+      const v = s.val() || {};
+      Object.entries(v).forEach(([peerId, bg]) => {
+        if (bg && !S.chatBgs.has(peerId)) S.chatBgs.set(peerId, String(bg));
+      });
+      saveChatBgs();
+      applyActiveChatWallpaper();
+    });
 
     const chatsRef = db.ref('userChats/' + S.me.uid);
     const onChatIdx = s => {
@@ -819,8 +935,8 @@ function bootCognitoController() {
       if (val.last === 'Call connected' && val.from && val.from !== S.me.uid) {
         if (window.__cognitoOnRemoteCallConnected) window.__cognitoOnRemoteCallConnected(peerId);
       }
-      // If a new message arrived after this chat was deleted, un-delete it automatically
-      const delAt = S.deletedChats.get(peerId) || 0;
+      // Only un-hide a deleted chat if a NEW message arrived AFTER the deletion timestamp
+      const delAt = Math.max(S.deletedChats.get(peerId) || 0, S.clearedChats.get(peerId) || 0);
       if (delAt && Number(val.ts || 0) > delAt + 1500) {
         S.deletedChats.delete(peerId);
         saveDeletedChats();
@@ -880,6 +996,7 @@ function bootCognitoController() {
       paintBadges();
     });
 
+    // Live NFC Tap / Radar Discovery listener
     const nfcRef = db.ref('nfcTap');
     const onNfcEntry = s => {
       const peerUid = s.key;
@@ -889,7 +1006,7 @@ function bootCognitoController() {
         S.users.set(peerUid, { uid: peerUid, name: v.name || v.username || 'Member', username: v.username || '' });
       }
       watchUser(peerUid);
-      if (v.targetUid === S.me.uid && Math.abs(nowMs() - (v.ts || 0)) < 60000 && !S.contacts.has(peerUid)) {
+      if (v.targetUid === S.me.uid && Math.abs(nowMs() - (v.ts || 0)) < 45000 && !S.contacts.has(peerUid)) {
         S.incoming.set(peerUid, { ts: v.ts || nowMs(), status: 'pending' });
         vibrate3Times([85, 70, 85, 70, 120]);
         toast('📡 Nearby NFC request from ' + nameOf(peerUid) + '!');
@@ -901,6 +1018,10 @@ function bootCognitoController() {
     };
     listen(nfcRef, 'child_added', onNfcEntry);
     listen(nfcRef, 'child_changed', onNfcEntry);
+    listen(nfcRef, 'child_removed', () => {
+      const dlg = $('#dlg-namedrop');
+      if (dlg && dlg.open) renderConnectOrbitNodes();
+    });
 
     const blocksRef = db.ref('blocks/' + S.me.uid);
     listen(blocksRef, 'child_added', s => { S.blocked.set(s.key, s.val()); watchUser(s.key); paintProfile(); scheduleListRender(); });
@@ -971,6 +1092,7 @@ function bootCognitoController() {
         db.ref('chats/' + cid + '/active/' + uid).remove().catch(() => {});
         db.ref('chats/' + cid + '/typing/' + uid).remove().catch(() => {});
       }
+      db.ref('nfcTap/' + uid).remove().catch(() => {});
       const offData = { online: false, lastSeen: TS };
       await Promise.all([
         db.ref('presence/' + uid).set(offData).catch(() => {}),
@@ -1003,17 +1125,13 @@ function bootCognitoController() {
   function route() {
     if (!S.me) return;
     closePicker();
+    closeEmojiPopover();
     closeUserProfileScreen();
     const h = location.hash.replace(/^#\/?/, '');
     const app = $('#app');
     const m = h.match(/^u\/(.+)$/);
     if (m) {
       const targetId = decodeURIComponent(m[1]);
-      // Opening a chat un-hides it if it was previously deleted
-      if (S.deletedChats.has(targetId)) {
-        S.deletedChats.delete(targetId);
-        saveDeletedChats();
-      }
       app.dataset.view = 'chat';
       openChat(targetId);
       return;
@@ -1033,6 +1151,7 @@ function bootCognitoController() {
     b.addEventListener('click', () => {
       triggerSingleTouchHaptic(10);
       closePicker();
+      closeEmojiPopover();
       closeUserProfileScreen();
       const target = b.dataset.t;
       nav(target === 'chats' ? '#/' : '#/' + target);
@@ -1042,7 +1161,9 @@ function bootCognitoController() {
   function paintBadges() {
     let unreadTotal = 0;
     S.index.forEach((v, k) => {
-      if (!S.blocked.has(k) && !S.deletedChats.has(k) && (v.unread || 0) > 0) {
+      const delAt = Math.max(S.deletedChats.get(k) || 0, S.clearedChats.get(k) || 0);
+      if (delAt && Number(v.ts || 0) <= delAt + 1500) return;
+      if (!S.blocked.has(k) && (v.unread || 0) > 0) {
         unreadTotal += Number(v.unread || 0);
       }
     });
@@ -1058,7 +1179,7 @@ function bootCognitoController() {
     }
   }
 
-  /* ═══ Messages List (#v-list — With Working Delete Chat) ═══ */
+  /* ═══ Messages List (#v-list — With Permanent Delete Chat & Cleared History) ═══ */
   let listRaf = 0;
   function scheduleListRender() {
     if (!listRaf) {
@@ -1070,11 +1191,13 @@ function bootCognitoController() {
   }
 
   function formatPreviewText(raw, peerUid) {
+    const clrAt = S.clearedChats.get(peerUid) || 0;
+    const ix = S.index.get(peerUid) || {};
+    if (clrAt && Number(ix.ts || 0) <= clrAt + 1500) return 'Tap to start messaging';
     const s = String(raw || '').trim();
     if (!s) return 'Tap to start messaging';
     if (s.startsWith('Incoming video call|') || s.startsWith(CALL_PREFIX)) return '📹 Video / Voice call';
     if (s.startsWith('Incoming voice call|')) return '📞 Voice call';
-    const ix = S.index.get(peerUid) || {};
     if (isGroup(peerUid) && ix.senderName && ix.from !== (S.me && S.me.uid)) {
       return firstName(ix.senderName) + ': ' + s;
     }
@@ -1091,7 +1214,6 @@ function bootCognitoController() {
     const items = [];
     allIds.forEach(uid => {
       if (!uid || uid === S.me.uid || S.blocked.has(uid) || S.disabled.has(uid)) return;
-      // Respect deleted chats! If user deleted this conversation, do not show it unless a new message arrived
       const delAt = S.deletedChats.get(uid) || 0;
       const ix = S.index.get(uid);
       if (delAt && (!ix || Number(ix.ts || 0) <= delAt + 1500)) return;
@@ -1162,7 +1284,8 @@ function bootCognitoController() {
 
       const timeEl = document.createElement('span');
       timeEl.className = 'rtime';
-      timeEl.textContent = formatListTime(ts);
+      const clrAt = S.clearedChats.get(uid) || 0;
+      timeEl.textContent = (clrAt && ts <= clrAt + 1500) ? '' : formatListTime(ts);
 
       topLine.append(nameEl, timeEl);
 
@@ -1283,19 +1406,47 @@ function bootCognitoController() {
     });
   }
 
-  // Working Delete Conversation (removes from userChats AND marks deleted so it doesn't reappear from contacts!)
+  // Permanent Delete Conversation: removes from DM list AND records clearedAt so old messages NEVER show up again when reopening!
   async function deleteConversation(peerUid) {
     if (!peerUid || !S.me) return;
-    if (!(await ask('Delete conversation?', 'This removes this chat from your Messages list. It does not delete the other user’s account.', 'Delete'))) return;
+    if (!(await ask('Delete conversation?', 'This deletes this chat and clears its message history so old messages will not reappear.', 'Delete'))) return;
     const me = S.me.uid;
-    S.deletedChats.set(peerUid, nowMs());
+    const cutMs = nowMs();
+    S.deletedChats.set(peerUid, cutMs);
+    S.clearedChats.set(peerUid, cutMs);
     saveDeletedChats();
+    saveClearedChats();
     S.index.delete(peerUid);
-    if (S.cur && S.cur.uid === peerUid) backToList();
+    if (S.cur && S.cur.uid === peerUid) {
+      S.cur.msgs.clear();
+      backToList();
+    }
     renderList();
     paintBadges();
-    await db.ref('userChats/' + me + '/' + peerUid).remove().catch(onDenied);
+    await Promise.all([
+      db.ref('userChats/' + me + '/' + peerUid).remove().catch(onDenied),
+      db.ref('settings/' + me + '/clearedChats/' + peerUid).set(TS).catch(() => {})
+    ]);
     toast('Conversation deleted');
+  }
+
+  async function clearChatMessagesOnly(peerUid) {
+    if (!peerUid || !S.me) return;
+    if (!(await ask('Clear chat history?', 'All previous messages in this conversation will be cleared for you.', 'Clear'))) return;
+    const me = S.me.uid;
+    const cutMs = nowMs();
+    S.clearedChats.set(peerUid, cutMs);
+    saveClearedChats();
+    if (S.cur && S.cur.uid === peerUid) {
+      S.cur.msgs.clear();
+      if (S.cur.renderChatMessages) S.cur.renderChatMessages();
+    }
+    await Promise.all([
+      db.ref('settings/' + me + '/clearedChats/' + peerUid).set(TS).catch(() => {}),
+      db.ref('userChats/' + me + '/' + peerUid).update({ last: '', unread: 0 }).catch(() => {})
+    ]);
+    scheduleListRender();
+    toast('Chat history cleared');
   }
 
   /* ═══ 4. Tap-on-Bubble Options Picker: React Emoji, Edit, Reply, Copy, Pin, Unsend (#picker) ═══ */
@@ -1393,7 +1544,6 @@ function bootCognitoController() {
     else delete m.reactions[myUid];
     S.cur.msgs.set(key, m);
     if (S.cur.renderChatMessages) S.cur.renderChatMessages();
-    // If both users reacted with a heart (❤️ or 💜) on the same message, trigger the Mutual Heart Burst + 3× Vibration!
     if (nextVal === '❤️' || nextVal === '💜') {
       const rxUsers = Object.keys(m.reactions || {}).filter(u => m.reactions[u] === '❤️' || m.reactions[u] === '💜');
       if (rxUsers.length >= 2) {
@@ -1423,7 +1573,7 @@ function bootCognitoController() {
     const inp = $('#in');
     if (inp) {
       inp.value = m.text;
-      syncSendAndMicButtons();
+      syncSendButtonState();
       inp.focus();
     }
   }
@@ -1450,7 +1600,7 @@ function bootCognitoController() {
     });
   }
 
-  /* ═══ 5. Apple iMessage Conversation View (#conv — Purple Ring Only & Seen / Delivered) ═══ */
+  /* ═══ 5. Apple iMessage Conversation View (#conv — Purple Ring, Seen/Delivered & Apple Media Cards) ═══ */
   function paintChatHeader() {
     if (!S.cur || !S.me) return;
     const uid = S.cur.uid;
@@ -1459,7 +1609,6 @@ function bootCognitoController() {
     if (avSlot) {
       avSlot.replaceChildren(avw(uid, 42));
       const on = isOnline(uid);
-      // Purple ring only when online!
       avSlot.classList.toggle('online-glow', on);
       avSlot.classList.toggle('heart-glow', !!S.cur.heartGlow);
     }
@@ -1514,17 +1663,17 @@ function bootCognitoController() {
     notice.hidden = true;
   }
 
-  function syncSendAndMicButtons() {
+  let pendingPhotoDataUrl = null;
+
+  function syncSendButtonState() {
     const inp = $('#in');
     const hasText = !!(inp && inp.value.trim().length > 0);
+    const hasMedia = !!pendingPhotoDataUrl;
+    const canSend = hasText || hasMedia;
     const sendBtn = $('#send');
-    const heartBtn = $('#send-heart');
     if (sendBtn) {
-      sendBtn.hidden = !hasText;
-      sendBtn.disabled = !hasText;
-    }
-    if (heartBtn) {
-      heartBtn.hidden = hasText;
+      sendBtn.disabled = !canSend;
+      sendBtn.classList.toggle('ready', canSend);
     }
   }
 
@@ -1552,12 +1701,16 @@ function bootCognitoController() {
     try { return JSON.parse(text.slice(CALL_PREFIX.length)); } catch { return null; }
   }
 
-  // No 3-dots button! Tap directly on bubble to open React / Edit / Reply / Copy / Pin / Unsend, and show "Seen" / "Delivered" instead of double ticks!
+  // Apple iMessage Media Card + Tap-to-Action Bubble + "Seen" / "Delivered"
   function buildMessageRow(key, m, isSeenByPeer = false) {
     const mine = S.me && m.uid === S.me.uid;
-    const isHeartOnly = m.text === '💜' || m.text === '❤️';
+    const isHeartOnly = !m.th && (m.text === '💜' || m.text === '❤️');
+    const imgSrc = m.th && safeImgSrc(m.th) ? safeImgSrc(m.th) : '';
+    const hasImg = !!imgSrc;
+    const hasCaption = !!(m.text && String(m.text).trim().length > 0);
+
     const row = document.createElement('div');
-    row.className = 'm ' + (mine ? 'me' : 'them') + (isHeartOnly ? ' heart-only' : '');
+    row.className = 'm ' + (mine ? 'me' : 'them') + (isHeartOnly ? ' heart-only' : '') + (hasImg ? ' has-media' : '') + (hasImg && !hasCaption ? ' media-only' : '');
     row.dataset.key = key;
 
     const bub = document.createElement('div');
@@ -1579,22 +1732,29 @@ function bootCognitoController() {
       bub.appendChild(q);
     }
 
-    if (m.th && safeImgSrc(m.th)) {
+    if (hasImg) {
+      const mediaCard = document.createElement('div');
+      mediaCard.className = 'imsg-media-card';
       const im = document.createElement('img');
       im.className = 'm-img';
-      im.src = safeImgSrc(m.th);
+      im.src = imgSrc;
       im.alt = 'Photo';
-      im.addEventListener('click', e => { e.stopPropagation(); openPhotoViewer(im.src); });
-      bub.appendChild(im);
+      im.loading = 'lazy';
+      im.addEventListener('click', e => {
+        e.stopPropagation();
+        openPhotoViewer(im.src);
+      });
+      mediaCard.appendChild(im);
+      bub.appendChild(mediaCard);
     }
 
     const callObj = parseCallPayload(m.text);
     if (callObj) {
       const txt = document.createElement('span');
       txt.className = 'm-txt';
-      txt.textContent = (callObj.type === 'video' ? '📹 Video Call' : '📞 Voice Call') + (callObj.state === 'declined' ? ' · Declined' : '');
+      txt.textContent = (callObj.type === 'video' ? '📹 FaceTime Video' : '📞 Orbia Audio Call') + (callObj.state === 'declined' ? ' · Declined' : '');
       bub.appendChild(txt);
-    } else if (m.text) {
+    } else if (hasCaption) {
       const txt = document.createElement('span');
       txt.className = 'm-txt' + (isHeartOnly ? ' big-heart-anim' : '');
       txt.textContent = m.text;
@@ -1602,7 +1762,7 @@ function bootCognitoController() {
     }
 
     const meta = document.createElement('span');
-    meta.className = 'm-meta';
+    meta.className = 'm-meta' + (hasImg && !hasCaption ? ' media-overlay-meta' : '');
     if (m.edited) {
       const ed = document.createElement('span');
       ed.className = 'm-edited';
@@ -1614,7 +1774,6 @@ function bootCognitoController() {
     tm.textContent = formatClockTime(m.timestamp || m.ts || Date.now());
     meta.appendChild(tm);
 
-    // Replace double tick with "Seen" / "Delivered" text!
     if (mine) {
       const statusLbl = document.createElement('span');
       statusLbl.className = 'm-delivery-status' + (isSeenByPeer ? ' seen' : '');
@@ -1644,7 +1803,6 @@ function bootCognitoController() {
       }
     }
 
-    // Tap directly on the chat bubble to open React / Edit / Reply / Copy / Pin / Unsend!
     bub.addEventListener('click', e => {
       if (e.target.closest('.m-img')) return;
       e.stopPropagation();
@@ -1688,6 +1846,7 @@ function bootCognitoController() {
     if (S.cur && S.cur.uid === uid) {
       $('#chat-empty').hidden = true;
       $('#conv').hidden = false;
+      applyActiveChatWallpaper();
       return;
     }
     closeChat();
@@ -1720,9 +1879,12 @@ function bootCognitoController() {
     $('#conv').hidden = false;
     paintChatHeader();
     paintComposer();
-    syncSendAndMicButtons();
+    syncSendButtonState();
+    applyActiveChatWallpaper();
 
-    db.ref('userChats/' + S.me.uid + '/' + uid + '/unread').set(0).catch(() => {});
+    if (!S.deletedChats.has(uid)) {
+      db.ref('userChats/' + S.me.uid + '/' + uid + '/unread').set(0).catch(() => {});
+    }
 
     const myActiveRef = db.ref('chats/' + cid + '/active/' + S.me.uid);
     myActiveRef.onDisconnect().remove().catch(() => {});
@@ -1734,14 +1896,16 @@ function bootCognitoController() {
       const v = s.val();
       const pb = $('#pin-bar');
       if (!pb) return;
-      pb.hidden = !v || !v.text;
-      if (v && v.text && $('#pin-bar-txt')) $('#pin-bar-txt').textContent = v.text;
+      const clrAt = S.clearedChats.get(uid) || 0;
+      const pinTs = Number((v && v.ts) || 0);
+      const visible = !!(v && v.text && (!clrAt || !pinTs || pinTs > clrAt));
+      pb.hidden = !visible;
+      if (visible && $('#pin-bar-txt')) $('#pin-bar-txt').textContent = v.text;
     };
     pinRef.on('value', onPin, () => {});
     c.offs.push(() => pinRef.off('value', onPin));
 
     if (!grp) {
-      // Watch peer active state & peer unread count so "Seen" vs "Delivered" updates live!
       const peerActiveRef = db.ref('chats/' + cid + '/active/' + uid);
       const onPeerAct = s => {
         c.partnerInChat = !!s.val();
@@ -1781,7 +1945,6 @@ function bootCognitoController() {
       peerTypRef.on('value', onPeerTyp, () => {});
       c.offs.push(() => peerTypRef.off('value', onPeerTyp));
 
-      // Mutual Heart Hold / Tap Listener -> Fires Full-Screen Heart Animation + 3× Heart Vibration when both users tap/hold heart!
       const peerHeartRef = db.ref('chats/' + cid + '/heartHold/' + uid);
       const onPeerHeart = s => {
         const val = s.val();
@@ -1793,8 +1956,7 @@ function bootCognitoController() {
           paintChatHeader();
           triggerSingleTouchHaptic(28);
           spawnHoldHeartParticle(false);
-          // If both users tapped or held the heart emoji within 8 seconds of each other, trigger the Mutual Heart Burst + 3× Vibration!
-          if (myHeartHoldActive || (Date.now() - lastMyHeartTapMs) < 8000) {
+          if ((Date.now() - lastMyHeartTapMs) < 10000) {
             triggerHeartClimaxBurst();
           }
         }
@@ -1808,19 +1970,29 @@ function bootCognitoController() {
       if (!msgsEl || S.cur !== c) return;
       msgsEl.querySelectorAll('.m, .day').forEach(n => n.remove());
 
-      const dayPill = document.createElement('div');
-      dayPill.className = 'day';
-      dayPill.innerHTML = '<span>Today</span>';
-      msgsEl.appendChild(dayPill);
-
-      const sorted = [...c.msgs.entries()].sort((a, b) => {
+      const clrAt = S.clearedChats.get(uid) || 0;
+      const visibleEntries = [...c.msgs.entries()].filter(([, m]) => {
+        if (!m || m.del) return false;
+        const mTs = Number(m.timestamp || m.ts || 0);
+        // Strictly hide any message from before the user deleted/cleared the DM!
+        if (clrAt && mTs <= clrAt + 1200) return false;
+        return true;
+      }).sort((a, b) => {
         const ta = Number(a[1].timestamp || a[1].ts || 0);
         const tb = Number(b[1].timestamp || b[1].ts || 0);
         return ta - tb;
       });
+
+      if (visibleEntries.length > 0) {
+        const dayPill = document.createElement('div');
+        dayPill.className = 'day';
+        dayPill.innerHTML = '<span>Today</span>';
+        msgsEl.appendChild(dayPill);
+      }
+
       const peerHasSeen = !grp && (c.partnerInChat || c.peerUnread === 0);
-      sorted.forEach(([k, m]) => {
-        if (m && !m.del) msgsEl.appendChild(buildMessageRow(k, m, peerHasSeen));
+      visibleEntries.forEach(([k, m]) => {
+        msgsEl.appendChild(buildMessageRow(k, m, peerHasSeen));
       });
       syncTypingRow();
       msgsEl.scrollTop = msgsEl.scrollHeight;
@@ -1834,11 +2006,15 @@ function bootCognitoController() {
     const onAdd = s => {
       const v = s.val();
       if (!v) return;
+      const clrAt = S.clearedChats.get(uid) || 0;
+      const mTs = Number(v.timestamp || v.ts || 0);
+      if (clrAt && mTs <= clrAt + 1200) {
+        return;
+      }
       const isNewMsg = !c.msgs.has(s.key);
       c.msgs.set(s.key, v);
       if (v.uid !== S.me.uid) {
         c.typing = false;
-        // Clear my unread since chat is open
         db.ref('userChats/' + S.me.uid + '/' + uid + '/unread').set(0).catch(() => {});
       }
       if (v.text === '💜' || v.text === '❤️') {
@@ -1848,8 +2024,7 @@ function bootCognitoController() {
           if (v.uid !== S.me.uid) {
             lastPeerHeartTapMs = Date.now();
             spawnHoldHeartParticle(false);
-            // If peer tapped 💜 and I also tapped 💜 within 8 seconds (or am holding), fire the 3× Heart Vibration & Full-Screen Burst!
-            if (myHeartHoldActive || (Date.now() - lastMyHeartTapMs) < 8000) {
+            if ((Date.now() - lastMyHeartTapMs) < 10000) {
               triggerHeartClimaxBurst();
             } else {
               vibrate3Times([85, 70, 85, 70, 120]);
@@ -1861,7 +2036,11 @@ function bootCognitoController() {
     };
     const onChange = s => {
       const v = s.val();
-      if (v) c.msgs.set(s.key, v);
+      if (!v) return;
+      const clrAt = S.clearedChats.get(uid) || 0;
+      const mTs = Number(v.timestamp || v.ts || 0);
+      if (clrAt && mTs <= clrAt + 1200) return;
+      c.msgs.set(s.key, v);
       renderChatMessages();
     };
     const onRem = s => {
@@ -1888,7 +2067,9 @@ function bootCognitoController() {
     clearTimeout(peerTypingExpireT);
     c.offs.forEach(fn => { try { fn(); } catch {} });
     clearCtxBar();
+    clearPendingPhotoAttachment();
     closePicker();
+    closeEmojiPopover();
     if ($('#conv')) $('#conv').hidden = true;
     if ($('#chat-empty')) $('#chat-empty').hidden = false;
   }
@@ -1901,11 +2082,55 @@ function bootCognitoController() {
   if ($('#c-who')) $('#c-who').addEventListener('click', () => { if (S.cur) openUserProfile(S.cur.uid); });
   if ($('#c-av')) $('#c-av').addEventListener('click', () => { if (S.cur) openUserProfile(S.cur.uid); });
 
-  /* ═══ 6. Sending & Editing Messages, Photos & Mutual Heart Haptics (#send, #send-heart) ═══ */
-  async function sendMessageText(rawText) {
+  /* ═══ 6. Sending & Editing Messages, Apple Inline Media Card & Emoji Picker ═══ */
+  function spawnHoldHeartParticle(isClimax = false) {
+    const conv = $('#conv');
+    if (!conv || conv.hidden) return;
+    const p = document.createElement('span');
+    p.className = 'heart-float-particle' + (isClimax ? ' climax' : '');
+    const emojis = ['💜', '❤️', '💖', '✨'];
+    p.textContent = emojis[Math.floor(Math.random() * emojis.length)];
+    const spreadX = (Math.random() - 0.5) * (isClimax ? 300 : 110);
+    const scale = isClimax ? (1.25 + Math.random() * 1.35) : (0.95 + Math.random() * 0.65);
+    p.style.setProperty('--dx', spreadX.toFixed(1) + 'px');
+    p.style.setProperty('--sc', scale.toFixed(2));
+    p.style.right = isClimax ? (8 + Math.random() * 84) + '%' : '28px';
+    conv.appendChild(p);
+    setTimeout(() => p.remove(), 1500);
+  }
+
+  function triggerHeartClimaxBurst() {
+    vibrate3Times([95, 75, 95, 75, 135]);
+    const conv = $('#conv');
+    if (S.cur) {
+      S.cur.heartGlow = true;
+      paintChatHeader();
+    }
+    if (conv && !conv.hidden) {
+      const centerBurst = document.createElement('div');
+      centerBurst.className = 'mutual-heart-stage-burst';
+      centerBurst.innerHTML = '<div class="mutual-heart-core">💜</div><div class="mutual-heart-ring"></div>';
+      conv.appendChild(centerBurst);
+      setTimeout(() => centerBurst.remove(), 1450);
+    }
+    for (let i = 0; i < 30; i++) {
+      setTimeout(() => spawnHoldHeartParticle(true), i * 30);
+    }
+  }
+
+  function clearPendingPhotoAttachment() {
+    pendingPhotoDataUrl = null;
+    if ($('#imsg-att-card')) $('#imsg-att-card').hidden = true;
+    if ($('#imsg-att-img')) $('#imsg-att-img').src = '';
+    syncSendButtonState();
+  }
+
+  async function sendMessagePayload(rawText, photoDataUrl = null) {
     if (!S.cur || !S.me) return;
     const text = String(rawText || '').trim().slice(0, 4000);
-    if (!text) return;
+    const th = photoDataUrl || null;
+    if (!text && !th) return;
+
     const peerUid = S.cur.uid;
     const grp = S.cur.grp;
     const cid = S.cur.cid;
@@ -1921,7 +2146,22 @@ function bootCognitoController() {
       db.ref(base + '/typing/' + me).remove().catch(() => {});
     }
 
-    if (S.cur.editingKey) {
+    // Check if sending heart emoji -> record mutual heart tap & check for mutual 3× vibration burst!
+    if (text === '💜' || text === '❤️') {
+      lastMyHeartTapMs = Date.now();
+      S.cur.heartGlow = true;
+      paintChatHeader();
+      vibrate3Times([85, 70, 85, 70, 120]);
+      for (let i = 0; i < 5; i++) setTimeout(() => spawnHoldHeartParticle(false), i * 40);
+      if (!grp) {
+        db.ref(base + '/heartHold/' + me).set(TS).catch(() => {});
+        if (S.cur.peerHeartHold || (Date.now() - lastPeerHeartTapMs) < 10000) {
+          triggerHeartClimaxBurst();
+        }
+      }
+    }
+
+    if (S.cur.editingKey && !th) {
       const editKey = S.cur.editingKey;
       clearCtxBar();
       const existing = S.cur.msgs.get(editKey);
@@ -1939,6 +2179,7 @@ function bootCognitoController() {
     const key = db.ref(base + '/messages').push().key || ('m_' + Date.now());
     const replyInfo = S.cur.replyingTo ? { ...S.cur.replyingTo } : null;
     const msg = { uid: me, timestamp: TS, text };
+    if (th) msg.th = th;
     if (replyInfo && replyInfo.key) {
       msg.replyTo = replyInfo.key;
       msg.replyText = String(replyInfo.text || '').slice(0, 200);
@@ -1946,13 +2187,14 @@ function bootCognitoController() {
     }
     clearCtxBar();
 
-    const optimisticMsg = { uid: me, timestamp: nowMs(), ts: nowMs(), text, replyToObj: replyInfo };
+    const optimisticMsg = { uid: me, timestamp: nowMs(), ts: nowMs(), text, th, replyToObj: replyInfo };
     S.cur.msgs.set(key, optimisticMsg);
     if (S.cur.renderChatMessages) S.cur.renderChatMessages();
 
+    const lastPreview = text || '📷 Photo';
     const up = {
       [base + '/messages/' + key]: msg,
-      ['userChats/' + me + '/' + peerUid + '/last']: text,
+      ['userChats/' + me + '/' + peerUid + '/last']: lastPreview,
       ['userChats/' + me + '/' + peerUid + '/ts']: TS,
       ['userChats/' + me + '/' + peerUid + '/from']: me,
       ['userChats/' + me + '/' + peerUid + '/unread']: 0
@@ -1961,7 +2203,7 @@ function bootCognitoController() {
       const g = S.groups.get(peerUid) || {};
       Object.keys(g.members || {}).forEach(mUid => {
         if (mUid !== me) {
-          up['userChats/' + mUid + '/' + peerUid + '/last'] = text;
+          up['userChats/' + mUid + '/' + peerUid + '/last'] = lastPreview;
           up['userChats/' + mUid + '/' + peerUid + '/ts'] = TS;
           up['userChats/' + mUid + '/' + peerUid + '/from'] = me;
           up['userChats/' + mUid + '/' + peerUid + '/senderName'] = S.me.name;
@@ -1969,7 +2211,7 @@ function bootCognitoController() {
         }
       });
     } else {
-      up['userChats/' + peerUid + '/' + me + '/last'] = text;
+      up['userChats/' + peerUid + '/' + me + '/last'] = lastPreview;
       up['userChats/' + peerUid + '/' + me + '/ts'] = TS;
       up['userChats/' + peerUid + '/' + me + '/from'] = me;
       up['userChats/' + peerUid + '/' + me + '/unread'] = firebase.database.ServerValue.increment(1);
@@ -1979,20 +2221,16 @@ function bootCognitoController() {
       await db.ref().update(up);
     } catch {
       try {
-        await db.ref(base + '/messages/' + key).set({ uid: me, timestamp: TS, text });
-      } catch {
-        try {
-          await db.ref(base + '/messages/' + key).set({ uid: me, ts: TS, text });
-        } catch (err3) {
-          onDenied(err3);
-          toast('Couldn’t send message. Publish updated database.rules.json.', true);
-          return;
-        }
+        await db.ref(base + '/messages/' + key).set(msg);
+      } catch (err3) {
+        onDenied(err3);
+        toast('Couldn’t send message.', true);
+        return;
       }
-      db.ref('userChats/' + me + '/' + peerUid).update({ last: text, ts: TS, from: me, unread: 0 }).catch(() => {});
+      db.ref('userChats/' + me + '/' + peerUid).update({ last: lastPreview, ts: TS, from: me, unread: 0 }).catch(() => {});
       if (!grp) {
         db.ref('userChats/' + peerUid + '/' + me).update({
-          last: text,
+          last: lastPreview,
           ts: TS,
           from: me,
           unread: firebase.database.ServerValue.increment(1)
@@ -2001,11 +2239,25 @@ function bootCognitoController() {
     }
   }
 
+  function submitComposerMessage(e) {
+    if (e) e.preventDefault();
+    const inp = $('#in');
+    const textVal = inp ? inp.value : '';
+    const photoVal = pendingPhotoDataUrl;
+    if (!textVal.trim() && !photoVal) return;
+    if (inp) inp.value = '';
+    clearPendingPhotoAttachment();
+    closeEmojiPopover();
+    syncSendButtonState();
+    triggerSingleTouchHaptic(12);
+    sendMessagePayload(textVal, photoVal);
+  }
+
   let lastTypWrite = 0;
   let myTypClearT = 0;
   if ($('#in')) {
     $('#in').addEventListener('input', () => {
-      syncSendAndMicButtons();
+      syncSendButtonState();
       if (S.cur && S.me && !S.cur.grp) {
         const hasVal = $('#in').value.trim().length > 0;
         if (!hasVal) {
@@ -2027,138 +2279,124 @@ function bootCognitoController() {
     $('#in').addEventListener('keydown', e => {
       if (e.key === 'Enter' && !e.shiftKey) {
         e.preventDefault();
-        const v = $('#in').value;
-        if (v.trim()) {
-          $('#in').value = '';
-          syncSendAndMicButtons();
-          triggerSingleTouchHaptic(10);
-          sendMessageText(v);
-        }
+        submitComposerMessage();
       }
     });
   }
 
   if ($('#send')) {
-    const triggerSendFromInput = e => {
-      if (e) e.preventDefault();
-      const inp = $('#in');
-      if (!inp || !inp.value.trim()) return;
-      const v = inp.value;
-      inp.value = '';
-      syncSendAndMicButtons();
-      triggerSingleTouchHaptic(12);
-      sendMessageText(v);
-    };
-    $('#send').addEventListener('pointerdown', triggerSendFromInput);
-    $('#send').addEventListener('click', triggerSendFromInput);
+    $('#send').addEventListener('pointerdown', submitComposerMessage);
+    $('#send').addEventListener('click', submitComposerMessage);
   }
 
-  /* ═══ 7. Mutual Heart Animation + 3-Time Heart Vibration (#send-heart) ═══ */
-  let myHeartHoldActive = false;
-  let heartHoldTimer = 0;
-  let heartClimaxTimer = 0;
-  let heartHoldStartMs = 0;
+  /* ═══ Apple iMessage Inline Emoji Button & Popover (#emoji-btn, #emoji-popover) ═══ */
+  const APPLE_EMOJIS = [
+    '😀','😂','🥹','😍','🥰','😘','🤩','😎',
+    '😭','😤','🤔','🙄','😴','🥳','🤯','🫡',
+    '💜','❤️','🔥','✨','🎉','💯','🙏','👍',
+    '👏','🙌','🤝','💪','🫶','🚀','🌸','🍕'
+  ];
 
-  function spawnHoldHeartParticle(isClimax = false) {
-    const conv = $('#conv');
-    if (!conv || conv.hidden) return;
-    const p = document.createElement('span');
-    p.className = 'heart-float-particle' + (isClimax ? ' climax' : '');
-    const emojis = ['💜', '❤️', '💖', '✨'];
-    p.textContent = emojis[Math.floor(Math.random() * emojis.length)];
-    const spreadX = (Math.random() - 0.5) * (isClimax ? 300 : 110);
-    const scale = isClimax ? (1.25 + Math.random() * 1.35) : (0.95 + Math.random() * 0.65);
-    p.style.setProperty('--dx', spreadX.toFixed(1) + 'px');
-    p.style.setProperty('--sc', scale.toFixed(2));
-    p.style.right = isClimax ? (8 + Math.random() * 84) + '%' : '24px';
-    conv.appendChild(p);
-    setTimeout(() => p.remove(), 1500);
-  }
-
-  // Full-Screen Center Heart Resonance Burst + 3-Time Vibration when both users tap/hold heart!
-  function triggerHeartClimaxBurst() {
-    vibrate3Times([95, 75, 95, 75, 135]);
-    const conv = $('#conv');
-    if (S.cur) {
-      S.cur.heartGlow = true;
-      paintChatHeader();
-    }
-    if (conv && !conv.hidden) {
-      const centerBurst = document.createElement('div');
-      centerBurst.className = 'mutual-heart-stage-burst';
-      centerBurst.innerHTML = '<div class="mutual-heart-core">💜</div><div class="mutual-heart-ring"></div>';
-      conv.appendChild(centerBurst);
-      setTimeout(() => centerBurst.remove(), 1450);
-    }
-    for (let i = 0; i < 30; i++) {
-      setTimeout(() => spawnHoldHeartParticle(true), i * 30);
-    }
-  }
-
-  const heartBtn = $('#send-heart');
-  if (heartBtn) {
-    const startHeartHold = e => {
-      e.preventDefault();
-      if (!S.cur || !S.me || myHeartHoldActive) return;
-      myHeartHoldActive = true;
-      heartHoldStartMs = Date.now();
-      lastMyHeartTapMs = Date.now();
-      heartBtn.classList.add('holding');
-      S.cur.heartGlow = true;
-      paintChatHeader();
-
-      // Immediate 3-time heartbeat vibration on tap/hold!
-      vibrate3Times([85, 70, 85, 70, 120]);
-      for (let i = 0; i < 5; i++) setTimeout(() => spawnHoldHeartParticle(false), i * 40);
-
-      if (!S.cur.grp) {
-        db.ref('chats/' + S.cur.cid + '/heartHold/' + S.me.uid).set(TS).catch(() => {});
-        // If peer also tapped or held heart recently, immediately trigger the Mutual Climax Burst + 3× Vibration!
-        if (S.cur.peerHeartHold || (Date.now() - lastPeerHeartTapMs) < 8000) {
-          triggerHeartClimaxBurst();
+  function buildEmojiPopover() {
+    const pop = $('#emoji-popover');
+    if (!pop || pop.dataset.built === '1') return;
+    pop.dataset.built = '1';
+    pop.innerHTML = `
+      <div class="em-pop-hdr">
+        <span>Emojis &amp; Tapbacks</span>
+        <button type="button" class="em-heart-pulse-chip" id="em-send-heart-pulse">💜 Send Heart Pulse</button>
+      </div>
+      <div class="em-pop-grid">
+        ${APPLE_EMOJIS.map(em => `<button type="button" class="em-cell" data-em="${em}">${em}</button>`).join('')}
+      </div>
+    `;
+    $$('.em-cell', pop).forEach(btn => {
+      btn.addEventListener('click', e => {
+        e.stopPropagation();
+        triggerSingleTouchHaptic(8);
+        const em = btn.dataset.em || '';
+        const inp = $('#in');
+        if (inp) {
+          inp.value += em;
+          syncSendButtonState();
+          inp.focus();
         }
-      }
-
-      clearInterval(heartHoldTimer);
-      heartHoldTimer = setInterval(() => {
-        if (!myHeartHoldActive) return;
-        spawnHoldHeartParticle(false);
-        triggerSingleTouchHaptic(26);
-      }, 180);
-
-      clearTimeout(heartClimaxTimer);
-      heartClimaxTimer = setTimeout(() => {
-        if (myHeartHoldActive) {
-          triggerHeartClimaxBurst();
-          sendMessageText('💜');
-        }
-      }, 1100);
-    };
-
-    const endHeartHold = () => {
-      if (!myHeartHoldActive) return;
-      const heldMs = Date.now() - heartHoldStartMs;
-      myHeartHoldActive = false;
-      heartBtn.classList.remove('holding');
-      clearInterval(heartHoldTimer);
-      clearTimeout(heartClimaxTimer);
-      if (S.cur && S.me && !S.cur.grp) {
-        setTimeout(() => {
-          if (!myHeartHoldActive && S.cur && S.me) {
-            db.ref('chats/' + S.cur.cid + '/heartHold/' + S.me.uid).remove().catch(() => {});
-          }
-        }, 4500);
-      }
-      if (heldMs < 1050) {
-        sendMessageText('💜');
-      }
-    };
-
-    heartBtn.addEventListener('pointerdown', startHeartHold);
-    ['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => heartBtn.addEventListener(ev, endHeartHold));
+      });
+    });
+    const pulseBtn = $('#em-send-heart-pulse', pop);
+    if (pulseBtn) {
+      pulseBtn.addEventListener('click', e => {
+        e.stopPropagation();
+        closeEmojiPopover();
+        sendMessagePayload('💜', null);
+      });
+    }
   }
 
-  /* ═══ 8. Full WebRTC Voice & Video Call Engine (#dlg-call) ═══ */
+  function toggleEmojiPopover(e) {
+    if (e) e.stopPropagation();
+    const pop = $('#emoji-popover');
+    if (!pop) return;
+    buildEmojiPopover();
+    triggerSingleTouchHaptic(10);
+    pop.hidden = !pop.hidden;
+    if ($('#emoji-btn')) $('#emoji-btn').classList.toggle('on', !pop.hidden);
+  }
+
+  function closeEmojiPopover() {
+    const pop = $('#emoji-popover');
+    if (pop) pop.hidden = true;
+    if ($('#emoji-btn')) $('#emoji-btn').classList.remove('on');
+  }
+
+  if ($('#emoji-btn')) {
+    $('#emoji-btn').addEventListener('click', toggleEmojiPopover);
+  }
+  document.addEventListener('click', e => {
+    const pop = $('#emoji-popover');
+    if (pop && !pop.hidden && !e.target.closest('#emoji-popover') && !e.target.closest('#emoji-btn')) {
+      closeEmojiPopover();
+    }
+  });
+
+  /* ═══ Apple iMessage Inline Photo Attachment Card (#attach, #imsg-att-card) ═══ */
+  if ($('#attach')) {
+    $('#attach').addEventListener('click', () => {
+      triggerSingleTouchHaptic(8);
+      if ($('#img-file')) $('#img-file').click();
+    });
+  }
+  if ($('#img-file')) {
+    $('#img-file').addEventListener('change', async e => {
+      const f = e.target.files && e.target.files[0];
+      e.target.value = '';
+      if (!f) return;
+      try {
+        pendingPhotoDataUrl = await toAvatar(f, 1080);
+        if ($('#imsg-att-img')) $('#imsg-att-img').src = pendingPhotoDataUrl;
+        if ($('#imsg-att-card')) $('#imsg-att-card').hidden = false;
+        syncSendButtonState();
+        if ($('#in')) $('#in').focus();
+      } catch {
+        toast('Couldn’t read image.', true);
+      }
+    });
+  }
+  if ($('#imsg-att-clear')) {
+    $('#imsg-att-clear').addEventListener('click', e => {
+      e.stopPropagation();
+      clearPendingPhotoAttachment();
+    });
+  }
+
+  function openPhotoViewer(src) {
+    if (!src) return;
+    if ($('#iv-img')) $('#iv-img').src = src;
+    if ($('#dlg-img') && !$('#dlg-img').open) $('#dlg-img').showModal();
+  }
+  if ($('#iv-x')) $('#iv-x').addEventListener('click', () => $('#dlg-img').close());
+
+  /* ═══ 8. Apple iOS 18 Audio Call & FaceTime Video Call Engine (#dlg-call) ═══ */
   const WEBRTC_ICE_SERVERS = [
     { urls: 'stun:stun.l.google.com:19302' },
     { urls: 'stun:stun1.l.google.com:19302' },
@@ -2206,7 +2444,15 @@ function bootCognitoController() {
     if (!dlg.open) dlg.showModal();
     const c = activeWebCall;
     if ($('#call-peer-name')) $('#call-peer-name').textContent = nameOf(c.peerUid);
-    if ($('#call-center-av')) $('#call-center-av').replaceChildren(avw(c.peerUid, 114));
+    if ($('#call-center-av')) $('#call-center-av').replaceChildren(avw(c.peerUid, 130));
+    if ($('#call-e2e-pill')) {
+      $('#call-e2e-pill').textContent = c.isVideo ? '📹 FaceTime Video · End-to-End Encrypted' : '📞 Orbia Audio · End-to-End Encrypted';
+    }
+    const amb = $('#call-ambient-bg');
+    if (amb) {
+      const ph = safeImgSrc(S.photos.get(c.peerUid));
+      amb.style.backgroundImage = ph ? `url("${ph}")` : 'none';
+    }
     const stEl = $('#call-state-txt');
     if (stEl) {
       if (c.state === 'connected') {
@@ -2214,24 +2460,28 @@ function bootCognitoController() {
         stEl.textContent = formatCallDur(elapsed);
       } else {
         stEl.textContent = c.isOutgoing
-          ? (c.isVideo ? 'Calling video…' : 'Calling audio…')
-          : (c.isVideo ? 'Incoming video call…' : 'Incoming voice call…');
+          ? (c.isVideo ? 'Calling FaceTime Video…' : 'Calling Audio…')
+          : (c.isVideo ? 'Incoming FaceTime Video…' : 'Incoming Audio Call…');
       }
     }
     const isIncomingRinging = !c.isOutgoing && c.state === 'ringing';
     if ($('#call-incoming-bar')) $('#call-incoming-bar').hidden = !isIncomingRinging;
     if ($('#call-active-bar')) $('#call-active-bar').hidden = isIncomingRinging;
-    if ($('#call-cam-btn')) $('#call-cam-btn').hidden = !c.isVideo;
+    if ($('#call-cam-btn')) {
+      $('#call-cam-btn').hidden = !c.isVideo;
+      $('#call-cam-btn').classList.toggle('on', !c.isCameraOn);
+    }
     if ($('#call-flip-btn')) $('#call-flip-btn').hidden = !c.isVideo;
     if ($('#call-local-pip')) $('#call-local-pip').hidden = !(c.isVideo && c.isCameraOn);
     if ($('#call-mic-btn')) $('#call-mic-btn').classList.toggle('on', !!c.isMicMuted);
-    if ($('#call-mic-lbl')) $('#call-mic-lbl').textContent = c.isMicMuted ? 'Muted' : 'Mic';
+    if ($('#call-mic-lbl')) $('#call-mic-lbl').textContent = c.isMicMuted ? 'Muted' : 'Mute';
+    if ($('#call-spk-btn')) $('#call-spk-btn').classList.toggle('on', !!c.isSpeakerOn);
   }
 
-  async function acquireLocalMedia(isVideo) {
+  async function acquireLocalMedia(isVideo, facingMode = 'user') {
     return await navigator.mediaDevices.getUserMedia({
       audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
-      video: isVideo ? { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } } : false
+      video: isVideo ? { facingMode, width: { ideal: 640 }, height: { ideal: 480 } } : false
     });
   }
 
@@ -2470,7 +2720,9 @@ function bootCognitoController() {
         callId,
         state: 'ringing',
         isMicMuted: false,
-        isCameraOn: !!val.isVideo
+        isSpeakerOn: true,
+        isCameraOn: !!val.isVideo,
+        facingMode: 'user'
       };
       syncCallModalUI();
       playCallRingTone(false);
@@ -2496,7 +2748,9 @@ function bootCognitoController() {
       callId,
       state: 'ringing',
       isMicMuted: false,
-      isCameraOn: isVideo
+      isSpeakerOn: true,
+      isCameraOn: isVideo,
+      facingMode: 'user'
     };
     syncCallModalUI();
     playCallRingTone(true);
@@ -2548,77 +2802,53 @@ function bootCognitoController() {
   if ($('#call-mic-btn')) {
     $('#call-mic-btn').addEventListener('click', () => {
       if (!activeWebCall || !webLocalStream) return;
+      triggerSingleTouchHaptic(10);
       activeWebCall.isMicMuted = !activeWebCall.isMicMuted;
       webLocalStream.getAudioTracks().forEach(t => { t.enabled = !activeWebCall.isMicMuted; });
+      syncCallModalUI();
+    });
+  }
+  if ($('#call-spk-btn')) {
+    $('#call-spk-btn').addEventListener('click', () => {
+      if (!activeWebCall) return;
+      triggerSingleTouchHaptic(10);
+      activeWebCall.isSpeakerOn = !activeWebCall.isSpeakerOn;
+      const remAud = $('#call-remote-audio');
+      if (remAud) remAud.volume = activeWebCall.isSpeakerOn ? 1.0 : 0.45;
       syncCallModalUI();
     });
   }
   if ($('#call-cam-btn')) {
     $('#call-cam-btn').addEventListener('click', () => {
       if (!activeWebCall || !webLocalStream) return;
+      triggerSingleTouchHaptic(10);
       activeWebCall.isCameraOn = !activeWebCall.isCameraOn;
       webLocalStream.getVideoTracks().forEach(t => { t.enabled = activeWebCall.isCameraOn; });
       syncCallModalUI();
     });
   }
-
-  /* ═══ Photo Attachment & Viewer ═══ */
-  let pendingPhotoDataUrl = null;
-  if ($('#attach')) {
-    $('#attach').addEventListener('click', () => {
-      triggerSingleTouchHaptic(8);
-      if ($('#img-file')) $('#img-file').click();
-    });
-  }
-  if ($('#img-file')) {
-    $('#img-file').addEventListener('change', async e => {
-      const f = e.target.files && e.target.files[0];
-      e.target.value = '';
-      if (!f) return;
+  if ($('#call-flip-btn')) {
+    $('#call-flip-btn').addEventListener('click', async () => {
+      if (!activeWebCall || !activeWebCall.isVideo || !webLocalStream) return;
+      triggerSingleTouchHaptic(12);
+      const nextFacing = activeWebCall.facingMode === 'environment' ? 'user' : 'environment';
       try {
-        pendingPhotoDataUrl = await toAvatar(f, 960);
-        if ($('#snd-img')) $('#snd-img').src = pendingPhotoDataUrl;
-        if ($('#snd-cap')) $('#snd-cap').value = '';
-        if ($('#dlg-send')) $('#dlg-send').showModal();
-      } catch {
-        toast('Couldn’t read image.', true);
-      }
-    });
-  }
-  if ($('#snd-x')) $('#snd-x').addEventListener('click', () => $('#dlg-send').close());
-  if ($('#snd-go')) {
-    $('#snd-go').addEventListener('click', async () => {
-      if (!pendingPhotoDataUrl || !S.cur || !S.me) return;
-      const cap = ($('#snd-cap') ? $('#snd-cap').value.trim() : '');
-      const cid = S.cur.cid;
-      const peerUid = S.cur.uid;
-      const me = S.me.uid;
-      const key = db.ref('chats/' + cid + '/messages').push().key || ('m_' + Date.now());
-      const msg = { uid: me, timestamp: TS, th: pendingPhotoDataUrl, text: cap };
-      $('#dlg-send').close();
-      await db.ref().update({
-        ['chats/' + cid + '/messages/' + key]: msg,
-        ['userChats/' + me + '/' + peerUid + '/last']: cap || '📷 Sent a photo',
-        ['userChats/' + me + '/' + peerUid + '/ts']: TS,
-        ['userChats/' + me + '/' + peerUid + '/from']: me,
-        ['userChats/' + me + '/' + peerUid + '/unread']: 0,
-        ['userChats/' + peerUid + '/' + me + '/last']: cap || '📷 Sent a photo',
-        ['userChats/' + peerUid + '/' + me + '/ts']: TS,
-        ['userChats/' + peerUid + '/' + me + '/from']: me,
-        ['userChats/' + peerUid + '/' + me + '/unread']: firebase.database.ServerValue.increment(1)
-      }).catch(onDenied);
-      pendingPhotoDataUrl = null;
+        const newStream = await acquireLocalMedia(true, nextFacing);
+        const newVidTrack = newStream.getVideoTracks()[0];
+        if (newVidTrack && webPeerConnection) {
+          const sender = webPeerConnection.getSenders().find(s => s.track && s.track.kind === 'video');
+          if (sender) await sender.replaceTrack(newVidTrack);
+          webLocalStream.getVideoTracks().forEach(t => t.stop());
+          webLocalStream = newStream;
+          const localVid = $('#call-local-video');
+          if (localVid) localVid.srcObject = newStream;
+          activeWebCall.facingMode = nextFacing;
+        }
+      } catch {}
     });
   }
 
-  function openPhotoViewer(src) {
-    if (!src) return;
-    if ($('#iv-img')) $('#iv-img').src = src;
-    if ($('#dlg-img') && !$('#dlg-img').open) $('#dlg-img').showModal();
-  }
-  if ($('#iv-x')) $('#iv-x').addEventListener('click', () => $('#dlg-img').close());
-
-  /* ═══ 9. Animated NFC / AirDrop Radar Connect — Tap Nearby User -> Opens Profile Card with "+ Add" Button (#dlg-namedrop, #dlg-card) ═══ */
+  /* ═══ 9. Animated NFC / AirDrop Radar Connect — ONLY Shows Live Nearby Users Who Opened NFC (Never Pre-Populates Already-Added Friends!) ═══ */
   let ndHeartbeatInt = 0;
   function openNameDropModal() {
     if (!S.me) return;
@@ -2628,13 +2858,16 @@ function bootCognitoController() {
     const u = S.users.get(S.me.uid) || {};
     if ($('#nd-av')) $('#nd-av').replaceChildren(avw(S.me.uid, 74));
     if ($('#nd-un')) $('#nd-un').textContent = u.username ? ('@' + u.username) : S.me.name;
-    if ($('#nd-status')) $('#nd-status').textContent = 'Scanning nearby devices… Tap any user on the radar to view profile & add!';
+    if ($('#nd-status')) $('#nd-status').textContent = 'Scanning for nearby users with NFC open…';
     if (!dlg.open) dlg.showModal();
+
+    const myNfcRef = db.ref('nfcTap/' + S.me.uid);
+    myNfcRef.onDisconnect().remove().catch(() => {});
 
     const broadcastPresenceOnRadar = () => {
       if (!S.me) return;
       const myRec = S.users.get(S.me.uid) || {};
-      db.ref('nfcTap/' + S.me.uid).set({
+      myNfcRef.set({
         uid: S.me.uid,
         name: S.me.name,
         username: myRec.username || '',
@@ -2643,14 +2876,14 @@ function bootCognitoController() {
     };
     broadcastPresenceOnRadar();
     clearInterval(ndHeartbeatInt);
-    ndHeartbeatInt = setInterval(broadcastPresenceOnRadar, 8000);
+    ndHeartbeatInt = setInterval(broadcastPresenceOnRadar, 6000);
     renderConnectOrbitNodes();
 
     if ('NDEFReader' in window) {
       try {
         const ndef = new window.NDEFReader();
         ndef.scan().then(() => {
-          if ($('#nd-status')) $('#nd-status').textContent = '📡 Hardware NFC Active · Tap a user node to open their profile!';
+          if ($('#nd-status')) $('#nd-status').textContent = '📡 Hardware NFC Active · Bring devices close or tap a user node!';
           ndef.onreading = ev => {
             try {
               for (const rec of ev.message.records) {
@@ -2679,7 +2912,6 @@ function bootCognitoController() {
     if (dlg && dlg.open) dlg.close();
   }
 
-  // Tapping a user on the NFC radar opens their Profile Card (#dlg-card) followed by the "+ Add" / "Follow" button (or "Remove" / "Message")!
   function openNfcUserProfileCard(peerUid) {
     if (!peerUid || !S.me) return;
     triggerSingleTouchHaptic(16);
@@ -2780,20 +3012,40 @@ function bootCognitoController() {
   }
   if ($('#card-x')) $('#card-x').addEventListener('click', () => $('#dlg-card').close());
 
+  // Strictly show ONLY users who currently have NFC open (within last 35s) and are NOT already added in S.contacts!
   function renderConnectOrbitNodes() {
     const box = $('#connect-orbit-nodes');
     if (!box || !S.me) return;
-    box.textContent = '';
     db.ref('nfcTap').once('value').then(snap => {
+      if (!box || !S.me) return;
+      box.textContent = '';
       const val = snap.val() || {};
-      const peers = Object.keys(val).filter(uid => uid !== S.me.uid && !S.blocked.has(uid) && Math.abs(nowMs() - Number(val[uid].ts || 0)) < 180000);
+      const peers = Object.keys(val).filter(uid => {
+        if (!uid || uid === S.me.uid || S.blocked.has(uid)) return false;
+        // Exclude people who are already added! Only show available users who have NFC open right now.
+        if (S.contacts.has(uid)) return false;
+        const entry = val[uid] || {};
+        return Math.abs(nowMs() - Number(entry.ts || 0)) < 35000;
+      });
+
+      const statusEl = $('#nd-status');
       if (!peers.length) {
-        S.contacts.forEach((_, cUid) => {
-          if (!peers.includes(cUid)) peers.push(cUid);
-        });
+        if (statusEl) {
+          statusEl.textContent = 'Scanning nearby… Ask the person next to you to open NFC Connect.';
+        }
+        return;
       }
+
+      if (statusEl) {
+        statusEl.textContent = `${peers.length} nearby user${peers.length > 1 ? 's' : ''} found! Tap their avatar to open profile & add.`;
+      }
+
       const angles = [270, 35, 145, 210, 325, 90];
       peers.slice(0, 6).forEach((uid, idx) => {
+        const entry = val[uid] || {};
+        if (!S.users.has(uid) && (entry.name || entry.username)) {
+          S.users.set(uid, { uid, name: entry.name || entry.username, username: entry.username || '' });
+        }
         watchUser(uid);
         watchPresence(uid);
         const deg = angles[idx % angles.length] * (Math.PI / 180);
@@ -2804,12 +3056,15 @@ function bootCognitoController() {
         node.type = 'button';
         node.className = 'orbit-peer-node';
         node.style.transform = `translate(calc(-50% + ${x.toFixed(1)}px), calc(-50% + ${y.toFixed(1)}px))`;
-        node.style.animationDelay = (idx * 0.12) + 's';
-        node.appendChild(avw(uid, 52));
+        node.style.animationDelay = (idx * 0.1) + 's';
+        node.appendChild(avw(uid, 54));
         const lbl = document.createElement('span');
+        lbl.className = 'orbit-peer-name';
         lbl.textContent = firstName(nameOf(uid));
-        node.appendChild(lbl);
-        // Tap nearby user node -> opens their Profile Card with "+ Add Friend" button!
+        const badge = document.createElement('small');
+        badge.className = 'orbit-peer-add-pill';
+        badge.textContent = S.sent.has(uid) ? 'Requested' : '+ Add';
+        node.append(lbl, badge);
         node.addEventListener('click', () => openNfcUserProfileCard(uid));
         box.appendChild(node);
       });
@@ -2817,7 +3072,6 @@ function bootCognitoController() {
   }
 
   if ($('#people-connect-btn')) $('#people-connect-btn').addEventListener('click', openNameDropModal);
-  if ($('#pf-namedrop-row')) $('#pf-namedrop-row').addEventListener('click', openNameDropModal);
   if ($('#nd-close')) $('#nd-close').addEventListener('click', closeNameDropModal);
   if ($('#nd-pair-btn')) {
     $('#nd-pair-btn').addEventListener('click', () => {
@@ -2833,53 +3087,90 @@ function bootCognitoController() {
     });
   }
 
-  /* ═══ 10. Fixed Group Create Layout (#dlg-grp-create) ═══ */
+  /* ═══ 10. Apple iOS Group Create Sheet (#dlg-grp-create) ═══ */
   let gcPhoto = null;
+  const gcSelectedUids = new Set();
+
+  function renderGroupCreateMembersList() {
+    const box = $('#gc-members');
+    if (!box || !S.me) return;
+    box.textContent = '';
+    const q = ($('#gc-search') ? $('#gc-search').value.trim().toLowerCase() : '');
+    const friends = [...S.contacts.keys()].filter(uid => {
+      if (!q) return true;
+      const nm = nameOf(uid).toLowerCase();
+      const u = S.users.get(uid) || {};
+      return nm.includes(q) || String(u.username || '').toLowerCase().includes(q);
+    });
+    if ($('#gc-sel-count')) {
+      $('#gc-sel-count').textContent = gcSelectedUids.size ? `${gcSelectedUids.size} selected` : '0 selected';
+    }
+    if (!friends.length) {
+      box.innerHTML = '<div class="empty" style="padding:20px 12px">No matching friends in People.</div>';
+      return;
+    }
+    friends.forEach(uid => {
+      const u = S.users.get(uid) || { uid };
+      const lbl = document.createElement('label');
+      const checked = gcSelectedUids.has(uid);
+      lbl.className = 'gc-member-row' + (checked ? ' checked' : '');
+      const cb = document.createElement('input');
+      cb.type = 'checkbox';
+      cb.value = uid;
+      cb.checked = checked;
+      cb.addEventListener('change', () => {
+        triggerSingleTouchHaptic(8);
+        if (cb.checked) gcSelectedUids.add(uid);
+        else gcSelectedUids.delete(uid);
+        lbl.classList.toggle('checked', cb.checked);
+        if ($('#gc-sel-count')) {
+          $('#gc-sel-count').textContent = gcSelectedUids.size ? `${gcSelectedUids.size} selected` : '0 selected';
+        }
+      });
+      const body = document.createElement('span');
+      body.className = 'rbody';
+      const nm = document.createElement('span');
+      nm.className = 'rname';
+      nm.style.fontSize = '15.5px';
+      paintName(nm, uid);
+      const sub = document.createElement('span');
+      sub.className = 'rprev';
+      sub.style.fontSize = '12.5px';
+      sub.textContent = '@' + (u.username || 'member');
+      body.append(nm, sub);
+      const checkCircle = document.createElement('span');
+      checkCircle.className = 'gc-ios-check';
+      checkCircle.innerHTML = '✓';
+      lbl.append(cb, avw(uid, 42), body, checkCircle);
+      box.appendChild(lbl);
+    });
+  }
+
   function openGroupCreate() {
     if (!S.me) return;
     triggerSingleTouchHaptic(10);
     gcPhoto = null;
+    gcSelectedUids.clear();
     if ($('#gc-av-prev')) $('#gc-av-prev').textContent = 'GP';
     if ($('#gc-name')) $('#gc-name').value = '';
     if ($('#gc-bio')) $('#gc-bio').value = '';
+    if ($('#gc-search')) $('#gc-search').value = '';
     setMsg('#gc-err', '');
-    const box = $('#gc-members');
-    if (box) {
-      box.textContent = '';
-      const friends = [...S.contacts.keys()];
-      if (!friends.length) {
-        box.innerHTML = '<div class="empty" style="padding:18px 12px">Add friends in the People tab first to create a group.</div>';
-      } else {
-        friends.forEach(uid => {
-          const u = S.users.get(uid) || { uid };
-          const lbl = document.createElement('label');
-          lbl.className = 'gc-member-row';
-          const cb = document.createElement('input');
-          cb.type = 'checkbox';
-          cb.value = uid;
-          const body = document.createElement('span');
-          body.className = 'rbody';
-          const nm = document.createElement('span');
-          nm.className = 'rname';
-          nm.style.fontSize = '15px';
-          paintName(nm, uid);
-          const sub = document.createElement('span');
-          sub.className = 'rprev';
-          sub.style.fontSize = '12.5px';
-          sub.textContent = '@' + (u.username || 'member');
-          body.append(nm, sub);
-          lbl.append(cb, avw(uid, 40), body);
-          box.appendChild(lbl);
-        });
-      }
-    }
+    renderGroupCreateMembersList();
     const dlg = $('#dlg-grp-create');
     if (dlg && !dlg.open) dlg.showModal();
   }
   if ($('#chat-new-grp-btn')) $('#chat-new-grp-btn').addEventListener('click', openGroupCreate);
   if ($('#people-grp-btn')) $('#people-grp-btn').addEventListener('click', openGroupCreate);
-  if ($('#gc-x')) $('#gc-x').addEventListener('click', () => $('#dlg-grp-create').close());
   if ($('#gc-no')) $('#gc-no').addEventListener('click', () => $('#dlg-grp-create').close());
+  if ($('#gc-search')) $('#gc-search').addEventListener('input', renderGroupCreateMembersList);
+  if ($('#gc-name')) {
+    $('#gc-name').addEventListener('input', e => {
+      if (!gcPhoto && $('#gc-av-prev')) {
+        $('#gc-av-prev').textContent = initials(e.target.value || 'GP');
+      }
+    });
+  }
   if ($('#gc-av-btn')) $('#gc-av-btn').addEventListener('click', () => $('#gc-file').click());
   if ($('#gc-file')) {
     $('#gc-file').addEventListener('change', async e => {
@@ -2914,7 +3205,7 @@ function bootCognitoController() {
       const gid = 'g_' + (db.ref('groups').push().key || Date.now());
       const me = S.me.uid;
       const members = { [me]: 'admin' };
-      $$('#gc-members input:checked').forEach(cb => { members[cb.value] = 'member'; });
+      gcSelectedUids.forEach(u => { members[u] = 'member'; });
       const gObj = { name, bio, owner: me, createdAt: TS, members };
       if (gcPhoto) gObj.photo = gcPhoto;
       const up = { ['groups/' + gid]: gObj };
@@ -2942,7 +3233,7 @@ function bootCognitoController() {
     const peers = [...new Set([...S.contacts.keys(), ...S.index.keys()])]
       .filter(u => u && u !== S.me.uid && !isGroup(u) && !S.blocked.has(u));
     if (!peers.length) {
-      box.innerHTML = '<div class="empty"><strong>No recent calls</strong>Add friends in the People tab to start encrypted voice and video calls.</div>';
+      box.innerHTML = '<div class="empty"><strong>No recent calls</strong>Add friends in the People tab to start encrypted FaceTime video and audio calls.</div>';
       return;
     }
     peers.forEach(uid => {
@@ -2956,7 +3247,7 @@ function bootCognitoController() {
       paintName(nm, uid);
       const sub = document.createElement('div');
       sub.className = 'rprev';
-      sub.textContent = isOnline(uid) ? 'Online · Available for call' : 'Tap phone or video icon to call';
+      sub.textContent = isOnline(uid) ? 'Online · Available for call' : 'Tap audio or video icon to call';
       body.append(nm, sub);
 
       const acts = document.createElement('div');
@@ -2967,7 +3258,7 @@ function bootCognitoController() {
       vidBtn.type = 'button';
       vidBtn.className = 'imsg-hdr-btn';
       vidBtn.innerHTML = '<svg class="ic"><use href="#i-video"/></svg>';
-      vidBtn.title = 'Video Call';
+      vidBtn.title = 'FaceTime Video';
       vidBtn.addEventListener('click', e => {
         e.stopPropagation();
         window.__cognitoStartCall(uid, 'video');
@@ -2977,7 +3268,7 @@ function bootCognitoController() {
       audBtn.type = 'button';
       audBtn.className = 'imsg-hdr-btn';
       audBtn.innerHTML = '<svg class="ic"><use href="#i-phone"/></svg>';
-      audBtn.title = 'Voice Call';
+      audBtn.title = 'Orbia Audio';
       audBtn.addEventListener('click', e => {
         e.stopPropagation();
         window.__cognitoStartCall(uid, 'audio');
@@ -3024,7 +3315,6 @@ function bootCognitoController() {
     paintPeople();
   }
 
-  // Button to Remove People (removes from contacts on both sides)
   async function removeFriend(peerUid) {
     if (!S.me || !peerUid) return;
     if (!(await ask('Remove ' + nameOf(peerUid) + '?', 'This removes ' + nameOf(peerUid) + ' from your People list.', 'Remove'))) return;
@@ -3197,7 +3487,7 @@ function bootCognitoController() {
     });
   }
 
-  /* ═══ Contact Info Sheet (#v-user-profile) ═══ */
+  /* ═══ Contact Info & Chat Settings Sheet (#v-user-profile — With Adaptive Dark/Light Chat Backgrounds!) ═══ */
   let activeProfileUid = null;
   function openUserProfile(uid) {
     if (!uid || !S.me) return;
@@ -3217,6 +3507,7 @@ function bootCognitoController() {
     if ($('#up-opt-pin-cb')) $('#up-opt-pin-cb').checked = !!ix.pinned;
     if ($('#up-opt-rm-friend-row')) $('#up-opt-rm-friend-row').hidden = isGroup(uid) || !S.contacts.has(uid);
     if ($('#up-opt-block-lbl')) $('#up-opt-block-lbl').textContent = S.blocked.has(uid) ? 'Unblock User' : 'Block User';
+    syncWallpaperSwatchesUI(uid);
   }
   function closeUserProfileScreen() {
     activeProfileUid = null;
@@ -3226,10 +3517,48 @@ function bootCognitoController() {
   if ($('#up-call-audio')) $('#up-call-audio').addEventListener('click', () => { const u = activeProfileUid; closeUserProfileScreen(); if (u) window.__cognitoStartCall(u, 'audio'); });
   if ($('#up-call-video')) $('#up-call-video').addEventListener('click', () => { const u = activeProfileUid; closeUserProfileScreen(); if (u) window.__cognitoStartCall(u, 'video'); });
   if ($('#up-tile-msg')) $('#up-tile-msg').addEventListener('click', () => { const u = activeProfileUid; closeUserProfileScreen(); if (u) nav('#/u/' + encodeURIComponent(u)); });
+
+  // Bind Chat Wallpaper Swatches inside Chat Settings (#up-bg-grid)
+  $$('#up-bg-grid .up-bg-swatch').forEach(btn => {
+    btn.addEventListener('click', () => {
+      triggerSingleTouchHaptic(10);
+      const bgId = btn.dataset.bg || 'default';
+      if (bgId === 'custom') {
+        if ($('#up-bg-file')) $('#up-bg-file').click();
+        return;
+      }
+      setChatWallpaperForPeer(activeProfileUid || (S.cur && S.cur.uid), bgId);
+      toast('Chat background updated ✨');
+    });
+  });
+
+  if ($('#up-bg-file')) {
+    $('#up-bg-file').addEventListener('change', async e => {
+      const f = e.target.files && e.target.files[0];
+      e.target.value = '';
+      if (!f) return;
+      try {
+        const dataUrl = await toAvatar(f, 1280);
+        setChatWallpaperForPeer(activeProfileUid || (S.cur && S.cur.uid), dataUrl);
+        toast('Custom chat wallpaper applied ✨');
+      } catch {
+        toast('Couldn’t load image.', true);
+      }
+    });
+  }
+
   if ($('#up-opt-pin-cb')) {
     $('#up-opt-pin-cb').addEventListener('change', async e => {
       if (!activeProfileUid || !S.me) return;
       await db.ref('userChats/' + S.me.uid + '/' + activeProfileUid + '/pinned').set(!!e.target.checked).catch(onDenied);
+    });
+  }
+  if ($('#up-opt-clear-row')) {
+    $('#up-opt-clear-row').addEventListener('click', async () => {
+      const u = activeProfileUid;
+      if (!u) return;
+      await clearChatMessagesOnly(u);
+      closeUserProfileScreen();
     });
   }
   if ($('#up-opt-rm-friend-row')) {
@@ -3272,7 +3601,7 @@ function bootCognitoController() {
     });
   }
 
-  /* ═══ 12. Settings, Remove Profile Photo, Admin Control Page & Bottom Version (#v-profile) ═══ */
+  /* ═══ 12. Settings, Remove Profile Photo, Admin Control Page & Bottom Version (#v-profile — NFC Removed from Settings!) ═══ */
   function paintProfile() {
     if (!S.me) return;
     const rec = S.users.get(S.me.uid) || {};
@@ -3661,12 +3990,13 @@ function bootCognitoController() {
     routeAuth(user);
   });
 }
+// === END CONTROLLER ===
 
 export default function App() {
   useEffect(() => {
     ensureFirebaseLoaded()
       .then(() => {
-        bootCognitoController();
+        bootOrbiaEngine();
       })
       .catch(err => {
         console.error('Failed to initialize Orbia:', err);
@@ -3696,10 +4026,12 @@ export default function App() {
           <symbol id="i-reply" viewBox="0 0 24 24"><path d="M9 17l-5-5 5-5"/><path d="M4 12h11a5 5 0 0 1 5 5v2"/></symbol>
           <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></symbol>
           <symbol id="i-heart" viewBox="0 0 24 24"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></symbol>
+          <symbol id="i-smile" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><line x1="9" y1="9" x2="9.01" y2="9"/><line x1="15" y1="9" x2="15.01" y2="9"/></symbol>
+          <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="11" rx="3"/><path d="M5 10a7 7 0 0 0 14 0"/><line x1="12" y1="19" x2="12" y2="22"/></symbol>
+          <symbol id="i-speaker" viewBox="0 0 24 24"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></symbol>
+          <symbol id="i-flip" viewBox="0 0 24 24"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/></symbol>
           <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></symbol>
           <symbol id="i-eye-off" viewBox="0 0 24 24"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-6.5 0-10-8-10-8a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c6.5 0 10 8 10 8a18.5 18.5 0 0 1-2.16 3.19"/><path d="m1 1 22 22"/></symbol>
-          <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.5"/><path d="M12 2v2.5M12 19.5V22M4.93 4.93l1.77 1.77M17.3 17.3l1.77 1.77M2 12h2.5M19.5 12H22M4.93 19.07l1.77-1.77M17.3 6.7l1.77-1.77"/></symbol>
-          <symbol id="i-moon" viewBox="0 0 24 24"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></symbol>
           <symbol id="i-pin" viewBox="0 0 24 24"><path d="M15 4.5l-4 4L7 10l-1.5 1.5 7 7L14 17l1.5-4 4-4M9 15l-4.5 4.5M14.5 4L20 9.5"/></symbol>
           <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
           <symbol id="i-mail" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="m3 7 9 6 9-6"/></symbol>
@@ -3713,8 +4045,6 @@ export default function App() {
           <symbol id="i-nfc" viewBox="0 0 24 24"><path d="M6 8.32a7.43 7.43 0 0 1 0 7.36"/><path d="M9.46 6.21a11.76 11.76 0 0 1 0 11.58"/><path d="M12.91 4.1a15.91 15.91 0 0 1 .01 15.8"/><path d="M16.37 2a20.16 20.16 0 0 1 0 20"/></symbol>
           <symbol id="i-trash" viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></symbol>
           <symbol id="i-ban" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="4.93" y1="4.93" x2="19.07" y2="19.07"/></symbol>
-          <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></symbol>
-          <symbol id="i-logout" viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></symbol>
         </defs>
       </svg>
 
@@ -3722,7 +4052,7 @@ export default function App() {
         <img className="mark" alt="Orbia" src="/logo.png" />
       </div>
 
-      {/* ── AUTH SCREEN (Orbia Logo & Name Preserved) ── */}
+      {/* ── AUTH SCREEN (Smooth Adaptive Apple Glass UI — Orbia Logo & Name Preserved) ── */}
       <main id="auth" hidden>
         <div id="auth-box">
           <div className="auth-brand">
@@ -3807,7 +4137,7 @@ export default function App() {
         </nav>
 
         <aside id="side">
-          {/* ── 1. APPLE iMESSAGE LIST SCREEN (28296.png Phone 1) ── */}
+          {/* ── 1. APPLE iMESSAGE LIST SCREEN ── */}
           <section id="v-list" className="page">
             <div className="imsg-top-utility">
               <button type="button" className="imsg-edit-link" id="msg-edit-btn">Edit</button>
@@ -3875,7 +4205,7 @@ export default function App() {
             </div>
           </section>
 
-          {/* ── 4. SETTINGS TAB (Compact Theme Switcher, Remove Photo, NFC, Admin Page, Version at Bottom) ── */}
+          {/* ── 4. SETTINGS TAB (Compact Theme Switcher, Remove Photo, Admin Page, Version at Bottom — NFC Removed from Settings!) ── */}
           <section id="v-profile" className="page" hidden>
             <header className="imsg-large-title-bar" style={{ paddingTop: '16px' }}>
               <h1>Settings</h1>
@@ -3894,7 +4224,7 @@ export default function App() {
                 </div>
               </div>
 
-              <div className="pf-sec-title">PREFERENCES &amp; NEARBY NFC</div>
+              <div className="pf-sec-title">APPEARANCE</div>
               <div className="group">
                 <div className="field">
                   <span style={{ fontWeight: '600' }}>Theme</span>
@@ -3903,13 +4233,6 @@ export default function App() {
                     <button type="button" className="seg-btn" data-thm="light">Light</button>
                     <button type="button" className="seg-btn on" data-thm="dark">Dark</button>
                   </div>
-                </div>
-                <div className="field" id="pf-namedrop-row" style={{ cursor: 'pointer' }}>
-                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', fontWeight: '600' }}>
-                    <svg className="ic" style={{ color: '#A855F7' }}><use href="#i-nfc"/></svg>
-                    Nearby NFC Connect
-                  </span>
-                  <div className="val" style={{ color: '#0A84FF', fontWeight: '600' }}>Open Radar ›</div>
                 </div>
               </div>
 
@@ -3941,7 +4264,7 @@ export default function App() {
                 <div className="field" id="pf-check-update" style={{ cursor: 'pointer' }}>
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
                     <span style={{ fontWeight: '600' }}>App Updates</span>
-                    <small id="pf-update-sub" style={{ color: 'var(--muted)', fontSize: '12px' }}>Version 3.7.0 · Up to date</small>
+                    <small id="pf-update-sub" style={{ color: 'var(--muted)', fontSize: '12px' }}>Version 3.8.0 · Up to date</small>
                   </div>
                   <button className="pbtn line" id="pf-update-pill" type="button">Check</button>
                 </div>
@@ -3966,7 +4289,7 @@ export default function App() {
               </div>
 
               <div className="settings-version-footer" id="pf-bottom-version">
-                Orbia v3.7.0 (Build 9)
+                Orbia v3.8.0 (Build 10)
               </div>
             </div>
           </section>
@@ -3995,7 +4318,7 @@ export default function App() {
               </div>
 
               <div className="chat-call-actions" id="c-call-actions">
-                <button className="imsg-hdr-btn" id="c-call-video" type="button" title="Video Call" aria-label="Video Call">
+                <button className="imsg-hdr-btn" id="c-call-video" type="button" title="FaceTime Video" aria-label="Video Call">
                   <svg className="ic"><use href="#i-video"/></svg>
                 </button>
                 <button className="imsg-hdr-btn" id="c-call-audio" type="button" title="Audio Call" aria-label="Audio Call">
@@ -4013,7 +4336,7 @@ export default function App() {
               <button className="icon" id="pin-bar-x" type="button" aria-label="Unpin"><svg className="ic" style={{ width: '16px', height: '16px' }}><use href="#i-x"/></svg></button>
             </div>
 
-            <div id="msgs" className="scroll" role="log" aria-live="polite"></div>
+            <div id="msgs" className="scroll" data-chat-bg="default" role="log" aria-live="polite"></div>
 
             <div id="notice" hidden>
               <span id="notice-t"></span>
@@ -4029,6 +4352,10 @@ export default function App() {
               <button className="icon" id="ctx-x" type="button" aria-label="Cancel"><svg className="ic"><use href="#i-x"/></svg></button>
             </div>
 
+            {/* Apple iMessage Emoji Popover Tray */}
+            <div id="emoji-popover" className="imsg-emoji-popover" hidden></div>
+
+            {/* Apple iMessage Composer Bar (Heart Button Removed — Apple Emoji Button + Inline Photo Card Added!) */}
             <footer className="composer imsg-composer" id="composer" hidden>
               <button className="imsg-plus-btn" id="attach" type="button" aria-label="Add photo">
                 <svg className="ic"><use href="#i-plus"/></svg>
@@ -4036,24 +4363,32 @@ export default function App() {
               <input type="file" id="img-file" accept="image/*" hidden />
 
               <div className="imsg-input-pill">
-                <textarea id="in" rows="1" placeholder="Message" maxLength="4000" aria-label="Message" enterKeyHint="send"></textarea>
+                <div className="imsg-att-card" id="imsg-att-card" hidden>
+                  <div className="imsg-att-thumb-wrap">
+                    <img id="imsg-att-img" alt="Attachment preview" />
+                    <button type="button" className="imsg-att-remove" id="imsg-att-clear" aria-label="Remove photo">✕</button>
+                  </div>
+                </div>
+                <div className="imsg-input-row">
+                  <textarea id="in" rows="1" placeholder="Message" maxLength="4000" aria-label="Message" enterKeyHint="send"></textarea>
+                  <button type="button" className="imsg-emoji-btn" id="emoji-btn" title="Emojis" aria-label="Emojis">
+                    <svg className="ic"><use href="#i-smile"/></svg>
+                  </button>
+                </div>
               </div>
 
-              <button className="send imsg-send-btn" id="send" type="button" aria-label="Send" disabled hidden>
+              <button className="send imsg-send-btn" id="send" type="button" aria-label="Send" disabled>
                 <svg className="ic"><use href="#i-up"/></svg>
-              </button>
-              <button id="send-heart" type="button" title="Tap or hold 💜 with your friend for 3× Haptic Heart Burst!" aria-label="Send or hold heart">
-                💜
               </button>
             </footer>
           </div>
         </section>
 
-        {/* ── CONTACT INFO SHEET (#v-user-profile) ── */}
-        <section id="v-user-profile" hidden aria-label="Contact Info">
+        {/* ── CHAT SETTINGS / CONTACT INFO SHEET (#v-user-profile — With Dual-Theme Chat Backgrounds!) ── */}
+        <section id="v-user-profile" hidden aria-label="Chat Settings">
           <header className="up-topbar">
             <button type="button" className="imsg-back-btn" id="up-back"><svg className="ic"><use href="#i-back"/></svg></button>
-            <span className="up-topbar-title">Contact Info</span>
+            <span className="up-topbar-title">Chat Settings</span>
             <span style={{ width: '38px' }}></span>
           </header>
           <div className="up-hero">
@@ -4068,20 +4403,66 @@ export default function App() {
             </button>
             <button type="button" className="cognito-cs-circle-btn" id="up-call-video">
               <span className="cognito-cs-circle"><svg className="ic"><use href="#i-video"/></svg></span>
-              <span>Video</span>
+              <span>FaceTime</span>
             </button>
             <button type="button" className="cognito-cs-circle-btn" id="up-tile-msg">
               <span className="cognito-cs-circle"><svg className="ic"><use href="#i-chat"/></svg></span>
               <span>Message</span>
             </button>
           </div>
+
+          <div className="up-sec-hdr">CHAT BACKGROUND (LIGHT &amp; DARK ADAPTIVE)</div>
+          <div className="up-card cognito-cs-card" style={{ padding: '14px' }}>
+            <div className="up-bg-grid" id="up-bg-grid">
+              <button type="button" className="up-bg-swatch on" data-bg="default">
+                <span className="sw-preview sw-default"></span>
+                <small>Classic</small>
+              </button>
+              <button type="button" className="up-bg-swatch" data-bg="orbia">
+                <span className="sw-preview sw-orbia"></span>
+                <small>Orbia Glow</small>
+              </button>
+              <button type="button" className="up-bg-swatch" data-bg="ocean">
+                <span className="sw-preview sw-ocean"></span>
+                <small>Oceanic</small>
+              </button>
+              <button type="button" className="up-bg-swatch" data-bg="aurora">
+                <span className="sw-preview sw-aurora"></span>
+                <small>Aurora</small>
+              </button>
+              <button type="button" className="up-bg-swatch" data-bg="sunset">
+                <span className="sw-preview sw-sunset"></span>
+                <small>Sunset</small>
+              </button>
+              <button type="button" className="up-bg-swatch" data-bg="alpine">
+                <span className="sw-preview sw-alpine"></span>
+                <small>Alpine</small>
+              </button>
+              <button type="button" className="up-bg-swatch" data-bg="cosmos">
+                <span className="sw-preview sw-cosmos"></span>
+                <small>Starlight</small>
+              </button>
+              <button type="button" className="up-bg-swatch" data-bg="custom">
+                <span className="sw-preview sw-custom">+ Photo</span>
+                <small>Custom</small>
+              </button>
+            </div>
+            <input type="file" id="up-bg-file" accept="image/*" hidden />
+          </div>
+
+          <div className="up-sec-hdr">CONVERSATION OPTIONS</div>
           <div className="up-card cognito-cs-card">
             <label className="toggle up-opt-row" id="up-opt-pin-row">
               <svg className="ic"><use href="#i-pin"/></svg>
               <span className="up-opt-body"><span className="up-opt-title">Pin Conversation</span></span>
               <input type="checkbox" id="up-opt-pin-cb" /><i></i>
             </label>
+            <button type="button" className="up-opt-row" id="up-opt-clear-row">
+              <svg className="ic" style={{ color: '#0A84FF' }}><use href="#i-trash"/></svg>
+              <span className="up-opt-title" style={{ color: '#0A84FF' }}>Clear Chat Messages</span>
+            </button>
           </div>
+
           <div className="up-card cognito-cs-card">
             <button type="button" className="up-opt-row" id="up-opt-rm-friend-row">
               <svg className="ic" style={{ color: 'var(--danger)' }}><use href="#i-user"/></svg>
@@ -4109,9 +4490,9 @@ export default function App() {
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%', zIndex: 6 }}>
             <div style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
               <span className="nfc-live-badge"><svg className="ic" style={{ width: '16px', height: '16px' }}><use href="#i-nfc"/></svg></span>
-              <strong style={{ fontSize: '18px', fontWeight: '800' }}>Nearby NFC Radar</strong>
+              <strong style={{ fontSize: '18px', fontWeight: '800', color: '#fff' }}>Nearby NFC Radar</strong>
             </div>
-            <button className="icon" id="nd-close" type="button" aria-label="Close"><svg className="ic"><use href="#i-x"/></svg></button>
+            <button className="icon" id="nd-close" type="button" aria-label="Close" style={{ color: '#fff' }}><svg className="ic"><use href="#i-x"/></svg></button>
           </div>
           <div className="connect-orbit-stage" id="connect-orbit-stage">
             <div className="nfc-radar-sweep"></div>
@@ -4127,8 +4508,8 @@ export default function App() {
               <div id="nd-un" style={{ fontSize: '12.5px', fontWeight: '800', color: '#fff' }}></div>
             </div>
           </div>
-          <p id="nd-status" style={{ fontSize: '12.5px', color: 'rgba(255,255,255,0.8)', fontWeight: '600', textAlign: 'center', zIndex: 6 }}>
-            Tap any nearby person on the radar to open their profile &amp; add!
+          <p id="nd-status" style={{ fontSize: '12.5px', color: 'rgba(255,255,255,0.84)', fontWeight: '600', textAlign: 'center', zIndex: 6, margin: '0' }}>
+            Scanning for nearby users with NFC open…
           </p>
           <button type="button" className="btn primary" id="nd-pair-btn" style={{ width: '100%', height: '44px', fontSize: '14px', zIndex: 6, background: 'linear-gradient(135deg, #8B5CF6, #0A84FF)', border: 0 }}>
             Scan Nearby (NFC + Radar)
@@ -4136,7 +4517,7 @@ export default function App() {
         </div>
       </dialog>
 
-      {/* ── NFC / USER PROFILE PREVIEW CARD MODAL (#dlg-card — Opens when tapping nearby user on NFC radar!) ── */}
+      {/* ── NFC / USER PROFILE PREVIEW CARD MODAL (#dlg-card) ── */}
       <dialog id="dlg-card" aria-label="User Profile">
         <div className="dlg-h">
           <h2>Profile</h2>
@@ -4145,77 +4526,104 @@ export default function App() {
         <div id="pcard" className="dlg-b" style={{ alignItems: 'center', textAlign: 'center' }}></div>
       </dialog>
 
-      {/* ── FIXED GROUP CREATE MODAL (#dlg-grp-create) ── */}
+      {/* ── APPLE iOS NEW GROUP CREATION SHEET (#dlg-grp-create) ── */}
       <dialog id="dlg-grp-create" aria-label="Create group">
-        <div className="dlg-h">
+        <div className="ios-sheet-hdr">
+          <button className="link" id="gc-no" type="button">Cancel</button>
           <h2>New Group</h2>
-          <button className="icon" id="gc-x" type="button" aria-label="Close"><svg className="ic"><use href="#i-x"/></svg></button>
+          <button className="link" id="gc-go" type="button" style={{ fontWeight: '700' }}>Create</button>
         </div>
         <div className="dlg-b">
-          <div className="gc-top-row">
+          <div className="gc-ios-hero">
             <button type="button" className="avbtn" id="gc-av-btn" aria-label="Group photo">
-              <span className="avw" style={{ '--s': '64px', '--h': '220' }}>
+              <span className="avw" style={{ '--s': '76px', '--h': '255' }}>
                 <span className="av" id="gc-av-prev">GP</span>
               </span>
               <span className="cam"><svg className="ic"><use href="#i-cam"/></svg></span>
             </button>
             <input type="file" id="gc-file" accept="image/*" hidden />
-            <div className="gc-inputs-col">
-              <input id="gc-name" maxLength="50" placeholder="Group name (e.g. CA Study Group)" autoComplete="off" />
-              <input id="gc-bio" maxLength="160" placeholder="Group description (optional)" autoComplete="off" />
+            <small className="gc-photo-hint">Tap to add group icon</small>
+          </div>
+
+          <div className="group gc-ios-inputs">
+            <div className="field">
+              <span>Group Name</span>
+              <input id="gc-name" maxLength="50" placeholder="Required (e.g. Study Group)" autoComplete="off" />
+            </div>
+            <div className="field">
+              <span>Description</span>
+              <input id="gc-bio" maxLength="160" placeholder="Optional topic or note" autoComplete="off" />
             </div>
           </div>
-          <div className="sec" style={{ margin: '4px 0 2px' }}>Select friends to add</div>
+
+          <div className="imsg-search-bar" style={{ margin: '2px 0' }}>
+            <svg className="ic search-ic"><use href="#i-search"/></svg>
+            <input id="gc-search" type="search" placeholder="Search friends to add…" autoComplete="off" />
+          </div>
+
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '0 4px' }}>
+            <span className="sec" style={{ margin: 0 }}>ADD PARTICIPANTS</span>
+            <small id="gc-sel-count" style={{ color: '#0A84FF', fontWeight: '700', fontSize: '12px' }}>0 selected</small>
+          </div>
+
           <div id="gc-members" className="gc-members-box scroll"></div>
           <p className="status bad" id="gc-err" role="alert"></p>
-          <div className="dlg-act">
-            <button className="btn" id="gc-no" type="button">Cancel</button>
-            <button className="btn primary" id="gc-go" type="button">Create Group</button>
-          </div>
         </div>
       </dialog>
 
-      {/* ── FULL WEBRTC VOICE & VIDEO CALL MODAL (#dlg-call) ── */}
+      {/* ── APPLE iOS 18 CALL & FACETIME VIDEO CALL MODAL (#dlg-call) ── */}
       <dialog id="dlg-call" aria-label="Call">
         <div className="call-stage">
+          <div className="call-ambient-bg" id="call-ambient-bg"></div>
           <video id="call-remote-video" autoPlay playsInline hidden></video>
           <audio id="call-remote-audio" autoPlay playsInline hidden></audio>
           <div className="call-local-pip" id="call-local-pip" hidden>
             <video id="call-local-video" autoPlay playsInline muted></video>
           </div>
           <div className="call-top-info">
-            <div className="call-e2e-pill">🔒 End-to-end encrypted</div>
+            <div className="call-e2e-pill" id="call-e2e-pill">📞 Orbia Audio · End-to-End Encrypted</div>
             <div className="call-peer-name" id="call-peer-name">Member</div>
             <div className="call-state-txt" id="call-state-txt">Calling…</div>
           </div>
           <div className="call-center-avatar" id="call-center-av-wrap">
             <div className="call-pulse-ring"></div>
+            <div className="call-pulse-ring delay"></div>
             <div id="call-center-av"></div>
           </div>
           <div className="call-bottom-bar">
             <div className="call-incoming-row" id="call-incoming-bar" hidden>
-              <button type="button" className="call-big-circle decline" id="call-decline-btn" aria-label="Decline">
-                <svg className="ic" style={{ transform: 'rotate(135deg)' }}><use href="#i-phone"/></svg>
-              </button>
-              <button type="button" className="call-big-circle accept" id="call-accept-btn" aria-label="Accept">
-                <svg className="ic"><use href="#i-phone"/></svg>
-              </button>
+              <div className="call-inc-action">
+                <button type="button" className="call-big-circle decline" id="call-decline-btn" aria-label="Decline">
+                  <svg className="ic" style={{ transform: 'rotate(135deg)', width: '28px', height: '28px' }}><use href="#i-phone"/></svg>
+                </button>
+                <span>Decline</span>
+              </div>
+              <div className="call-inc-action">
+                <button type="button" className="call-big-circle accept" id="call-accept-btn" aria-label="Accept">
+                  <svg className="ic" style={{ width: '28px', height: '28px' }}><use href="#i-phone"/></svg>
+                </button>
+                <span>Accept</span>
+              </div>
             </div>
             <div className="call-controls-pill" id="call-active-bar" hidden>
-              <button type="button" className="call-ctrl-btn" id="call-mic-btn">
-                <span className="call-ctrl-circle">🎤</span>
-                <span id="call-mic-lbl">Mic</span>
+              <button type="button" className="call-ctrl-btn on" id="call-spk-btn">
+                <span className="call-ctrl-circle"><svg className="ic"><use href="#i-speaker"/></svg></span>
+                <span>Speaker</span>
               </button>
               <button type="button" className="call-ctrl-btn" id="call-cam-btn" hidden>
                 <span className="call-ctrl-circle"><svg className="ic"><use href="#i-video"/></svg></span>
-                <span>Video</span>
+                <span>FaceTime</span>
+              </button>
+              <button type="button" className="call-ctrl-btn" id="call-mic-btn">
+                <span className="call-ctrl-circle"><svg className="ic"><use href="#i-mic"/></svg></span>
+                <span id="call-mic-lbl">Mute</span>
               </button>
               <button type="button" className="call-ctrl-btn" id="call-flip-btn" hidden>
-                <span className="call-ctrl-circle">🔄</span>
+                <span className="call-ctrl-circle"><svg className="ic"><use href="#i-flip"/></svg></span>
                 <span>Flip</span>
               </button>
               <button type="button" className="call-ctrl-btn end" id="call-end-btn">
-                <span className="call-ctrl-circle" style={{ background: '#FF3B30', color: '#fff' }}>
+                <span className="call-ctrl-circle end-red">
                   <svg className="ic" style={{ transform: 'rotate(135deg)' }}><use href="#i-phone"/></svg>
                 </span>
                 <span>End</span>
@@ -4248,8 +4656,8 @@ export default function App() {
         </div>
         <div className="dlg-b">
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
-            <input id="adu-code" type="number" min="1" placeholder="Build # (e.g. 10)" />
-            <input id="adu-name" placeholder="Version (e.g. 3.8.0)" />
+            <input id="adu-code" type="number" min="1" placeholder="Build # (e.g. 11)" />
+            <input id="adu-name" placeholder="Version (e.g. 3.9.0)" />
           </div>
           <input id="adu-url" type="url" placeholder="Direct HTTPS APK URL" />
           <input id="adu-notes" maxLength="500" placeholder="Release notes (What’s new?)" />
@@ -4268,7 +4676,7 @@ export default function App() {
         </div>
       </dialog>
 
-      {/* ── USERNAME, BLOCKED USERS, CHAT OPTIONS, PHOTO SEND/VIEW & CONFIRM MODALS ── */}
+      {/* ── USERNAME, BLOCKED USERS, CHAT OPTIONS, PHOTO VIEW & CONFIRM MODALS ── */}
       <dialog id="dlg-un" aria-label="Change username">
         <div className="dlg-h"><h2>Change Username</h2></div>
         <div className="dlg-b">
@@ -4290,7 +4698,7 @@ export default function App() {
         <div className="dlg-h"><h2 id="rc-title">Chat</h2><button className="icon" id="rc-x" type="button"><svg className="ic"><use href="#i-x"/></svg></button></div>
         <div className="dlg-b">
           <button className="btn primary" id="rc-pin" type="button">Pin to Top 📌</button>
-          <button className="btn" id="rc-profile" type="button">Contact Info</button>
+          <button className="btn" id="rc-profile" type="button">Chat Settings &amp; Wallpaper</button>
           <button className="btn warn" id="rc-del" type="button">Delete Conversation</button>
           <button className="btn" id="rc-no" type="button">Cancel</button>
         </div>
@@ -4301,17 +4709,6 @@ export default function App() {
         <div className="dlg-b">
           <button className="btn warn" id="dm-all" type="button">Unsend for Everyone</button>
           <button className="btn" id="dm-no" type="button">Cancel</button>
-        </div>
-      </dialog>
-
-      <dialog id="dlg-send" aria-label="Send Photo">
-        <div className="dlg-h"><h2>Send Photo</h2><button className="icon" id="snd-x" type="button"><svg className="ic"><use href="#i-x"/></svg></button></div>
-        <div className="dlg-b">
-          <img id="snd-img" alt="Preview" style={{ width: '100%', maxHeight: '260px', objectFit: 'contain', borderRadius: '14px' }} />
-          <div style={{ display: 'flex', gap: '8px' }}>
-            <input id="snd-cap" placeholder="Add a caption…" style={{ flex: 1 }} />
-            <button className="btn primary" id="snd-go" type="button">Send</button>
-          </div>
         </div>
       </dialog>
 
