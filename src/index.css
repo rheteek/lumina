@@ -1,4 +1,4 @@
-/* ═══ ORBIA — SMOOTH HYBRID APPLE iMESSAGE UI (LIGHT & DARK ADAPTIVE) ═══ */
+/* ═══ ORBIA — APPLE iOS 26 MESSAGES CLONE + SILVER AVATARS + NEON PURPLE ONLINE RING ═══ */
 *, *::before, *::after {
   box-sizing: border-box;
   -webkit-tap-highlight-color: transparent;
@@ -98,6 +98,7 @@ button, input, textarea, select {
 
 .scroll {
   overflow-y: auto;
+  overflow-x: hidden;
   -webkit-overflow-scrolling: touch;
   scroll-behavior: smooth;
 }
@@ -347,7 +348,7 @@ button, input, textarea, select {
   to { opacity: 1; transform: translateY(0); }
 }
 
-/* ── 1. APPLE iMESSAGE LIST HEADER & FILTER PILLS ── */
+/* ── 1. APPLE iOS 26 MESSAGES LIST HEADER & FILTER PILLS ── */
 .imsg-top-utility {
   display: flex;
   align-items: center;
@@ -473,7 +474,7 @@ html[data-theme="dark"] .imsg-nfc-pill {
   color: #FFFFFF;
 }
 
-/* ── Avatars & ONLY Purple Ring When Online (.online-glow / .heart-glow) ── */
+/* ── 2. SILVER METALLIC PROFILE AVATARS & VIVID NEON PURPLE ONLINE RING ── */
 .avw {
   position: relative;
   width: var(--s, 48px);
@@ -487,14 +488,39 @@ html[data-theme="dark"] .imsg-nfc-pill {
   width: 100%;
   height: 100%;
   border-radius: 50%;
-  background: hsl(var(--h, 255) 62% 44%);
-  color: #fff;
+  /* Brushed Apple Metallic Silver Profile Icon! */
+  background: linear-gradient(180deg, #D8DCE3 0%, #9FA6B2 52%, #717885 100%);
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  color: #FFFFFF;
   font-weight: 700;
-  font-size: calc(var(--s, 48px) * 0.36);
+  font-size: calc(var(--s, 48px) * 0.34);
   display: grid;
   place-items: center;
   overflow: hidden;
-  transition: box-shadow 0.22s;
+  position: relative;
+  z-index: 1;
+}
+.silver-ic-wrap {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  display: grid;
+  place-items: center;
+}
+.silver-person-svg {
+  width: 72%;
+  height: 72%;
+  color: rgba(255, 255, 255, 0.88);
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.18));
+}
+.silver-init {
+  position: absolute;
+  bottom: 14%;
+  font-size: calc(var(--s, 48px) * 0.2);
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  color: #4B5563;
+  display: none;
 }
 .avw .av img {
   width: 100%;
@@ -506,12 +532,41 @@ html[data-theme="dark"] .imsg-nfc-pill {
   display: none !important;
 }
 
-.avw.on .av,
-.avw.online-glow .av,
-#c-av.online-glow .avw .av,
-#c-av.heart-glow .avw .av,
-.up-av-wrap.online-glow .avw .av {
-  box-shadow: 0 0 0 2.5px var(--purple-ring), 0 0 15px rgba(168, 85, 247, 0.72) !important;
+/* VIVID NEON PURPLE ONLINE RING — Separated from Profile Image so it NEVER fades! */
+.avw.on::after,
+.avw.online-glow::after,
+#c-av.online-glow .avw::after,
+#c-av.heart-glow .avw::after,
+.up-av-wrap.online-glow .avw::after {
+  content: "";
+  position: absolute;
+  inset: -3.5px;
+  border-radius: 50%;
+  border: 2.4px solid #F3E8FF;
+  box-shadow:
+    inset 0 0 0 1.6px var(--bg),
+    0 0 6px 1.5px #D8B4FE,
+    0 0 14px 3.5px #A855F7,
+    0 0 26px 6px rgba(168, 85, 247, 0.85);
+  pointer-events: none;
+  z-index: 3;
+  animation: neonRingPulse 2.4s infinite ease-in-out;
+}
+@keyframes neonRingPulse {
+  0%, 100% {
+    box-shadow:
+      inset 0 0 0 1.6px var(--bg),
+      0 0 6px 1.5px #D8B4FE,
+      0 0 14px 3.5px #A855F7,
+      0 0 24px 5px rgba(168, 85, 247, 0.82);
+  }
+  50% {
+    box-shadow:
+      inset 0 0 0 1.6px var(--bg),
+      0 0 9px 2px #F3E8FF,
+      0 0 20px 5px #C084FC,
+      0 0 32px 8px rgba(168, 85, 247, 0.96);
+  }
 }
 
 .grp-stack-wrap {
@@ -524,8 +579,8 @@ html[data-theme="dark"] .imsg-nfc-pill {
   width: 68%;
   height: 68%;
   border-radius: 50%;
-  background: #64748B;
-  color: #E2E8F0;
+  background: linear-gradient(180deg, #CBD5E1 0%, #94A3B8 100%);
+  color: #FFFFFF;
   display: grid;
   place-items: center;
 }
@@ -537,7 +592,7 @@ html[data-theme="dark"] .imsg-nfc-pill {
   width: 72%;
   height: 72%;
   border-radius: 50%;
-  background: #475569;
+  background: linear-gradient(180deg, #94A3B8 0%, #64748B 100%);
   border: 2px solid var(--bg);
   color: #FFFFFF;
   display: grid;
@@ -553,7 +608,7 @@ html[data-theme="dark"] .imsg-nfc-pill {
 .imsg-row {
   display: flex;
   align-items: center;
-  gap: 13px;
+  gap: 14px;
   padding: 11px 18px;
   cursor: pointer;
   position: relative;
@@ -562,7 +617,7 @@ html[data-theme="dark"] .imsg-nfc-pill {
 .imsg-row::after {
   content: "";
   position: absolute;
-  left: 85px;
+  left: 86px;
   right: 16px;
   bottom: 0;
   height: 0.5px;
@@ -572,6 +627,34 @@ html[data-theme="dark"] .imsg-nfc-pill {
 .imsg-row.active {
   background: rgba(120, 120, 128, 0.14);
 }
+/* Calls Tab Recents Row — Do NOT open chat on click */
+.ios-call-recents-row {
+  cursor: default !important;
+}
+.ios-call-recents-row:hover {
+  background: transparent !important;
+}
+.ios-call-sub {
+  display: inline-flex;
+  align-items: center;
+}
+.ios-call-round-act {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  border: 0.5px solid var(--line);
+  background: var(--raised);
+  color: #007AFF;
+  display: inline-grid;
+  place-items: center;
+  cursor: pointer;
+  transition: transform 0.14s, background 0.16s;
+}
+.ios-call-round-act:active {
+  transform: scale(0.9);
+  background: rgba(0, 122, 255, 0.16);
+}
+
 .imsg-row-del-circle {
   width: 24px;
   height: 24px;
@@ -724,7 +807,7 @@ html[data-theme="light"] #nav {
   border: 1.5px solid var(--bg);
 }
 
-/* ── 2. APPLE iMESSAGE CONVERSATION VIEW (#conv) & ADAPTIVE CHAT BACKGROUNDS ── */
+/* ── 3. APPLE iOS 26 CONVERSATION VIEW (#conv) & ADAPTIVE CHAT BACKGROUNDS ── */
 #chat {
   height: 100dvh;
   display: flex;
@@ -758,7 +841,7 @@ html[data-theme="light"] #nav {
 }
 
 .imsg-chat-header {
-  min-height: 76px;
+  min-height: 78px;
   padding: 8px 14px;
   background: var(--chat-hdr-bg);
   backdrop-filter: blur(26px);
@@ -789,7 +872,7 @@ html[data-theme="light"] #nav {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 4px;
+  gap: 5px;
   text-align: center;
 }
 #c-name {
@@ -822,6 +905,24 @@ html[data-theme="light"] #nav {
 .imsg-hdr-btn .ic {
   width: 23px;
   height: 23px;
+}
+
+.inchat-search-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  background: var(--raised);
+  border-bottom: 0.5px solid var(--line);
+}
+.inchat-search-bar input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font-size: 14.5px;
+  outline: none;
 }
 
 /* Pin Bar (#pin-bar) */
@@ -857,7 +958,6 @@ html[data-theme="light"] #nav {
   transition: background 0.28s ease;
 }
 
-/* Dark Theme Chat Background Presets */
 html[data-theme="dark"] #msgs[data-chat-bg="orbia"] {
   background: radial-gradient(circle at 80% 18%, rgba(168, 85, 247, 0.25), transparent 52%),
               radial-gradient(circle at 20% 82%, rgba(10, 132, 255, 0.2), transparent 55%),
@@ -890,7 +990,6 @@ html[data-theme="dark"] #msgs[data-chat-bg="cosmos"] {
   background-position: 0 0, 18px 18px;
 }
 
-/* Light Theme Chat Background Presets */
 html[data-theme="light"] #msgs[data-chat-bg="orbia"] {
   background: radial-gradient(circle at 80% 18%, rgba(168, 85, 247, 0.16), transparent 52%),
               radial-gradient(circle at 20% 82%, rgba(10, 132, 255, 0.14), transparent 55%),
@@ -938,11 +1037,12 @@ html[data-theme="light"] #msgs[data-chat-bg="cosmos"] {
   font-weight: 600;
 }
 
-/* ── Message Rows, Apple iMessage Media Cards & Tap-to-Action Bubbles ── */
+/* ── Message Rows, Apple Call History Card & Zero Emoji/Text Overflow Bubbles ── */
 .m {
   display: flex;
   align-items: center;
   width: 100%;
+  min-width: 0;
   animation: msgPopIn 0.18s cubic-bezier(0.22, 1, 0.36, 1);
 }
 @keyframes msgPopIn {
@@ -952,14 +1052,62 @@ html[data-theme="light"] #msgs[data-chat-bg="cosmos"] {
 .m.them { justify-content: flex-start; }
 .m.me { justify-content: flex-end; }
 
+/* Apple iOS Call History Card inside Chat (#msgs .ios-call-chat-card) */
+.ios-call-chat-card {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  border-radius: 18px;
+  background: var(--raised);
+  border: 0.5px solid var(--line);
+  color: var(--text);
+  max-width: 268px;
+  cursor: pointer;
+  transition: transform 0.14s;
+}
+.ios-call-chat-card:active {
+  transform: scale(0.97);
+}
+.ios-call-ic-badge {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: rgba(0, 122, 255, 0.16);
+  color: #007AFF;
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+.ios-call-ic-badge.missed {
+  background: rgba(255, 59, 48, 0.16);
+  color: #FF3B30;
+}
+.ios-call-card-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.ios-call-card-body strong {
+  font-size: 14.5px;
+  font-weight: 700;
+}
+.ios-call-card-body small {
+  font-size: 12px;
+  color: var(--muted);
+}
+
 .m .bub {
   position: relative;
-  max-width: 78%;
+  max-width: min(78%, 420px);
+  min-width: 0;
   padding: 9px 13px 7px;
   border-radius: 20px;
   font-size: 16px;
-  line-height: 1.34;
-  word-wrap: break-word;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  word-break: break-word;
   display: inline-flex;
   flex-wrap: wrap;
   align-items: flex-end;
@@ -1008,7 +1156,6 @@ html[data-theme="light"] #msgs[data-chat-bg="cosmos"] {
   display: block;
   object-fit: cover;
   cursor: pointer;
-  transition: transform 0.2s;
 }
 .m.has-media:not(.media-only) .m-txt {
   padding: 4px 10px 2px;
@@ -1046,9 +1193,16 @@ html[data-theme="light"] #msgs[data-chat-bg="cosmos"] {
   display: flex;
   flex-direction: column;
   font-size: 12.5px;
+  min-width: 0;
+  overflow: hidden;
 }
+/* Zero Emoji or Long Text Overflow inside Chat Bubble */
 .m-txt {
+  max-width: 100%;
+  min-width: 0;
   white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 .m-txt.big-heart-anim {
   font-size: 38px;
@@ -1211,7 +1365,7 @@ html[data-theme="light"] #msgs[data-chat-bg="cosmos"] {
   30% { transform: translateY(-3.5px); opacity: 1; }
 }
 
-/* ── Apple iMessage Bottom Composer Bar, Inline Image Attachment Card & Emoji Popover ── */
+/* ── Apple iOS 26 Bottom Composer Bar (Zero Emoji Overflow in Text Div!) ── */
 .imsg-composer {
   display: flex;
   align-items: flex-end;
@@ -1249,6 +1403,7 @@ html[data-theme="light"] #msgs[data-chat-bg="cosmos"] {
 .imsg-input-pill {
   flex: 1;
   min-width: 0;
+  max-width: 100%;
   min-height: 38px;
   padding: 5px 8px 5px 15px;
   border-radius: 22px;
@@ -1257,6 +1412,7 @@ html[data-theme="light"] #msgs[data-chat-bg="cosmos"] {
   display: flex;
   flex-direction: column;
   gap: 8px;
+  overflow: hidden;
   transition: border-color 0.18s;
 }
 .imsg-input-pill:focus-within {
@@ -1264,28 +1420,33 @@ html[data-theme="light"] #msgs[data-chat-bg="cosmos"] {
 }
 .imsg-input-row {
   display: flex;
-  align-items: center;
+  align-items: flex-end;
   gap: 6px;
   width: 100%;
+  min-width: 0;
 }
 .imsg-input-pill textarea {
   flex: 1;
   min-width: 0;
-  max-height: 96px;
+  max-width: 100%;
+  max-height: 92px;
   border: 0;
   background: transparent;
   color: var(--text);
   font-size: 16px;
-  line-height: 1.3;
+  line-height: 1.32;
   resize: none;
   outline: none;
   padding: 2px 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 .imsg-input-pill textarea::placeholder {
   color: var(--muted);
 }
 
-/* Apple iMessage Emoji Button inside Input Pill */
 .imsg-emoji-btn {
   width: 28px;
   height: 28px;
@@ -1309,7 +1470,6 @@ html[data-theme="light"] #msgs[data-chat-bg="cosmos"] {
   height: 21px;
 }
 
-/* Apple iMessage Inline Photo Attachment Preview Card inside Input Pill */
 .imsg-att-card {
   padding-top: 4px;
   display: flex;
@@ -1370,12 +1530,13 @@ html[data-theme="light"] #msgs[data-chat-bg="cosmos"] {
   transform: scale(0.9);
 }
 
-/* Apple iMessage Emoji Popover Tray (#emoji-popover) */
+/* Apple iMessage Emoji Popover Tray (#emoji-popover — Zero Overflow) */
 .imsg-emoji-popover {
   position: absolute;
-  right: 14px;
+  right: 12px;
+  left: auto;
   bottom: calc(64px + env(safe-area-inset-bottom, 0px));
-  width: min(92vw, 316px);
+  width: min(calc(100% - 24px), 312px);
   border-radius: 22px;
   background: var(--dlg-bg);
   backdrop-filter: blur(28px);
@@ -1384,6 +1545,7 @@ html[data-theme="light"] #msgs[data-chat-bg="cosmos"] {
   box-shadow: var(--shadow-elev);
   padding: 12px;
   z-index: 45;
+  overflow: hidden;
   animation: sheetPop 0.2s cubic-bezier(0.22, 1, 0.36, 1);
 }
 .em-pop-hdr {
@@ -1413,15 +1575,16 @@ html[data-theme="dark"] .em-heart-pulse-chip {
 }
 .em-pop-grid {
   display: grid;
-  grid-template-columns: repeat(8, 1fr);
-  gap: 4px;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 3px;
 }
 .em-cell {
   height: 34px;
+  min-width: 0;
   border: 0;
   border-radius: 10px;
   background: transparent;
-  font-size: 20px;
+  font-size: 19px;
   cursor: pointer;
   display: inline-grid;
   place-items: center;
@@ -1429,7 +1592,7 @@ html[data-theme="dark"] .em-heart-pulse-chip {
 }
 .em-cell:hover {
   background: var(--raised);
-  transform: scale(1.18);
+  transform: scale(1.15);
 }
 
 /* Mutual Heart Particles & Full-Screen Burst */
@@ -1572,11 +1735,10 @@ dialog::backdrop {
   place-items: center;
 }
 
-/* Profile Preview Card (#dlg-card) opened from NFC Radar & People list */
 .pcard-av-wrap {
   display: inline-grid;
   place-items: center;
-  padding: 4px;
+  padding: 6px;
   border-radius: 50%;
 }
 .pcard-bio {
@@ -1592,29 +1754,85 @@ dialog::backdrop {
   margin-top: 6px;
 }
 
-/* ── Apple iOS New Group Creation Sheet (#dlg-grp-create) ── */
-.gc-ios-hero {
+/* ── 4. AUTHENTIC APPLE iOS 26 NEW GROUP SHEET WITH "To:" RECIPIENT BAR (#dlg-grp-create) ── */
+.ios-to-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 9px 16px;
+  background: var(--raised);
+  border-bottom: 0.5px solid var(--line);
+}
+.ios-to-lbl {
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--muted);
+}
+.ios-to-chips {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.ios-to-token {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 9px;
+  border-radius: 999px;
+  background: rgba(0, 122, 255, 0.16);
+  color: #007AFF;
+  font-size: 13.5px;
+  font-weight: 600;
+}
+.ios-to-token button {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  padding: 0;
+  font-size: 11px;
+  cursor: pointer;
+}
+.ios-to-bar input {
+  flex: 1;
+  min-width: 110px;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font-size: 15px;
+  outline: none;
+}
+.ios-grp-identity-card {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 14px;
+  border-radius: 16px;
+  background: var(--raised);
+  border: 0.5px solid var(--line);
+}
+.ios-grp-id-inputs {
+  flex: 1;
+  min-width: 0;
   display: flex;
   flex-direction: column;
-  align-items: center;
   gap: 6px;
-  padding: 4px 0;
 }
-.gc-photo-hint {
-  font-size: 12px;
-  color: #007AFF;
-  font-weight: 600;
+.ios-grp-id-inputs input {
+  width: 100%;
+  border: 0;
+  border-bottom: 0.5px solid var(--line);
+  background: transparent;
+  color: var(--text);
+  padding: 5px 0;
+  font-size: 15px;
+  outline: none;
 }
-.gc-ios-inputs .field {
-  min-height: 44px;
-}
-.gc-ios-inputs .field span {
-  font-size: 14.5px;
-  font-weight: 600;
-  min-width: 96px;
-}
-.gc-ios-inputs .field input {
-  text-align: left;
+.ios-grp-id-inputs input:last-child {
+  border-bottom: 0;
+  font-size: 13.5px;
+  color: var(--muted);
 }
 .gc-members-box {
   max-height: 220px;
@@ -1654,19 +1872,27 @@ dialog::backdrop {
   color: #FFFFFF;
 }
 
-/* ── Apple iOS 18 Call & FaceTime Video Call Modal (#dlg-call) ── */
+/* ── 5. FULL-PAGE APPLE iOS 26 CALL & FACETIME VIDEO CALL SCREEN (#dlg-call) ── */
 #dlg-call {
-  width: min(95vw, 412px);
-  border-radius: 34px;
-  background: #090A10;
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100dvh;
+  max-width: 100vw;
+  max-height: 100dvh;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  background: #08090F;
   color: #FFFFFF;
-  border: 1px solid rgba(255, 255, 255, 0.16);
   overflow: hidden;
+  z-index: 250;
 }
 .call-stage {
   position: relative;
-  min-height: 520px;
-  padding: 32px 22px 26px;
+  width: 100%;
+  height: 100dvh;
+  padding: calc(36px + env(safe-area-inset-top, 0px)) 24px calc(36px + env(safe-area-inset-bottom, 0px));
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -1676,11 +1902,11 @@ dialog::backdrop {
 }
 .call-ambient-bg {
   position: absolute;
-  inset: -35px;
+  inset: -45px;
   background-size: cover;
   background-position: center;
-  filter: blur(48px) saturate(180%) brightness(0.42);
-  opacity: 0.85;
+  filter: blur(55px) saturate(190%) brightness(0.42);
+  opacity: 0.9;
   z-index: 0;
   pointer-events: none;
 }
@@ -1694,14 +1920,14 @@ dialog::backdrop {
 }
 .call-local-pip {
   position: absolute;
-  top: 20px;
-  right: 18px;
-  width: 106px;
-  height: 150px;
-  border-radius: 20px;
+  top: calc(24px + env(safe-area-inset-top, 0px));
+  right: 20px;
+  width: 114px;
+  height: 162px;
+  border-radius: 22px;
   overflow: hidden;
-  border: 1.5px solid rgba(255, 255, 255, 0.32);
-  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.5);
+  border: 1.5px solid rgba(255, 255, 255, 0.34);
+  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.55);
   background: #000;
   z-index: 4;
 }
@@ -1718,24 +1944,24 @@ dialog::backdrop {
 }
 .call-e2e-pill {
   display: inline-block;
-  padding: 4px 12px;
+  padding: 5px 14px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.12);
-  backdrop-filter: blur(12px);
-  font-size: 11.5px;
+  background: rgba(255, 255, 255, 0.14);
+  backdrop-filter: blur(14px);
+  font-size: 12px;
   font-weight: 600;
-  color: rgba(255, 255, 255, 0.82);
+  color: rgba(255, 255, 255, 0.86);
 }
 .call-peer-name {
-  font-size: 30px;
+  font-size: 34px;
   font-weight: 800;
   letter-spacing: -0.025em;
-  margin-top: 8px;
+  margin-top: 10px;
   color: #FFFFFF;
 }
 .call-state-txt {
-  font-size: 15px;
-  color: rgba(255, 255, 255, 0.78);
+  font-size: 16px;
+  color: rgba(255, 255, 255, 0.8);
   margin-top: 4px;
   font-weight: 600;
 }
@@ -1743,14 +1969,14 @@ dialog::backdrop {
   position: relative;
   display: grid;
   place-items: center;
-  margin: 18px 0;
+  margin: auto 0;
 }
 .call-pulse-ring {
   position: absolute;
-  width: 132px;
-  height: 132px;
+  width: 138px;
+  height: 138px;
   border-radius: 50%;
-  border: 2px solid rgba(168, 85, 247, 0.55);
+  border: 2px solid rgba(192, 132, 252, 0.65);
   animation: iosCallSonar 2.6s infinite ease-out;
   pointer-events: none;
 }
@@ -1759,34 +1985,34 @@ dialog::backdrop {
 }
 @keyframes iosCallSonar {
   0% { transform: scale(0.95); opacity: 0.9; }
-  100% { transform: scale(1.75); opacity: 0; }
+  100% { transform: scale(1.85); opacity: 0; }
 }
 .call-incoming-row {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 72px;
-  padding-bottom: 6px;
+  gap: 88px;
+  padding-bottom: 12px;
 }
 .call-inc-action {
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 8px;
-  font-size: 13px;
+  font-size: 13.5px;
   font-weight: 600;
-  color: rgba(255, 255, 255, 0.9);
+  color: rgba(255, 255, 255, 0.92);
 }
 .call-big-circle {
-  width: 68px;
-  height: 68px;
+  width: 72px;
+  height: 72px;
   border-radius: 50%;
   border: 0;
   color: #fff;
   display: inline-grid;
   place-items: center;
   cursor: pointer;
-  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.4);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.45);
   transition: transform 0.15s;
 }
 .call-big-circle:active {
@@ -1799,13 +2025,13 @@ dialog::backdrop {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 14px;
-  padding: 12px 18px;
-  border-radius: 36px;
-  background: rgba(34, 34, 38, 0.76);
-  backdrop-filter: blur(30px);
-  -webkit-backdrop-filter: blur(30px);
-  border: 0.5px solid rgba(255, 255, 255, 0.16);
+  gap: 16px;
+  padding: 14px 22px;
+  border-radius: 42px;
+  background: rgba(34, 34, 38, 0.78);
+  backdrop-filter: blur(32px);
+  -webkit-backdrop-filter: blur(32px);
+  border: 0.5px solid rgba(255, 255, 255, 0.18);
 }
 .call-ctrl-btn {
   border: 0;
@@ -1814,14 +2040,14 @@ dialog::backdrop {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 5px;
-  font-size: 11px;
+  gap: 6px;
+  font-size: 11.5px;
   font-weight: 600;
   cursor: pointer;
 }
 .call-ctrl-circle {
-  width: 52px;
-  height: 52px;
+  width: 56px;
+  height: 56px;
   border-radius: 50%;
   background: rgba(255, 255, 255, 0.16);
   color: #FFFFFF;
@@ -1922,8 +2148,13 @@ dialog::backdrop {
   gap: 6px;
   cursor: pointer;
 }
-.connect-center-ring .avw .av {
-  box-shadow: 0 0 0 3px #A855F7, 0 0 24px rgba(168, 85, 247, 0.85) !important;
+.connect-center-ring .avw::after {
+  content: "";
+  position: absolute;
+  inset: -4px;
+  border-radius: 50%;
+  border: 2.5px solid #F3E8FF;
+  box-shadow: 0 0 10px 2px #C084FC, 0 0 24px 6px rgba(168, 85, 247, 0.9);
 }
 .orbit-peer-node {
   position: absolute;
@@ -1935,7 +2166,7 @@ dialog::backdrop {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 2px;
+  gap: 3px;
   cursor: pointer;
   z-index: 6;
   animation: orbitNodePop 0.45s cubic-bezier(0.34, 1.56, 0.64, 1) backwards;
@@ -1961,7 +2192,7 @@ dialog::backdrop {
   to { opacity: 1; scale: 1; }
 }
 
-/* ── Settings, Compact Inline Theme Switcher & Bottom Version Footer ── */
+/* ── 6. APPLE iOS 26 SETTINGS PAGE (#v-profile) & CHAT SETTINGS PAGE (#v-user-profile) ── */
 .pad { padding: 12px 16px; }
 .sec {
   font-size: 12px;
@@ -1992,46 +2223,95 @@ dialog::backdrop {
   border: 1px solid rgba(255, 69, 58, 0.35);
   color: var(--danger);
 }
-.imsg-settings-hero {
+
+/* Apple iOS Settings Top Profile / Apple ID Card */
+.ios-appleid-card {
+  background: var(--raised);
+  border-radius: 16px;
+  border: 0.5px solid var(--line);
+  padding: 14px 16px;
+  margin-bottom: 14px;
+}
+.ios-appleid-main {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.ios-appleid-info {
+  flex: 1;
+  min-width: 0;
   display: flex;
   flex-direction: column;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 0 14px;
+  gap: 2px;
 }
+.ios-appleid-links {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 4px;
+}
+.ios-appleid-links .link {
+  padding: 0;
+  font-size: 13px;
+}
+
 .avbtn {
   position: relative;
   border: 0;
   background: transparent;
   padding: 0;
   cursor: pointer;
+  flex: none;
 }
 .avbtn .cam {
   position: absolute;
-  right: 0;
-  bottom: 0;
-  width: 26px;
-  height: 26px;
+  right: -2px;
+  bottom: -2px;
+  width: 24px;
+  height: 24px;
   border-radius: 50%;
   background: #0A84FF;
   color: #fff;
   display: grid;
   place-items: center;
+  z-index: 4;
+  border: 2px solid var(--bg);
 }
-.avbtn .cam .ic { width: 14px; height: 14px; }
+.avbtn .cam .ic { width: 13px; height: 13px; }
 .pf-name-big { font-size: 20px; font-weight: 800; display: inline-flex; align-items: center; }
-.pf-hero-un { font-size: 14px; color: var(--muted); }
+.pf-hero-un { font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pf-sec-title {
   font-size: 12px;
   font-weight: 700;
   color: var(--muted);
-  margin: 14px 4px 6px;
+  margin: 14px 12px 6px;
 }
 .group {
   background: var(--raised);
   border-radius: 16px;
   overflow: hidden;
   border: 0.5px solid var(--line);
+}
+
+/* iOS Settings Squircle Row Icons */
+.ios-row-lhs {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.ios-sq-ic {
+  width: 29px;
+  height: 29px;
+  border-radius: 7px;
+  color: #FFFFFF;
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+}
+.ios-sq-ic .ic {
+  width: 17px;
+  height: 17px;
 }
 
 /* Sleek Compact Inline Theme Switcher (.theme-seg-inline) */
@@ -2062,7 +2342,7 @@ dialog::backdrop {
 
 .field, .row-btn, .toggle {
   width: 100%;
-  min-height: 46px;
+  min-height: 48px;
   padding: 9px 14px;
   border: 0;
   border-bottom: 0.5px solid var(--line);
@@ -2077,17 +2357,25 @@ dialog::backdrop {
 .group > *:last-child { border-bottom: 0; }
 .field input {
   flex: 1;
+  min-width: 0;
   border: 0;
   background: transparent;
   color: var(--text);
   text-align: right;
   outline: none;
 }
-.field .val { color: var(--muted); font-size: 14.5px; }
+.field .val {
+  color: var(--muted);
+  font-size: 14.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .row-btn { cursor: pointer; }
 .row-btn.danger { color: var(--danger); }
 .toggle { cursor: pointer; }
 .toggle span { display: flex; flex-direction: column; gap: 2px; font-size: 15px; font-weight: 600; }
+.toggle .ios-row-lhs { flex-direction: row !important; align-items: center; }
 .toggle small { font-size: 12px; color: var(--muted); font-weight: 400; }
 .toggle input { display: none; }
 .toggle i {
@@ -2110,7 +2398,7 @@ dialog::backdrop {
   background: #fff;
   transition: transform 0.2s;
 }
-.toggle input:checked + i { background: #A855F7; }
+.toggle input:checked + i { background: #34C759; }
 .toggle input:checked + i::after { transform: translateX(18px); }
 
 .settings-version-footer {
@@ -2122,17 +2410,19 @@ dialog::backdrop {
   color: var(--muted);
 }
 
-/* ── Chat Settings / Contact Info Sheet (#v-user-profile) & Chat Background Swatches ── */
+/* ── Apple iOS 26 Chat Settings / Contact Info Page (#v-user-profile) ── */
 #v-user-profile {
   position: fixed;
   inset: 0;
-  background: var(--bg);
+  background: var(--panel);
   z-index: 80;
   overflow-y: auto;
   padding: 0 16px 48px;
   animation: pageFadeIn 0.22s cubic-bezier(0.22, 1, 0.36, 1);
 }
 .up-topbar {
+  max-width: 480px;
+  margin: 0 auto;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -2143,42 +2433,48 @@ dialog::backdrop {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   padding: 8px 0 14px;
 }
-.up-name { font-size: 22px; font-weight: 800; display: inline-flex; align-items: center; }
+.up-name { font-size: 24px; font-weight: 800; display: inline-flex; align-items: center; }
 .up-un { font-size: 14px; color: var(--muted); }
-.cognito-cs-actions {
-  display: flex;
-  justify-content: center;
-  gap: 24px;
-  margin-bottom: 16px;
+
+/* Apple iOS Contact Info Action Tiles (audio | video | search) */
+.ios-contact-tiles {
+  max-width: 480px;
+  margin: 0 auto 18px;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
 }
-.cognito-cs-circle-btn {
-  border: 0;
-  background: transparent;
-  color: #0A84FF;
+.ios-contact-tile {
+  height: 62px;
+  border-radius: 14px;
+  border: 0.5px solid var(--line);
+  background: var(--raised);
+  color: #007AFF;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 6px;
+  justify-content: center;
+  gap: 5px;
   font-size: 12px;
   font-weight: 600;
   cursor: pointer;
+  transition: transform 0.14s, background 0.16s;
 }
-.cognito-cs-circle {
-  width: 48px;
-  height: 48px;
-  border-radius: 50%;
-  background: var(--raised);
-  border: 0.5px solid var(--line);
-  display: grid;
-  place-items: center;
+.ios-contact-tile:active {
+  transform: scale(0.96);
 }
+.ios-contact-tile .ic {
+  width: 22px;
+  height: 22px;
+}
+
 .up-sec-hdr {
   max-width: 480px;
   margin: 12px auto 6px;
-  padding: 0 4px;
+  padding: 0 8px;
   font-size: 11.5px;
   font-weight: 700;
   color: var(--muted);
@@ -2207,6 +2503,19 @@ dialog::backdrop {
 }
 .up-card > *:last-child { border-bottom: 0; }
 .up-opt-body { flex: 1; text-align: left; }
+
+.up-shared-media-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+.up-shared-thumb {
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  object-fit: cover;
+  border-radius: 10px;
+  cursor: pointer;
+}
 
 /* Chat Background Picker Grid in Chat Settings (#up-bg-grid) */
 .up-bg-grid {
@@ -2250,24 +2559,12 @@ dialog::backdrop {
   box-shadow: 0 0 0 2px rgba(0, 122, 255, 0.28);
   transform: scale(1.03);
 }
-.sw-default {
-  background: linear-gradient(135deg, #121216 50%, #F2F2F7 50%);
-}
-.sw-orbia {
-  background: linear-gradient(135deg, #2E1065 0%, #7E22CE 55%, #C084FC 100%);
-}
-.sw-ocean {
-  background: linear-gradient(135deg, #082F49 0%, #0284C7 55%, #7DD3FC 100%);
-}
-.sw-aurora {
-  background: linear-gradient(135deg, #064E3B 0%, #10B981 55%, #A7F3D0 100%);
-}
-.sw-sunset {
-  background: linear-gradient(135deg, #4C0519 0%, #E11D48 55%, #FDA4AF 100%);
-}
-.sw-alpine {
-  background: linear-gradient(180deg, #0F172A 0%, #334155 55%, #94A3B8 100%);
-}
+.sw-default { background: linear-gradient(135deg, #121216 50%, #F2F2F7 50%); }
+.sw-orbia { background: linear-gradient(135deg, #2E1065 0%, #7E22CE 55%, #C084FC 100%); }
+.sw-ocean { background: linear-gradient(135deg, #082F49 0%, #0284C7 55%, #7DD3FC 100%); }
+.sw-aurora { background: linear-gradient(135deg, #064E3B 0%, #10B981 55%, #A7F3D0 100%); }
+.sw-sunset { background: linear-gradient(135deg, #4C0519 0%, #E11D48 55%, #FDA4AF 100%); }
+.sw-alpine { background: linear-gradient(180deg, #0F172A 0%, #334155 55%, #94A3B8 100%); }
 .sw-cosmos {
   background-color: #0F172A;
   background-image: radial-gradient(rgba(255, 255, 255, 0.5) 1px, transparent 1px);
