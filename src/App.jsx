@@ -54,11 +54,11 @@ function bootOrbiaEngine() {
 
   const APP_NAME = 'Orbia';
   const APP_VERSION_CODE = (window.CognitoAndroid && typeof window.CognitoAndroid.getVersionCode === 'function')
-    ? (Number(window.CognitoAndroid.getVersionCode()) || 11)
-    : 11;
+    ? (Number(window.CognitoAndroid.getVersionCode()) || 12)
+    : 12;
   const APP_VERSION_NAME = (window.CognitoAndroid && typeof window.CognitoAndroid.getVersionName === 'function')
-    ? String(window.CognitoAndroid.getVersionName() || '3.9.0')
-    : '3.9.0';
+    ? String(window.CognitoAndroid.getVersionName() || '4.0.0')
+    : '4.0.0';
 
   const $  = (sel, root = document) => root ? root.querySelector(sel) : null;
   const $$ = (sel, root = document) => root ? Array.from(root.querySelectorAll(sel)) : [];
@@ -72,7 +72,7 @@ function bootOrbiaEngine() {
     set(k, v) { try { if (v == null || v === '') localStorage.removeItem(k); else localStorage.setItem(k, String(v)); } catch {} }
   };
 
-  /* ═══ Core State & Hoisted Variables (Zero TDZ Risk) ═══ */
+  /* ═══ Core State & Hoisted Variables ═══ */
   const UN_RE = /^[a-z0-9_.]{3,20}$/;
   const CALL_PREFIX = '__COGNITO_CALL__:';
   let serverOffset = 0;
@@ -92,6 +92,7 @@ function bootOrbiaEngine() {
     chatQ: '',
     inChatSearchQ: '',
     fq: '',
+    liquidGlass: store.get('cognito.liquidGlass') === '1',
     users: new Map(),
     photos: new Map(),
     presence: new Map(),
@@ -127,7 +128,7 @@ function bootOrbiaEngine() {
   let callRingInt = 0;
   const handledCallIds = new Set();
 
-  /* ═══ 1. Sleek Inline Theme Switcher: System / Light / Dark (#pf-theme-seg) ═══ */
+  /* ═══ 1. Top-Right Click-to-Change Theme Button in Settings (#pf-top-theme-btn) + Wallpaper & Liquid Glass Sync ═══ */
   const sysDarkMql = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : { matches: true };
   let themePref = store.get('cognito.themePref') || 'dark';
 
@@ -137,8 +138,8 @@ function bootOrbiaEngine() {
   }
 
   function getChatWallpaperForPeer(peerUid) {
-    if (!peerUid) return S.chatBgs.get('default') || 'default';
-    return S.chatBgs.get(peerUid) || S.chatBgs.get('default') || 'default';
+    if (!peerUid) return S.chatBgs.get('default') || 'aurora-auto';
+    return S.chatBgs.get(peerUid) || S.chatBgs.get('default') || 'aurora-auto';
   }
 
   function syncWallpaperSwatchesUI(peerUid) {
@@ -151,67 +152,101 @@ function bootOrbiaEngine() {
         btn.classList.toggle('on', curBg === id);
       }
     });
+    const lgBtn = $('#up-liquid-glass-btn');
+    if (lgBtn) {
+      lgBtn.classList.toggle('on', !!S.liquidGlass);
+      const st = $('#up-liquid-glass-state');
+      if (st) st.textContent = S.liquidGlass ? 'On' : 'Off';
+    }
   }
 
   function applyActiveChatWallpaper() {
     const msgsEl = $('#msgs');
+    const convEl = $('#conv');
     if (!msgsEl) return;
     const peerUid = S.cur && S.cur.uid ? S.cur.uid : null;
-    const bgVal = getChatWallpaperForPeer(peerUid);
+    const rawBg = getChatWallpaperForPeer(peerUid);
+    const effectiveTheme = resolveEffectiveTheme(themePref);
+
+    let resolvedBg = rawBg;
+    if (rawBg === 'aurora-auto') {
+      resolvedBg = effectiveTheme === 'light' ? 'aurora-light' : 'aurora-dark';
+    } else if (rawBg === 'halloween-auto') {
+      resolvedBg = effectiveTheme === 'light' ? 'halloween-light' : 'halloween-dark';
+    }
+
     msgsEl.removeAttribute('data-chat-bg');
     msgsEl.style.backgroundImage = '';
-    if (!bgVal || bgVal === 'default') {
+    if (convEl) convEl.setAttribute('data-chat-bg', resolvedBg);
+
+    if (!resolvedBg || resolvedBg === 'default') {
       msgsEl.setAttribute('data-chat-bg', 'default');
-    } else if (bgVal.startsWith('data:image/') || bgVal.startsWith('https://')) {
+    } else if (resolvedBg.startsWith('data:image/') || resolvedBg.startsWith('https://')) {
       msgsEl.setAttribute('data-chat-bg', 'custom');
-      msgsEl.style.backgroundImage = `url("${bgVal}")`;
+      msgsEl.style.backgroundImage = `url("${resolvedBg}")`;
     } else {
-      msgsEl.setAttribute('data-chat-bg', bgVal);
+      msgsEl.setAttribute('data-chat-bg', resolvedBg);
     }
+
+    msgsEl.setAttribute('data-liquid-glass', S.liquidGlass ? '1' : '0');
+    if (convEl) convEl.setAttribute('data-liquid-glass', S.liquidGlass ? '1' : '0');
     syncWallpaperSwatchesUI(peerUid);
   }
 
   function setChatWallpaperForPeer(peerUid, bgVal) {
     if (!S.me) return;
     const targetKey = peerUid || (S.cur && S.cur.uid) || 'default';
-    if (!bgVal || bgVal === 'default') {
-      S.chatBgs.set(targetKey, 'default');
-      S.chatBgs.set('default', 'default');
-    } else {
-      S.chatBgs.set(targetKey, bgVal);
-      S.chatBgs.set('default', bgVal);
-    }
+    const nextVal = bgVal || 'aurora-auto';
+    S.chatBgs.set(targetKey, nextVal);
+    S.chatBgs.set('default', nextVal);
     saveChatBgs();
-    if (!bgVal.startsWith('data:image/')) {
-      db.ref('settings/' + S.me.uid + '/chatBgs/' + targetKey).set(bgVal || 'default').catch(() => {});
-      db.ref('settings/' + S.me.uid + '/chatBgs/default').set(bgVal || 'default').catch(() => {});
+    if (!nextVal.startsWith('data:image/')) {
+      db.ref('settings/' + S.me.uid + '/chatBgs/' + targetKey).set(nextVal).catch(() => {});
+      db.ref('settings/' + S.me.uid + '/chatBgs/default').set(nextVal).catch(() => {});
     }
     applyActiveChatWallpaper();
   }
 
+  function toggleLiquidGlassBubbles() {
+    S.liquidGlass = !S.liquidGlass;
+    store.set('cognito.liquidGlass', S.liquidGlass ? '1' : '0');
+    if (S.me) {
+      db.ref('settings/' + S.me.uid + '/liquidGlass').set(S.liquidGlass ? true : false).catch(() => {});
+    }
+    applyActiveChatWallpaper();
+    toast(S.liquidGlass ? 'Liquid Glass bubbles enabled ✨' : 'Standard matched bubbles enabled');
+  }
+
+  function updateTopRightThemeButtonUI() {
+    const btn = $('#pf-top-theme-btn');
+    if (!btn) return;
+    const effective = resolveEffectiveTheme(themePref);
+    const isLight = effective === 'light';
+    btn.innerHTML = isLight
+      ? `<svg class="ic" style="width:17px;height:17px"><use href="#i-sun"/></svg><span>Light</span>`
+      : `<svg class="ic" style="width:17px;height:17px"><use href="#i-moon"/></svg><span>Dark</span>`;
+    btn.title = 'Click to switch theme (Dark / Light)';
+  }
+
   function applyThemePref(pref) {
-    themePref = (pref === 'system' || pref === 'light' || pref === 'dark') ? pref : 'dark';
+    themePref = (pref === 'light' || pref === 'dark' || pref === 'system') ? pref : 'dark';
     store.set('cognito.themePref', themePref);
     const effective = resolveEffectiveTheme(themePref);
     document.documentElement.setAttribute('data-theme', effective);
-    $$('#pf-theme-seg .seg-btn').forEach(b => {
-      b.classList.toggle('on', b.dataset.thm === themePref);
-    });
+    updateTopRightThemeButtonUI();
     applyActiveChatWallpaper();
   }
   applyThemePref(themePref);
 
-  if (sysDarkMql && sysDarkMql.addEventListener) {
-    sysDarkMql.addEventListener('change', () => {
-      if (themePref === 'system') applyThemePref('system');
+  if ($('#pf-top-theme-btn')) {
+    $('#pf-top-theme-btn').addEventListener('click', () => {
+      triggerSingleTouchHaptic(10);
+      const curEffective = resolveEffectiveTheme(themePref);
+      const nextTheme = curEffective === 'dark' ? 'light' : 'dark';
+      applyThemePref(nextTheme);
+      toast(nextTheme === 'light' ? 'Switched to Light theme ☀️' : 'Switched to Dark theme 🌙');
     });
   }
-  $$('#pf-theme-seg .seg-btn').forEach(btn => {
-    btn.addEventListener('click', () => {
-      triggerSingleTouchHaptic(10);
-      applyThemePref(btn.dataset.thm || 'dark');
-    });
-  });
 
   /* ═══ 2. Haptic Engine (Single-Touch + 3× Mutual Heart Vibration + WebAudio Tactile Thump) ═══ */
   let hapticAudioCtx = null;
@@ -357,7 +392,7 @@ function bootOrbiaEngine() {
     console.warn('Firebase warning:', e && e.message ? e.message : e);
   }
 
-  /* ═══ 3. Accurate Presence Engine — Neon Purple Ring Only When Online ═══ */
+  /* ═══ 3. Presence Engine (No Glowing Online Ring!) ═══ */
   function isOnline(uid) {
     if (!uid || isGroup(uid)) return false;
     if (S.me && uid === S.me.uid) return true;
@@ -404,10 +439,6 @@ function bootOrbiaEngine() {
 
     clearInterval(presenceSweepTimer);
     presenceSweepTimer = setInterval(() => {
-      $$('.avw[data-uid]').forEach(w => {
-        const u = w.dataset.uid;
-        if (u && !isGroup(u)) paintAvatarNode(w, u);
-      });
       if (S.cur) {
         paintChatHeader();
         syncTypingRow();
@@ -429,7 +460,7 @@ function bootOrbiaEngine() {
   window.addEventListener('pagehide', () => { if (S.me) writeMyPresence(false); });
   window.addEventListener('beforeunload', () => { if (S.me) writeMyPresence(false); });
 
-  /* ═══ Formatting & Silver Metallic Avatar Helpers + Neon Purple Online Ring ═══ */
+  /* ═══ Formatting & Clean Grey Circle + Letter Avatar Helpers (No Glowing Ring!) ═══ */
   function firstName(n) {
     return String(n || 'Member').trim().split(/\s+/)[0] || 'Member';
   }
@@ -446,7 +477,7 @@ function bootOrbiaEngine() {
   function initials(name) {
     const parts = String(name || 'M').trim().split(/\s+/).filter(Boolean);
     if (!parts.length) return 'M';
-    if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+    if (parts.length === 1) return parts[0].slice(0, 1).toUpperCase();
     return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
   }
   function safeImgSrc(src) {
@@ -483,34 +514,27 @@ function bootOrbiaEngine() {
     return Math.floor(sec / 86400) + 'd ago';
   }
 
-  // Silver Apple iOS Default Profile & Group Icons + Outer Neon Purple Halo Ring
+  // Clean Grey Circle with Letter when there is no profile photo (No glowing online status!)
   function avw(uid, size = 48) {
     const wrap = document.createElement('span');
-    wrap.className = 'avw silver-av';
+    wrap.className = 'avw grey-letter-av';
     wrap.dataset.uid = uid || '';
     wrap.style.setProperty('--s', size + 'px');
 
     if (isGroup(uid)) {
-      wrap.classList.add('grp-stack-wrap');
       const g = S.groups.get(uid) || {};
       const gPhoto = safeImgSrc(g.photo);
+      const av = document.createElement('span');
+      av.className = 'av';
       if (gPhoto) {
-        const av = document.createElement('span');
-        av.className = 'av';
         const im = new Image();
         im.src = gPhoto;
         im.alt = g.name || 'Group';
         av.appendChild(im);
-        wrap.appendChild(av);
       } else {
-        const backBubble = document.createElement('span');
-        backBubble.className = 'grp-av-back';
-        backBubble.innerHTML = '<svg class="ic"><use href="#i-user"/></svg>';
-        const frontBubble = document.createElement('span');
-        frontBubble.className = 'grp-av-front';
-        frontBubble.innerHTML = '<svg class="ic"><use href="#i-users"/></svg>';
-        wrap.append(backBubble, frontBubble);
+        av.textContent = initials(g.name || 'G');
       }
+      wrap.appendChild(av);
       return wrap;
     }
 
@@ -530,25 +554,18 @@ function bootOrbiaEngine() {
     if (ph) {
       let img = av.querySelector('img');
       if (!img) {
-        av.innerHTML = '';
+        av.textContent = '';
         img = new Image();
         img.alt = nm;
         av.appendChild(img);
       }
       if (img.getAttribute('src') !== ph) img.src = ph;
     } else {
-      // Apple iOS Silver Profile Silhouette / Initials
       const init = initials(nm);
-      if (!av.querySelector('.silver-ic-wrap') || av.querySelector('img')) {
-        av.innerHTML = `<span class="silver-ic-wrap"><svg class="ic silver-person-svg" viewBox="0 0 24 24"><circle cx="12" cy="8.2" r="4.2" fill="currentColor" stroke="none"/><path d="M4.2 20.2c.9-4.1 3.8-6.4 7.8-6.4s6.9 2.3 7.8 6.4" fill="currentColor" stroke="none"/></svg><b class="silver-init">${init}</b></span>`;
-      } else {
-        const b = av.querySelector('.silver-init');
-        if (b && b.textContent !== init) b.textContent = init;
+      if (av.querySelector('img') || av.textContent !== init) {
+        av.textContent = init;
       }
     }
-    const on = isOnline(uid);
-    wrap.classList.toggle('on', on);
-    wrap.classList.toggle('online-glow', on);
   }
 
   function refreshAvatarsForUid(uid) {
@@ -962,6 +979,14 @@ function bootOrbiaEngine() {
       applyActiveChatWallpaper();
     });
 
+    listen(db.ref('settings/' + S.me.uid + '/liquidGlass'), 'value', s => {
+      if (s.val() != null) {
+        S.liquidGlass = !!s.val();
+        store.set('cognito.liquidGlass', S.liquidGlass ? '1' : '0');
+        applyActiveChatWallpaper();
+      }
+    });
+
     const chatsRef = db.ref('userChats/' + S.me.uid);
     const onChatIdx = s => {
       const peerId = s.key;
@@ -975,7 +1000,6 @@ function bootOrbiaEngine() {
       if (lastStr === 'Call connected' && val.from && val.from !== S.me.uid) {
         if (window.__cognitoOnRemoteCallConnected) window.__cognitoOnRemoteCallConnected(peerId);
       }
-      // Crucial for Android <-> Web Call Connection: if userChats notifies of an incoming call, inspect the call node immediately!
       if ((lastStr.startsWith('Incoming video call|') || lastStr.startsWith('Incoming voice call|')) && val.from && val.from !== S.me.uid) {
         const parts = lastStr.split('|');
         const cId = parts[1];
@@ -1010,6 +1034,7 @@ function bootOrbiaEngine() {
       watchPresence(peerId);
       if (window.__orbiaWatchContactCalls) window.__orbiaWatchContactCalls(peerId);
       paintPeople();
+      renderSearchOnlyPage();
       paintProfile();
       paintComposer();
       scheduleListRender();
@@ -1018,6 +1043,7 @@ function bootOrbiaEngine() {
     listen(contactsRef, 'child_removed', s => {
       S.contacts.delete(s.key);
       paintPeople();
+      renderSearchOnlyPage();
       paintProfile();
       paintComposer();
       scheduleListRender();
@@ -1150,16 +1176,19 @@ function bootOrbiaEngine() {
     await auth.signOut();
   }
 
-  /* ═══ Navigation & Routing (4 Tabs: Messages | Calls | People | Settings) ═══ */
+  /* ═══ Navigation & Routing (4 Pages: 1 Messages | 2 People | 3 Search Div Only | 4 Settings) ═══ */
   function showTab(t) {
     S.tab = t;
     if ($('#v-list')) $('#v-list').hidden = t !== 'chats';
-    if ($('#v-calls')) $('#v-calls').hidden = t !== 'calls';
     if ($('#v-people')) $('#v-people').hidden = t !== 'people';
+    if ($('#v-search')) $('#v-search').hidden = t !== 'search';
     if ($('#v-profile')) $('#v-profile').hidden = t !== 'me';
     $$('#nav .tab').forEach(b => b.classList.toggle('on', b.dataset.t === t));
-    if (t === 'calls') renderCallsTab();
     if (t === 'people') paintPeople();
+    if (t === 'search') {
+      renderSearchOnlyPage();
+      setTimeout(() => { if ($('#search-only-inp')) $('#search-only-inp').focus(); }, 60);
+    }
     if (t === 'me') paintProfile();
   }
 
@@ -1184,8 +1213,8 @@ function bootOrbiaEngine() {
     }
     app.dataset.view = 'list';
     if (mobile()) closeChat();
-    if (h === 'calls') { showTab('calls'); return; }
     if (h === 'people') { showTab('people'); return; }
+    if (h === 'search') { showTab('search'); return; }
     if (h === 'me' || h === 'settings') { showTab('me'); return; }
     showTab('chats');
     scheduleListRender();
@@ -1225,7 +1254,7 @@ function bootOrbiaEngine() {
     }
   }
 
-  /* ═══ Messages List (#v-list — With Permanent Delete Chat & Cleared History) ═══ */
+  /* ═══ 1. Messages List (#v-list) ═══ */
   let listRaf = 0;
   function scheduleListRender() {
     if (!listRaf) {
@@ -1297,7 +1326,7 @@ function bootOrbiaEngine() {
           ? '<strong>No unread messages</strong>You’re all caught up.'
           : (S.msgFilter === 'groups'
             ? '<strong>No group chats yet</strong>Tap the compose icon in the top right to create a group.'
-            : '<strong>No conversations yet</strong>Open People to message a friend or connect via NFC.');
+            : '<strong>No conversations yet</strong>Open People or Search to connect with friends.');
       }
       return;
     }
@@ -1321,7 +1350,7 @@ function bootOrbiaEngine() {
         row.appendChild(delBtn);
       }
 
-      row.appendChild(avw(uid, 54));
+      row.appendChild(avw(uid, 52));
 
       const body = document.createElement('div');
       body.className = 'rbody';
@@ -1498,7 +1527,7 @@ function bootOrbiaEngine() {
     toast('Chat history cleared');
   }
 
-  /* ═══ 4. Tap-on-Bubble Options Picker: React Emoji, Edit, Reply, Copy, Pin, Unsend (#picker) ═══ */
+  /* ═══ 4. Tap-on-Bubble Options Picker (#picker) ═══ */
   function openMessagePicker(key, m, anchorEl) {
     if (!S.cur || !S.me || !key || !m) return;
     triggerSingleTouchHaptic(14);
@@ -1649,7 +1678,7 @@ function bootOrbiaEngine() {
     });
   }
 
-  /* ═══ 5. Apple iOS 26 Conversation View (#conv — Neon Ring, Call History Cards, Seen/Delivered & Media Cards) ═══ */
+  /* ═══ 5. Conversation View (#conv — Hovering Translucent Profile Header & Matched/Liquid-Glass Bubbles) ═══ */
   function paintChatHeader() {
     if (!S.cur || !S.me) return;
     const uid = S.cur.uid;
@@ -1657,9 +1686,6 @@ function bootOrbiaEngine() {
     const avSlot = $('#c-av');
     if (avSlot) {
       avSlot.replaceChildren(avw(uid, 42));
-      const on = isOnline(uid);
-      avSlot.classList.toggle('online-glow', on);
-      avSlot.classList.toggle('heart-glow', !!S.cur.heartGlow);
     }
     const nameEl = $('#c-name');
     if (nameEl) paintName(nameEl, uid);
@@ -1748,12 +1774,10 @@ function bootOrbiaEngine() {
     try { return JSON.parse(text.slice(CALL_PREFIX.length)); } catch { return null; }
   }
 
-  // Apple iOS 26 Call History Bubble + Media Cards + Overflow-Safe Text/Emoji Bubbles
   function buildMessageRow(key, m, isSeenByPeer = false) {
     const mine = S.me && m.uid === S.me.uid;
     const callObj = parseCallPayload(m.text);
 
-    // Authentic Apple iOS Call History Card inside Chat!
     if (callObj) {
       const isVid = callObj.type === 'video';
       const isDeclined = callObj.state === 'declined' || callObj.state === 'missed';
@@ -1978,7 +2002,6 @@ function bootOrbiaEngine() {
       const peerActiveRef = db.ref('chats/' + cid + '/active/' + uid);
       const onPeerAct = s => {
         c.partnerInChat = !!s.val();
-        refreshAvatarsForUid(uid);
         paintChatHeader();
         if (c.renderChatMessages) c.renderChatMessages();
       };
@@ -1998,14 +2021,12 @@ function bootOrbiaEngine() {
         const v = s.val();
         const active = !!(v && Math.abs(nowMs() - Number(v)) < 5000);
         c.typing = active;
-        refreshAvatarsForUid(uid);
         syncTypingRow();
         clearTimeout(peerTypingExpireT);
         if (active) {
           peerTypingExpireT = setTimeout(() => {
             if (S.cur === c) {
               c.typing = false;
-              refreshAvatarsForUid(uid);
               syncTypingRow();
             }
           }, 4200);
@@ -2021,8 +2042,6 @@ function bootOrbiaEngine() {
         c.peerHeartHold = active;
         if (active) {
           lastPeerHeartTapMs = Date.now();
-          c.heartGlow = true;
-          paintChatHeader();
           triggerSingleTouchHaptic(28);
           spawnHoldHeartParticle(false);
           if ((Date.now() - lastMyHeartTapMs) < 10000) {
@@ -2087,8 +2106,6 @@ function bootOrbiaEngine() {
         db.ref('userChats/' + S.me.uid + '/' + uid + '/unread').set(0).catch(() => {});
       }
       if (v.text === '💜' || v.text === '❤️') {
-        c.heartGlow = true;
-        paintChatHeader();
         if (initialLoaded && isNewMsg) {
           if (v.uid !== S.me.uid) {
             lastPeerHeartTapMs = Date.now();
@@ -2186,10 +2203,6 @@ function bootOrbiaEngine() {
   function triggerHeartClimaxBurst() {
     vibrate3Times([95, 75, 95, 75, 135]);
     const conv = $('#conv');
-    if (S.cur) {
-      S.cur.heartGlow = true;
-      paintChatHeader();
-    }
     if (conv && !conv.hidden) {
       const centerBurst = document.createElement('div');
       centerBurst.className = 'mutual-heart-stage-burst';
@@ -2232,8 +2245,6 @@ function bootOrbiaEngine() {
 
     if (text === '💜' || text === '❤️') {
       lastMyHeartTapMs = Date.now();
-      S.cur.heartGlow = true;
-      paintChatHeader();
       vibrate3Times([85, 70, 85, 70, 120]);
       for (let i = 0; i < 5; i++) setTimeout(() => spawnHoldHeartParticle(false), i * 40);
       if (!grp) {
@@ -2383,7 +2394,7 @@ function bootOrbiaEngine() {
     '😀','😂','🥹','😍','🥰','😘','🤩','😎',
     '😭','😤','🤔','🙄','😴','🥳','🤯','🫡',
     '💜','❤️','🔥','✨','🎉','💯','🙏','👍',
-    '👏','🙌','🤝','💪','🫶','🚀','🌸','🍕'
+    '👏','🙌','🤝','💪','🫶','🚀','🎃','👻'
   ];
 
   function buildEmojiPopover() {
@@ -2487,7 +2498,7 @@ function bootOrbiaEngine() {
   }
   if ($('#iv-x')) $('#iv-x').addEventListener('click', () => $('#dlg-img').close());
 
-  /* ═══ 8. Full-Screen Apple iOS 26 Audio Call & FaceTime Video Call Engine (Fixed for Android Web <-> Laptop Web!) ═══ */
+  /* ═══ 8. Full-Screen Apple iOS 26 Audio Call & FaceTime Video Call Engine ═══ */
   const WEBRTC_ICE_SERVERS = [
     { urls: 'stun:stun.l.google.com:19302' },
     { urls: 'stun:stun1.l.google.com:19302' },
@@ -2561,7 +2572,6 @@ function bootOrbiaEngine() {
     if ($('#call-spk-btn')) $('#call-spk-btn').classList.toggle('on', !!c.isSpeakerOn);
   }
 
-  // Resilient Android Web & Desktop Media Acquisition with Multi-Stage Fallback (Never Aborts Signaling if Camera/Mic is Restricted!)
   async function acquireLocalMediaResilient(isVideo, facingMode = 'user') {
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
       return new MediaStream();
@@ -2651,7 +2661,6 @@ function bootOrbiaEngine() {
         webPeerConnection.addTrack(track, webLocalStream);
       });
     } else {
-      // Ensure transceivers exist even if Android WebView blocked getUserMedia
       try {
         webPeerConnection.addTransceiver('audio', { direction: 'recvonly' });
         if (isVideo) webPeerConnection.addTransceiver('video', { direction: 'recvonly' });
@@ -2863,7 +2872,6 @@ function bootOrbiaEngine() {
     if (!callId || !S.me || !val) return;
     if (val.calleeUid !== S.me.uid || val.status !== 'ringing') return;
     if (handledCallIds.has(callId) || activeWebCall) return;
-    // Allow generous 5-minute window so Android <-> Laptop clock skew never drops a call!
     if (val.createdAt && Math.abs(nowMs() - Number(val.createdAt)) > 300000) return;
     handledCallIds.add(callId);
     const cid = chatId(S.me.uid, peerUid);
@@ -3115,7 +3123,7 @@ function bootOrbiaEngine() {
 
       const bio = document.createElement('div');
       bio.className = 'pcard-bio';
-      bio.textContent = isOnline(peerUid) ? '🟣 Online nearby via Orbia NFC' : 'Available on Orbia';
+      bio.textContent = isOnline(peerUid) ? 'Active on Orbia' : 'Orbia Member';
 
       const actRow = document.createElement('div');
       actRow.className = 'pcard-act-row';
@@ -3338,7 +3346,7 @@ function bootOrbiaEngine() {
     gcSelectedUids.clear();
     const av = $('#gc-av-prev');
     if (av) {
-      av.innerHTML = '<svg class="ic" style="width:28px;height:28px"><use href="#i-users"/></svg>';
+      av.textContent = 'G';
     }
     if ($('#gc-name')) $('#gc-name').value = '';
     if ($('#gc-bio')) $('#gc-bio').value = '';
@@ -3353,6 +3361,13 @@ function bootOrbiaEngine() {
   if ($('#people-grp-btn')) $('#people-grp-btn').addEventListener('click', openGroupCreate);
   if ($('#gc-no')) $('#gc-no').addEventListener('click', () => $('#dlg-grp-create').close());
   if ($('#gc-search')) $('#gc-search').addEventListener('input', renderGroupCreateMembersList);
+  if ($('#gc-name')) {
+    $('#gc-name').addEventListener('input', e => {
+      if (!gcPhoto && $('#gc-av-prev')) {
+        $('#gc-av-prev').textContent = initials(e.target.value || 'G');
+      }
+    });
+  }
   if ($('#gc-av-btn')) $('#gc-av-btn').addEventListener('click', () => $('#gc-file').click());
   if ($('#gc-file')) {
     $('#gc-file').addEventListener('change', async e => {
@@ -3407,67 +3422,7 @@ function bootOrbiaEngine() {
     });
   }
 
-  /* ═══ Calls Tab (#v-calls — Disabled Opening Chat Through Call Page; Strictly Audio/Video Call Actions!) ═══ */
-  function renderCallsTab() {
-    const box = $('#calls-list');
-    if (!box || !S.me) return;
-    box.textContent = '';
-    const peers = [...new Set([...S.contacts.keys(), ...S.index.keys()])]
-      .filter(u => u && u !== S.me.uid && !isGroup(u) && !S.blocked.has(u));
-    if (!peers.length) {
-      box.innerHTML = '<div class="empty"><strong>No recent calls</strong>Add friends in the People tab to start encrypted FaceTime video and audio calls.</div>';
-      return;
-    }
-    peers.forEach(uid => {
-      const ix = S.index.get(uid) || {};
-      const lastStr = String(ix.last || '');
-      const isVidCall = lastStr.startsWith('Incoming video call|') || lastStr.includes('"video"');
-      const row = document.createElement('div');
-      row.className = 'row imsg-row ios-call-recents-row';
-      row.appendChild(avw(uid, 48));
-      const body = document.createElement('div');
-      body.className = 'rbody';
-      const nm = document.createElement('div');
-      nm.className = 'rname';
-      paintName(nm, uid);
-      const sub = document.createElement('div');
-      sub.className = 'rprev ios-call-sub';
-      sub.innerHTML = `<svg class="ic" style="width:13px;height:13px;vertical-align:-2px;margin-right:4px"><use href="${isVidCall ? '#i-video' : '#i-phone'}"/></svg>${isOnline(uid) ? 'Orbia Audio & FaceTime · Online' : 'Orbia Audio & FaceTime'}`;
-      body.append(nm, sub);
-
-      const acts = document.createElement('div');
-      acts.style.display = 'inline-flex';
-      acts.style.alignItems = 'center';
-      acts.style.gap = '10px';
-
-      const vidBtn = document.createElement('button');
-      vidBtn.type = 'button';
-      vidBtn.className = 'ios-call-round-act';
-      vidBtn.innerHTML = '<svg class="ic"><use href="#i-video"/></svg>';
-      vidBtn.title = 'FaceTime Video Call';
-      vidBtn.addEventListener('click', e => {
-        e.stopPropagation();
-        window.__cognitoStartCall(uid, 'video');
-      });
-
-      const audBtn = document.createElement('button');
-      audBtn.type = 'button';
-      audBtn.className = 'ios-call-round-act';
-      audBtn.innerHTML = '<svg class="ic"><use href="#i-phone"/></svg>';
-      audBtn.title = 'Audio Call';
-      audBtn.addEventListener('click', e => {
-        e.stopPropagation();
-        window.__cognitoStartCall(uid, 'audio');
-      });
-
-      acts.append(vidBtn, audBtn);
-      row.append(body, acts);
-      // Do NOT open chat when clicking a row in the Calls page!
-      box.appendChild(row);
-    });
-  }
-
-  /* ═══ 11. People Tab (#v-people — With Button to Remove People & Add Friends) ═══ */
+  /* ═══ 11. Page 2: People Tab (#v-people) & Page 3: Search Div Only (#v-search) ═══ */
   async function sendFollowRequest(targetUid) {
     if (!S.me || !targetUid || targetUid === S.me.uid) return;
     triggerSingleTouchHaptic(12);
@@ -3475,6 +3430,7 @@ function bootOrbiaEngine() {
     S.sent.set(targetUid, 'pending');
     toast('Add request sent to ' + nameOf(targetUid));
     paintPeople();
+    renderSearchOnlyPage();
   }
 
   async function acceptFollowRequest(peerUid) {
@@ -3491,6 +3447,7 @@ function bootOrbiaEngine() {
     S.contacts.set(peerUid, nowMs());
     toast('Added ' + nameOf(peerUid) + ' to your People!');
     paintPeople();
+    renderSearchOnlyPage();
     scheduleListRender();
   }
 
@@ -3511,6 +3468,7 @@ function bootOrbiaEngine() {
     }).catch(onDenied);
     S.contacts.delete(peerUid);
     paintPeople();
+    renderSearchOnlyPage();
     scheduleListRender();
     toast('Removed ' + nameOf(peerUid));
   }
@@ -3558,53 +3516,8 @@ function bootOrbiaEngine() {
     const frEmpty = $('#fr-empty');
     if (!frList) return;
     frList.textContent = '';
-    const q = (S.fq || '').trim().replace(/^@/, '').toLowerCase();
 
-    if (q.length >= 2) {
-      db.ref('usernames/' + q).once('value').then(snap => {
-        const foundUid = snap.val();
-        if (foundUid && foundUid !== S.me.uid && !S.contacts.has(foundUid)) {
-          watchUser(foundUid);
-          setTimeout(() => {
-            if ($('#people-search-match') && (S.fq || '').trim().replace(/^@/, '').toLowerCase() === q) {
-              const box = $('#people-search-match');
-              box.textContent = '';
-              const row = document.createElement('div');
-              row.className = 'row imsg-row';
-              row.appendChild(avw(foundUid, 46));
-              const body = document.createElement('div');
-              body.className = 'rbody';
-              const nm = document.createElement('div');
-              nm.className = 'rname';
-              paintName(nm, foundUid);
-              const sub = document.createElement('div');
-              sub.className = 'rprev';
-              sub.textContent = '@' + q;
-              body.append(nm, sub);
-              const fBtn = document.createElement('button');
-              fBtn.type = 'button';
-              fBtn.className = 'pbtn';
-              fBtn.textContent = S.sent.has(foundUid) ? 'Requested' : '+ Add';
-              fBtn.addEventListener('click', e => {
-                e.stopPropagation();
-                sendFollowRequest(foundUid);
-              });
-              row.append(body, fBtn);
-              row.addEventListener('click', () => openNfcUserProfileCard(foundUid));
-              box.appendChild(row);
-            }
-          }, 250);
-        }
-      }).catch(() => {});
-    }
-    if ($('#people-search-match') && q.length < 2) $('#people-search-match').textContent = '';
-
-    const friends = [...S.contacts.keys()].filter(uid => {
-      if (!q) return true;
-      const nm = nameOf(uid).toLowerCase();
-      const u = S.users.get(uid) || {};
-      return nm.includes(q) || String(u.username || '').toLowerCase().includes(q);
-    });
+    const friends = [...S.contacts.keys()];
     if ($('#fr-n')) $('#fr-n').textContent = `(${friends.length})`;
     if (!friends.length) {
       if (frEmpty) frEmpty.hidden = false;
@@ -3657,19 +3570,101 @@ function bootOrbiaEngine() {
     });
   }
 
-  if ($('#fr-q')) {
-    $('#fr-q').addEventListener('input', e => {
+  /* ═══ Page 3: Dedicated Search Div Only (#v-search) ═══ */
+  function renderSearchOnlyPage() {
+    const resBox = $('#search-only-results');
+    if (!resBox || !S.me) return;
+    const q = (S.fq || '').trim().replace(/^@/, '').toLowerCase();
+    resBox.textContent = '';
+
+    if (!q) return;
+
+    // Show matching contacts immediately
+    const matchingContacts = [...S.contacts.keys()].filter(uid => {
+      const nm = nameOf(uid).toLowerCase();
+      const u = S.users.get(uid) || {};
+      return nm.includes(q) || String(u.username || '').toLowerCase().includes(q);
+    });
+
+    matchingContacts.forEach(uid => {
+      const row = document.createElement('div');
+      row.className = 'row imsg-row';
+      row.appendChild(avw(uid, 46));
+      const body = document.createElement('div');
+      body.className = 'rbody';
+      const nm = document.createElement('div');
+      nm.className = 'rname';
+      paintName(nm, uid);
+      const u = S.users.get(uid) || {};
+      const sub = document.createElement('div');
+      sub.className = 'rprev';
+      sub.textContent = '@' + (u.username || 'member');
+      body.append(nm, sub);
+      const mBtn = document.createElement('button');
+      mBtn.type = 'button';
+      mBtn.className = 'pbtn';
+      mBtn.textContent = 'Message';
+      mBtn.addEventListener('click', e => {
+        e.stopPropagation();
+        nav('#/u/' + encodeURIComponent(uid));
+      });
+      row.append(body, mBtn);
+      row.addEventListener('click', () => openNfcUserProfileCard(uid));
+      resBox.appendChild(row);
+    });
+
+    // Also look up exact @username in Firebase directory
+    if (q.length >= 2) {
+      db.ref('usernames/' + q).once('value').then(snap => {
+        const foundUid = snap.val();
+        if (foundUid && foundUid !== S.me.uid && !S.contacts.has(foundUid)) {
+          watchUser(foundUid);
+          setTimeout(() => {
+            if ((S.fq || '').trim().replace(/^@/, '').toLowerCase() !== q) return;
+            if (resBox.querySelector(`[data-uid="${CSS.escape(foundUid)}"]`)) return;
+            const row = document.createElement('div');
+            row.className = 'row imsg-row';
+            row.dataset.uid = foundUid;
+            row.appendChild(avw(foundUid, 46));
+            const body = document.createElement('div');
+            body.className = 'rbody';
+            const nm = document.createElement('div');
+            nm.className = 'rname';
+            paintName(nm, foundUid);
+            const sub = document.createElement('div');
+            sub.className = 'rprev';
+            sub.textContent = '@' + q;
+            body.append(nm, sub);
+            const fBtn = document.createElement('button');
+            fBtn.type = 'button';
+            fBtn.className = 'pbtn';
+            fBtn.textContent = S.sent.has(foundUid) ? 'Requested' : '+ Add';
+            fBtn.addEventListener('click', e => {
+              e.stopPropagation();
+              sendFollowRequest(foundUid);
+            });
+            row.append(body, fBtn);
+            row.addEventListener('click', () => openNfcUserProfileCard(foundUid));
+            resBox.appendChild(row);
+          }, 180);
+        }
+      }).catch(() => {});
+    }
+  }
+
+  if ($('#search-only-inp')) {
+    $('#search-only-inp').addEventListener('input', e => {
       S.fq = e.target.value;
-      if ($('#fr-q-clear')) $('#fr-q-clear').hidden = !S.fq;
-      paintPeople();
+      if ($('#search-only-clear')) $('#search-only-clear').hidden = !S.fq;
+      renderSearchOnlyPage();
     });
   }
-  if ($('#fr-q-clear')) {
-    $('#fr-q-clear').addEventListener('click', () => {
+  if ($('#search-only-clear')) {
+    $('#search-only-clear').addEventListener('click', () => {
       S.fq = '';
-      if ($('#fr-q')) $('#fr-q').value = '';
-      $('#fr-q-clear').hidden = true;
-      paintPeople();
+      if ($('#search-only-inp')) $('#search-only-inp').value = '';
+      $('#search-only-clear').hidden = true;
+      renderSearchOnlyPage();
     });
   }
 
@@ -3683,8 +3678,7 @@ function bootOrbiaEngine() {
     const u = S.users.get(uid) || {};
     const avWrap = $('#up-av-wrap');
     if (avWrap) {
-      avWrap.replaceChildren(avw(uid, 96));
-      avWrap.classList.toggle('online-glow', isOnline(uid));
+      avWrap.replaceChildren(avw(uid, 92));
     }
     if ($('#up-name')) paintName($('#up-name'), uid);
     if ($('#up-un')) $('#up-un').textContent = isGroup(uid) ? 'Group Conversation' : ('@' + (u.username || 'member'));
@@ -3695,7 +3689,6 @@ function bootOrbiaEngine() {
     if ($('#up-opt-block-lbl')) $('#up-opt-block-lbl').textContent = S.blocked.has(uid) ? 'Unblock Contact' : 'Block Contact';
     syncWallpaperSwatchesUI(uid);
 
-    // Populate Shared Photos Grid inside Apple Chat Settings
     const mediaGrid = $('#up-shared-media-grid');
     const mediaSec = $('#up-shared-media-sec');
     if (mediaGrid && mediaSec) {
@@ -3742,15 +3735,22 @@ function bootOrbiaEngine() {
   $$('#up-bg-grid .up-bg-swatch').forEach(btn => {
     btn.addEventListener('click', () => {
       triggerSingleTouchHaptic(10);
-      const bgId = btn.dataset.bg || 'default';
+      const bgId = btn.dataset.bg || 'aurora-auto';
       if (bgId === 'custom') {
         if ($('#up-bg-file')) $('#up-bg-file').click();
         return;
       }
       setChatWallpaperForPeer(activeProfileUid || (S.cur && S.cur.uid), bgId);
-      toast('Chat wallpaper updated ✨');
+      toast('Wallpaper & matched chat bubbles applied ✨');
     });
   });
+
+  if ($('#up-liquid-glass-btn')) {
+    $('#up-liquid-glass-btn').addEventListener('click', () => {
+      triggerSingleTouchHaptic(12);
+      toggleLiquidGlassBubbles();
+    });
+  }
 
   if ($('#up-bg-file')) {
     $('#up-bg-file').addEventListener('change', async e => {
@@ -3827,7 +3827,7 @@ function bootOrbiaEngine() {
     });
   }
 
-  /* ═══ 12. Apple iOS 26 Settings Page & Admin Control Page (#v-profile — Username Change Pass Removed from Admin!) ═══ */
+  /* ═══ 12. Clean Minimal Monochrome Settings Page (#v-profile — Top-Right Theme Button & No Rainbow Icons!) ═══ */
   function paintProfile() {
     if (!S.me) return;
     const rec = S.users.get(S.me.uid) || {};
@@ -3835,15 +3835,15 @@ function bootOrbiaEngine() {
     if (avSlot) {
       const old = avSlot.querySelector('.avw');
       if (old) old.remove();
-      avSlot.prepend(avw(S.me.uid, 72));
+      avSlot.prepend(avw(S.me.uid, 76));
     }
     if ($('#pf-title')) paintName($('#pf-title'), S.me.uid);
-    if ($('#pf-hero-un')) $('#pf-hero-un').textContent = (rec.username ? ('@' + rec.username) : '@member') + (S.me.email ? ' · ' + S.me.email : '');
+    if ($('#pf-hero-un')) $('#pf-hero-un').textContent = (rec.username ? ('@' + rec.username) : '@member');
     if ($('#pf-remove')) $('#pf-remove').hidden = !S.photos.has(S.me.uid);
     if ($('#pf-name') && document.activeElement !== $('#pf-name')) $('#pf-name').value = S.me.name || '';
     if ($('#pf-un')) $('#pf-un').textContent = rec.username ? ('@' + rec.username) : 'Not set';
     if ($('#pf-email')) $('#pf-email').textContent = S.me.email || '';
-    if ($('#pf-blocked-n')) $('#pf-blocked-n').textContent = S.blocked.size ? (S.blocked.size + ' blocked') : 'None';
+    if ($('#pf-blocked-n')) $('#pf-blocked-n').textContent = S.blocked.size ? (S.blocked.size + ' blocked') : 'None ›';
     if ($('#pf-sound')) $('#pf-sound').checked = !!prefs.sound;
 
     if ($('#pf-admin-hdr')) $('#pf-admin-hdr').hidden = !S.isAdmin;
@@ -3854,12 +3854,13 @@ function bootOrbiaEngine() {
     if (upSub) {
       const u = S.appUpdate;
       const hasNew = !!(u && u.versionCode && u.versionCode > APP_VERSION_CODE && u.apkUrl);
-      upSub.textContent = hasNew ? ('Update v' + u.versionName + ' available!') : ('Version ' + APP_VERSION_NAME + ' · Up to date');
+      upSub.textContent = hasNew ? ('Update v' + u.versionName + ' available') : ('v' + APP_VERSION_NAME + ' · Up to date');
       if (upBtn) upBtn.textContent = hasNew ? 'Update' : 'Check';
     }
     if ($('#pf-bottom-version')) {
       $('#pf-bottom-version').textContent = `Orbia v${APP_VERSION_NAME} (Build ${APP_VERSION_CODE})`;
     }
+    updateTopRightThemeButtonUI();
   }
 
   if ($('#pf-av')) $('#pf-av').addEventListener('click', () => $('#pf-file').click());
@@ -3889,7 +3890,7 @@ function bootOrbiaEngine() {
   if ($('#pf-remove')) {
     $('#pf-remove').addEventListener('click', async () => {
       if (!S.me || !S.photos.has(S.me.uid)) return;
-      if (!(await ask('Remove profile photo?', 'Your profile will return to the silver Apple profile icon.', 'Remove'))) return;
+      if (!(await ask('Remove profile photo?', 'Your profile will return to the grey circle with your initial letter.', 'Remove'))) return;
       try {
         await db.ref().update({
           ['photos/' + S.me.uid]: null,
@@ -4000,7 +4001,7 @@ function bootOrbiaEngine() {
     });
   }
 
-  /* ═══ Admin Control Page (#dlg-bg Manage Users & Badges — Username Change Option Removed!) ═══ */
+  /* ═══ Admin Control Page (#dlg-bg Manage Users & Badges) ═══ */
   let adminWatchedAll = false;
   let selectedAdminUid = null;
 
@@ -4069,7 +4070,6 @@ function bootOrbiaEngine() {
     });
   }
 
-  // Admin User Card: Only Verified Badge & Disable/Enable Account (Username Change Pass Removed as Requested!)
   function renderAdminUserCard(uid) {
     const card = $('#bg-card');
     if (!card) return;
@@ -4242,6 +4242,8 @@ export default function App() {
           <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></symbol>
           <symbol id="i-heart" viewBox="0 0 24 24"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></symbol>
           <symbol id="i-smile" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><line x1="9" y1="9" x2="9.01" y2="9"/><line x1="15" y1="9" x2="15.01" y2="9"/></symbol>
+          <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.5"/><path d="M12 2v2.5M12 19.5V22M4.93 4.93l1.77 1.77M17.3 17.3l1.77 1.77M2 12h2.5M19.5 12H22M4.93 19.07l1.77-1.77M17.3 6.7l1.77-1.77"/></symbol>
+          <symbol id="i-moon" viewBox="0 0 24 24"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></symbol>
           <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="11" rx="3"/><path d="M5 10a7 7 0 0 0 14 0"/><line x1="12" y1="19" x2="12" y2="22"/></symbol>
           <symbol id="i-speaker" viewBox="0 0 24 24"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></symbol>
           <symbol id="i-flip" viewBox="0 0 24 24"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/></symbol>
@@ -4261,6 +4263,7 @@ export default function App() {
           <symbol id="i-trash" viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></symbol>
           <symbol id="i-ban" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="4.93" y1="4.93" x2="19.07" y2="19.07"/></symbol>
           <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></symbol>
+          <symbol id="i-sparkles" viewBox="0 0 24 24"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z"/><path d="M19 16l.9 2.1L22 19l-2.1.9L19 22l-.9-2.1L16 19l2.1-.9L19 16z"/></symbol>
         </defs>
       </svg>
 
@@ -4268,7 +4271,7 @@ export default function App() {
         <img className="mark" alt="Orbia" src="/logo.png" />
       </div>
 
-      {/* ── AUTH SCREEN (Smooth Adaptive Apple Glass UI — Orbia Logo & Name Preserved) ── */}
+      {/* ── AUTH SCREEN ── */}
       <main id="auth" hidden>
         <div id="auth-box">
           <div className="auth-brand">
@@ -4321,7 +4324,7 @@ export default function App() {
         </div>
       </main>
 
-      {/* ── MAIN APPLICATION (Apple iOS 26 Messages Clone + Orbia Neon Ring & NFC) ── */}
+      {/* ── MAIN APPLICATION (4 Pages: 1 Messages | 2 People | 3 Search Div Only | 4 Settings) ── */}
       <div id="app" hidden data-view="list">
         <nav id="nav" aria-label="Main">
           <button className="tab on" id="t-chats" data-t="chats" type="button">
@@ -4331,18 +4334,18 @@ export default function App() {
             </span>
             <span className="tab-lbl">Messages</span>
           </button>
-          <button className="tab" id="t-calls" data-t="calls" type="button">
-            <span className="tab-ic-wrap">
-              <svg className="ic"><use href="#i-phone"/></svg>
-            </span>
-            <span className="tab-lbl">Calls</span>
-          </button>
           <button className="tab" id="t-people" data-t="people" type="button">
             <span className="tab-ic-wrap">
               <svg className="ic"><use href="#i-users"/></svg>
               <b className="tbadge" id="tb-people" hidden></b>
             </span>
             <span className="tab-lbl">People</span>
+          </button>
+          <button className="tab" id="t-search" data-t="search" type="button">
+            <span className="tab-ic-wrap">
+              <svg className="ic"><use href="#i-search"/></svg>
+            </span>
+            <span className="tab-lbl">Search</span>
           </button>
           <button className="tab" id="b-me" data-t="me" type="button">
             <span className="tab-ic-wrap">
@@ -4353,7 +4356,7 @@ export default function App() {
         </nav>
 
         <aside id="side">
-          {/* ── 1. APPLE iOS 26 MESSAGES LIST SCREEN ── */}
+          {/* ── PAGE 1: MESSAGES LIST SCREEN ── */}
           <section id="v-list" className="page">
             <div className="imsg-top-utility">
               <button type="button" className="imsg-edit-link" id="msg-edit-btn">Edit</button>
@@ -4382,15 +4385,7 @@ export default function App() {
             <div id="list-empty" className="empty" hidden></div>
           </section>
 
-          {/* ── 2. CALLS TAB (Opening Chat Disabled — Direct Audio & Video Call Buttons Only) ── */}
-          <section id="v-calls" className="page" hidden>
-            <header className="imsg-large-title-bar" style={{ paddingTop: '16px' }}>
-              <h1>Calls</h1>
-            </header>
-            <div id="calls-list" className="scroll" style={{ paddingBottom: '96px' }}></div>
-          </section>
-
-          {/* ── 3. PEOPLE TAB (NFC Connect + Friends + Remove Button + Search) ── */}
+          {/* ── PAGE 2: PEOPLE TAB (Replaces Call Tab in Slot 2!) ── */}
           <section id="v-people" className="page" hidden>
             <div className="imsg-top-utility">
               <button type="button" className="imsg-nfc-pill" id="people-connect-btn">
@@ -4402,158 +4397,127 @@ export default function App() {
             <header className="imsg-large-title-bar">
               <h1>People</h1>
             </header>
-            <div id="fr-searchrow" className="imsg-search-bar">
-              <svg className="ic search-ic"><use href="#i-search"/></svg>
-              <input id="fr-q" type="search" placeholder="Search @username or friends" autoComplete="off" autoCapitalize="off" spellCheck="false" />
-              <button type="button" id="fr-q-clear" className="ios26-clear" hidden>✕</button>
-            </div>
-            <div className="scroll" style={{ padding: '8px 16px 100px' }}>
-              <div id="people-search-match"></div>
+            <div className="scroll" style={{ padding: '4px 16px 100px' }}>
               <div id="req-block" hidden>
                 <div className="sec">Add Requests <span id="rq-n"></span></div>
                 <div id="req-list"></div>
               </div>
-              <div className="sec">People <span id="fr-n"></span></div>
+              <div className="sec">Following &amp; Friends <span id="fr-n"></span></div>
               <div id="fr-list"></div>
               <div id="fr-empty" className="empty" hidden>
-                <strong>No people added yet</strong>Search by @username above or tap NFC Connect to pair nearby.
+                <strong>No people added yet</strong>Use the Search tab or tap NFC Connect to add friends.
               </div>
             </div>
           </section>
 
-          {/* ── 4. APPLE iOS 26 SETTINGS TAB (#v-profile) ── */}
+          {/* ── PAGE 3: SEARCH DIV ONLY (#v-search) ── */}
+          <section id="v-search" className="page" hidden>
+            <div className="search-only-page-wrap" id="search-only-wrap">
+              <div className="imsg-search-bar search-only-bar">
+                <svg className="ic search-ic"><use href="#i-search"/></svg>
+                <input id="search-only-inp" type="search" placeholder="Search @username or people…" autoComplete="off" autoCapitalize="off" spellCheck="false" />
+                <button type="button" id="search-only-clear" className="ios26-clear" hidden>✕</button>
+              </div>
+              <div id="search-only-results" className="scroll"></div>
+            </div>
+          </section>
+
+          {/* ── PAGE 4: CLEAN MINIMAL MONOCHROME SETTINGS PAGE (#v-profile — Top-Right Click Theme Button & No Rainbow Icons!) ── */}
           <section id="v-profile" className="page" hidden>
-            <header className="imsg-large-title-bar" style={{ paddingTop: '16px' }}>
+            <div className="imsg-top-utility" style={{ paddingTop: '14px' }}>
+              <span style={{ fontSize: '13px', color: 'var(--muted)', fontWeight: '600' }}>Account &amp; App</span>
+              <button type="button" className="pf-top-theme-pill" id="pf-top-theme-btn">
+                <svg className="ic" style={{ width: '17px', height: '17px' }}><use href="#i-moon"/></svg>
+                <span>Dark</span>
+              </button>
+            </div>
+            <header className="imsg-large-title-bar">
               <h1>Settings</h1>
             </header>
+
             <div className="pad scroll" style={{ paddingBottom: '112px' }}>
-              {/* Apple iOS Settings Top Apple ID / Profile Card */}
-              <div className="ios-appleid-card">
-                <div className="ios-appleid-main">
-                  <button className="avbtn" id="pf-av" type="button" aria-label="Change photo">
-                    <span className="cam"><svg className="ic"><use href="#i-cam"/></svg></span>
-                  </button>
-                  <input type="file" id="pf-file" accept="image/*" hidden />
-                  <div className="ios-appleid-info">
-                    <div className="pf-name-big" id="pf-title"></div>
-                    <div className="pf-hero-un" id="pf-hero-un"></div>
-                    <div className="ios-appleid-links">
-                      <button type="button" className="link" id="pf-change">Edit Photo</button>
-                      <button type="button" className="link" id="pf-remove" style={{ color: 'var(--danger)' }} hidden>Remove Photo</button>
-                    </div>
+              <div className="pf-minimal-hero">
+                <button className="avbtn" id="pf-av" type="button" aria-label="Change photo">
+                  <span className="cam"><svg className="ic"><use href="#i-cam"/></svg></span>
+                </button>
+                <input type="file" id="pf-file" accept="image/*" hidden />
+                <div className="pf-minimal-meta">
+                  <div className="pf-name-big" id="pf-title"></div>
+                  <div className="pf-hero-un" id="pf-hero-un"></div>
+                  <div className="pf-minimal-links">
+                    <button type="button" className="link" id="pf-change">Edit Photo</button>
+                    <button type="button" className="link" id="pf-remove" style={{ color: 'var(--danger)' }} hidden>Remove Photo</button>
                   </div>
                 </div>
               </div>
 
-              <div className="pf-sec-title">APPEARANCE &amp; HAPTICS</div>
-              <div className="group ios-settings-group">
-                <div className="field">
-                  <span className="ios-row-lhs">
-                    <span className="ios-sq-ic" style={{ background: '#A855F7' }}><svg className="ic"><use href="#i-eye"/></svg></span>
-                    <span style={{ fontWeight: '600' }}>Theme</span>
-                  </span>
-                  <div className="theme-seg-inline" id="pf-theme-seg">
-                    <button type="button" className="seg-btn" data-thm="system">Auto</button>
-                    <button type="button" className="seg-btn" data-thm="light">Light</button>
-                    <button type="button" className="seg-btn on" data-thm="dark">Dark</button>
-                  </div>
-                </div>
-                <label className="toggle">
-                  <span className="ios-row-lhs">
-                    <span className="ios-sq-ic" style={{ background: '#FF2D55' }}><svg className="ic"><use href="#i-bell"/></svg></span>
-                    <span>Sounds &amp; Heart Haptics<small>3× heartbeat vibration on mutual heart</small></span>
-                  </span>
-                  <input type="checkbox" id="pf-sound" defaultChecked /><i></i>
-                </label>
-              </div>
-
-              <div className="pf-sec-title">PROFILE &amp; PRIVACY</div>
-              <div className="group ios-settings-group">
+              <div className="pf-sec-title">PROFILE</div>
+              <div className="group pf-mono-group">
                 <label className="field">
-                  <span className="ios-row-lhs">
-                    <span className="ios-sq-ic" style={{ background: '#007AFF' }}><svg className="ic"><use href="#i-user"/></svg></span>
-                    <span>Name</span>
-                  </span>
+                  <span className="pf-mono-lbl">Name</span>
                   <input id="pf-name" maxLength="40" placeholder="Your name" />
-                  <button className="btn primary" id="pf-save" type="button" hidden style={{ height: '30px', padding: '0 12px', fontSize: '12.5px' }}>Save</button>
+                  <button className="btn primary" id="pf-save" type="button" hidden style={{ height: '28px', padding: '0 11px', fontSize: '12px' }}>Save</button>
                 </label>
                 <div className="field">
-                  <span className="ios-row-lhs">
-                    <span className="ios-sq-ic" style={{ background: '#5856D6' }}><svg className="ic"><use href="#i-at"/></svg></span>
-                    <span>Username</span>
-                  </span>
+                  <span className="pf-mono-lbl">Username</span>
                   <div className="val" id="pf-un"></div>
                   <button className="pbtn line" id="pf-un-btn" type="button">Edit</button>
                 </div>
                 <div className="field">
-                  <span className="ios-row-lhs">
-                    <span className="ios-sq-ic" style={{ background: '#34C759' }}><svg className="ic"><use href="#i-mail"/></svg></span>
-                    <span>Email</span>
-                  </span>
+                  <span className="pf-mono-lbl">Email</span>
                   <div className="val" id="pf-email"></div>
                 </div>
-                <button className="row-btn" id="pf-blocked" type="button">
-                  <span className="ios-row-lhs">
-                    <span className="ios-sq-ic" style={{ background: '#FF9500' }}><svg className="ic"><use href="#i-ban"/></svg></span>
-                    <span>Blocked Contacts</span>
-                  </span>
-                  <small id="pf-blocked-n" style={{ color: 'var(--muted)' }}>None ›</small>
-                </button>
               </div>
 
-              <div className="pf-sec-title">GENERAL</div>
-              <div className="group ios-settings-group">
+              <div className="pf-sec-title">PREFERENCES</div>
+              <div className="group pf-mono-group">
+                <label className="toggle">
+                  <span>Sound &amp; Heart Haptics<small>Play tone and 3× vibration on mutual heart</small></span>
+                  <input type="checkbox" id="pf-sound" defaultChecked /><i></i>
+                </label>
+                <button className="row-btn" id="pf-blocked" type="button">
+                  <span className="pf-mono-lbl">Blocked Contacts</span>
+                  <small id="pf-blocked-n" style={{ color: 'var(--muted)' }}>None ›</small>
+                </button>
                 <div className="field" id="pf-check-update" style={{ cursor: 'pointer' }}>
-                  <span className="ios-row-lhs">
-                    <span className="ios-sq-ic" style={{ background: '#32ADE6' }}><svg className="ic"><use href="#i-gear"/></svg></span>
-                    <span style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
-                      <span style={{ fontWeight: '600' }}>Software Update</span>
-                      <small id="pf-update-sub" style={{ color: 'var(--muted)', fontSize: '12px' }}>Version 3.9.0 · Up to date</small>
-                    </span>
-                  </span>
+                  <div>
+                    <div className="pf-mono-lbl">App Version</div>
+                    <small id="pf-update-sub" style={{ color: 'var(--muted)', fontSize: '12px' }}>v4.0.0 · Up to date</small>
+                  </div>
                   <button className="pbtn line" id="pf-update-pill" type="button">Check</button>
                 </div>
               </div>
 
-              <div className="pf-sec-title" id="pf-admin-hdr" hidden>ADMINISTRATION</div>
-              <div className="group ios-settings-group" id="pf-admin" hidden>
+              <div className="pf-sec-title" id="pf-admin-hdr" hidden>ADMIN</div>
+              <div className="group pf-mono-group" id="pf-admin" hidden>
                 <button className="row-btn" id="pf-bg" type="button">
-                  <span className="ios-row-lhs">
-                    <span className="ios-sq-ic" style={{ background: '#0A84FF' }}><svg className="ic"><use href="#i-shield"/></svg></span>
-                    <span>Manage Users &amp; Verified Badges</span>
-                  </span>
-                  <small style={{ color: '#0A84FF', fontWeight: '700' }}>Admin ›</small>
+                  <span className="pf-mono-lbl">Manage Users &amp; Verified Badges</span>
+                  <small style={{ color: 'var(--muted)' }}>Open ›</small>
                 </button>
                 <button className="row-btn" id="pf-admin-update" type="button">
-                  <span className="ios-row-lhs">
-                    <span className="ios-sq-ic" style={{ background: '#8B5CF6' }}><svg className="ic"><use href="#i-up"/></svg></span>
-                    <span>Push App Update (APK)</span>
-                  </span>
-                  <small style={{ color: '#0A84FF', fontWeight: '700' }}>OTA ›</small>
+                  <span className="pf-mono-lbl">Push App Update (APK)</span>
+                  <small style={{ color: 'var(--muted)' }}>OTA ›</small>
                 </button>
               </div>
 
-              <div className="pf-sec-title">ACCOUNT SESSION</div>
-              <div className="group ios-settings-group">
+              <div className="pf-sec-title">SESSION</div>
+              <div className="group pf-mono-group">
                 <button className="row-btn" id="pf-reset" type="button">
-                  <span className="ios-row-lhs">
-                    <span className="ios-sq-ic" style={{ background: '#8E8E93' }}><svg className="ic"><use href="#i-lock"/></svg></span>
-                    <span>Reset Password via Email</span>
-                  </span>
+                  <span className="pf-mono-lbl">Reset Password via Email</span>
                 </button>
                 <button className="row-btn danger" id="pf-out" type="button">
-                  <span style={{ fontWeight: '700', width: '100%', textAlign: 'center' }}>Sign Out</span>
+                  <span style={{ fontWeight: '600' }}>Sign Out</span>
                 </button>
               </div>
 
               <div className="settings-version-footer" id="pf-bottom-version">
-                Orbia v3.9.0 (Build 11)
+                Orbia v4.0.0 (Build 12)
               </div>
             </div>
           </section>
         </aside>
 
-        {/* ── APPLE iOS 26 CONVERSATION VIEW (#conv) ── */}
+        {/* ── CONVERSATION VIEW (#conv — Hovering Translucent Header + Transparent Bottom Composer + Matched/Liquid-Glass Bubbles!) ── */}
         <section id="chat">
           <div id="chat-empty">
             <img className="mark" alt="Orbia" src="/logo.png" />
@@ -4562,12 +4526,12 @@ export default function App() {
           </div>
 
           <div id="conv" hidden>
-            <header className="bar chat-bar imsg-chat-header">
+            <header className="bar chat-bar imsg-chat-header hover-glass-hdr">
               <button className="imsg-back-btn" id="c-back" type="button" aria-label="Back to Messages">
                 <svg className="ic"><use href="#i-back"/></svg>
               </button>
 
-              <div className="chat-center-stack" id="c-who" style={{ cursor: 'pointer' }}>
+              <div className="chat-center-stack hover-profile-pill" id="c-who" style={{ cursor: 'pointer' }}>
                 <span id="c-av"></span>
                 <div className="who">
                   <div id="c-name"></div>
@@ -4600,7 +4564,7 @@ export default function App() {
               <button className="icon" id="pin-bar-x" type="button" aria-label="Unpin"><svg className="ic" style={{ width: '16px', height: '16px' }}><use href="#i-x"/></svg></button>
             </div>
 
-            <div id="msgs" className="scroll" data-chat-bg="default" role="log" aria-live="polite"></div>
+            <div id="msgs" className="scroll" data-chat-bg="aurora-dark" data-liquid-glass="0" role="log" aria-live="polite"></div>
 
             <div id="notice" hidden>
               <span id="notice-t"></span>
@@ -4618,7 +4582,7 @@ export default function App() {
 
             <div id="emoji-popover" className="imsg-emoji-popover" hidden></div>
 
-            <footer className="composer imsg-composer" id="composer" hidden>
+            <footer className="composer imsg-composer hover-transparent-composer" id="composer" hidden>
               <button className="imsg-plus-btn" id="attach" type="button" aria-label="Add photo">
                 <svg className="ic"><use href="#i-plus"/></svg>
               </button>
@@ -4646,14 +4610,14 @@ export default function App() {
           </div>
         </section>
 
-        {/* ── APPLE iOS 26 CHAT SETTINGS / CONTACT INFO PAGE (#v-user-profile) ── */}
+        {/* ── CHAT SETTINGS / CONTACT INFO PAGE (#v-user-profile — With Aurora & Halloween Wallpapers + Liquid Glass Button!) ── */}
         <section id="v-user-profile" hidden aria-label="Chat Settings">
           <header className="up-topbar">
             <button type="button" className="imsg-back-btn" id="up-back"><svg className="ic"><use href="#i-back"/></svg></button>
             <span className="up-topbar-title">Contact &amp; Chat Info</span>
             <button type="button" className="link" id="up-done-btn" style={{ fontWeight: '700' }}>Done</button>
           </header>
-          <div className="up-hero">
+          <div className="up-hero hover-hero-card">
             <div className="up-av-wrap" id="up-av-wrap"></div>
             <div className="up-name" id="up-name"></div>
             <div className="up-un" id="up-un"></div>
@@ -4673,36 +4637,36 @@ export default function App() {
             </button>
           </div>
 
-          <div className="up-sec-hdr">CHAT WALLPAPER (LIGHT &amp; DARK ADAPTIVE)</div>
+          <div className="up-sec-hdr">CHAT WALLPAPER &amp; BUBBLE THEME</div>
           <div className="up-card cognito-cs-card" style={{ padding: '14px' }}>
             <div className="up-bg-grid" id="up-bg-grid">
-              <button type="button" className="up-bg-swatch on" data-bg="default">
+              <button type="button" className="up-bg-swatch on" data-bg="aurora-auto">
+                <span className="sw-preview sw-aurora-auto"></span>
+                <small>Aurora Auto</small>
+              </button>
+              <button type="button" className="up-bg-swatch" data-bg="aurora-light">
+                <span className="sw-preview sw-aurora-light"></span>
+                <small>Aurora Light</small>
+              </button>
+              <button type="button" className="up-bg-swatch" data-bg="aurora-dark">
+                <span className="sw-preview sw-aurora-dark"></span>
+                <small>Aurora Dark</small>
+              </button>
+              <button type="button" className="up-bg-swatch" data-bg="halloween-light">
+                <span className="sw-preview sw-hal-light">🎃</span>
+                <small>Halloween Light</small>
+              </button>
+              <button type="button" className="up-bg-swatch" data-bg="halloween-dark">
+                <span className="sw-preview sw-hal-dark">🎃</span>
+                <small>Halloween Dark</small>
+              </button>
+              <button type="button" className="up-bg-swatch" data-bg="halloween-auto">
+                <span className="sw-preview sw-hal-auto">👻</span>
+                <small>Halloween Auto</small>
+              </button>
+              <button type="button" className="up-bg-swatch" data-bg="default">
                 <span className="sw-preview sw-default"></span>
-                <small>Classic</small>
-              </button>
-              <button type="button" className="up-bg-swatch" data-bg="orbia">
-                <span className="sw-preview sw-orbia"></span>
-                <small>Orbia Glow</small>
-              </button>
-              <button type="button" className="up-bg-swatch" data-bg="ocean">
-                <span className="sw-preview sw-ocean"></span>
-                <small>Oceanic</small>
-              </button>
-              <button type="button" className="up-bg-swatch" data-bg="aurora">
-                <span className="sw-preview sw-aurora"></span>
-                <small>Aurora</small>
-              </button>
-              <button type="button" className="up-bg-swatch" data-bg="sunset">
-                <span className="sw-preview sw-sunset"></span>
-                <small>Sunset</small>
-              </button>
-              <button type="button" className="up-bg-swatch" data-bg="alpine">
-                <span className="sw-preview sw-alpine"></span>
-                <small>Alpine</small>
-              </button>
-              <button type="button" className="up-bg-swatch" data-bg="cosmos">
-                <span className="sw-preview sw-cosmos"></span>
-                <small>Starlight</small>
+                <small>Minimal</small>
               </button>
               <button type="button" className="up-bg-swatch" data-bg="custom">
                 <span className="sw-preview sw-custom">+ Photo</span>
@@ -4710,6 +4674,15 @@ export default function App() {
               </button>
             </div>
             <input type="file" id="up-bg-file" accept="image/*" hidden />
+
+            {/* Button to change Chat Bubbles to Liquid Glass */}
+            <button type="button" className="liquid-glass-toggle-btn" id="up-liquid-glass-btn">
+              <span className="lg-btn-lhs">
+                <svg className="ic" style={{ width: '18px', height: '18px' }}><use href="#i-sparkles"/></svg>
+                <span>Liquid Glass Chat Bubbles</span>
+              </span>
+              <b className="lg-pill-badge" id="up-liquid-glass-state">Off</b>
+            </button>
           </div>
 
           <div id="up-shared-media-sec" hidden>
@@ -4719,35 +4692,29 @@ export default function App() {
             </div>
           </div>
 
-          <div className="up-sec-hdr">CONVERSATION SETTINGS</div>
+          <div className="up-sec-hdr">CONVERSATION OPTIONS</div>
           <div className="up-card cognito-cs-card">
             <label className="toggle up-opt-row" id="up-opt-pin-row">
-              <span className="ios-sq-ic" style={{ background: '#FF9500' }}><svg className="ic"><use href="#i-pin"/></svg></span>
               <span className="up-opt-body"><span className="up-opt-title">Pin Conversation</span></span>
               <input type="checkbox" id="up-opt-pin-cb" /><i></i>
             </label>
             <label className="toggle up-opt-row" id="up-opt-mute-row">
-              <span className="ios-sq-ic" style={{ background: '#5856D6' }}><svg className="ic"><use href="#i-bell-off"/></svg></span>
               <span className="up-opt-body"><span className="up-opt-title">Hide Alerts</span></span>
               <input type="checkbox" id="up-opt-mute-cb" /><i></i>
             </label>
             <button type="button" className="up-opt-row" id="up-opt-clear-row">
-              <span className="ios-sq-ic" style={{ background: '#007AFF' }}><svg className="ic"><use href="#i-trash"/></svg></span>
               <span className="up-opt-title" style={{ color: '#0A84FF', fontWeight: '600' }}>Clear Chat History</span>
             </button>
           </div>
 
           <div className="up-card cognito-cs-card">
             <button type="button" className="up-opt-row" id="up-opt-rm-friend-row">
-              <svg className="ic" style={{ color: 'var(--danger)' }}><use href="#i-user"/></svg>
               <span className="up-opt-title" style={{ color: 'var(--danger)', fontWeight: '600' }}>Remove from People</span>
             </button>
             <button type="button" className="up-opt-row" id="up-opt-block-row">
-              <svg className="ic" style={{ color: 'var(--danger)' }}><use href="#i-ban"/></svg>
               <span className="up-opt-title" id="up-opt-block-lbl" style={{ color: 'var(--danger)', fontWeight: '600' }}>Block Contact</span>
             </button>
             <button type="button" className="up-opt-row" id="up-opt-del-row">
-              <svg className="ic" style={{ color: 'var(--danger)' }}><use href="#i-trash"/></svg>
               <span className="up-opt-title" style={{ color: 'var(--danger)', fontWeight: '600' }}>Delete Conversation</span>
             </button>
           </div>
@@ -4808,7 +4775,6 @@ export default function App() {
           <button className="link" id="gc-go" type="button" style={{ fontWeight: '700' }}>Create</button>
         </div>
 
-        {/* Apple iOS "To:" Recipient Token & Search Bar */}
         <div className="ios-to-bar">
           <span className="ios-to-lbl">To:</span>
           <div className="ios-to-chips" id="gc-to-chips"></div>
@@ -4818,10 +4784,8 @@ export default function App() {
         <div className="dlg-b" style={{ paddingTop: '12px' }}>
           <div className="ios-grp-identity-card">
             <button type="button" className="avbtn" id="gc-av-btn" aria-label="Group photo">
-              <span className="avw silver-av" style={{ '--s': '58px' }}>
-                <span className="av" id="gc-av-prev">
-                  <svg className="ic" style={{ width: '28px', height: '28px' }}><use href="#i-users"/></svg>
-                </span>
+              <span className="avw grey-letter-av" style={{ '--s': '58px' }}>
+                <span className="av" id="gc-av-prev">G</span>
               </span>
               <span className="cam"><svg className="ic"><use href="#i-cam"/></svg></span>
             </button>
@@ -4923,8 +4887,8 @@ export default function App() {
         </div>
         <div className="dlg-b">
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
-            <input id="adu-code" type="number" min="1" placeholder="Build # (e.g. 12)" />
-            <input id="adu-name" placeholder="Version (e.g. 4.0.0)" />
+            <input id="adu-code" type="number" min="1" placeholder="Build # (e.g. 13)" />
+            <input id="adu-name" placeholder="Version (e.g. 4.1.0)" />
           </div>
           <input id="adu-url" type="url" placeholder="Direct HTTPS APK URL" />
           <input id="adu-notes" maxLength="500" placeholder="Release notes (What’s new?)" />
