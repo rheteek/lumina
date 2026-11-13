@@ -32,16 +32,18 @@ async function ensureFirebaseLoaded() {
 }
 
 
+
 /* === ORBIA INLINE CORE CSS FALLBACK === */
-const ORBIA_INLINE_CSS = ":root {\n  --bg: #000000;\n  --bg-elev: #0c0c0e;\n  --surface: #1c1c1e;\n  --surface2: #2c2c2e;\n  --surface3: #3a3a3c;\n  --border: rgba(255, 255, 255, 0.11);\n  --border2: rgba(255, 255, 255, 0.18);\n  --text: #ffffff;\n  --muted: #8e8e93;\n  --subtle: #636366;\n  --accent: #0a84ff;\n  --accent-glow: rgba(10, 132, 255, 0.25);\n  --ok: #30d158;\n  --warn: #ff9f0a;\n  --danger: #ff453a;\n  --purple: #af52de;\n  --out: linear-gradient(180deg, #1d8eff 0%, #007aff 100%);\n  --in: #26252a;\n  --in-text: #ffffff;\n  --in-border: rgba(255, 255, 255, 0.08);\n  --chat-bg: #000000;\n  --nav-glass: rgba(18, 18, 22, 0.86);\n  --fn: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text', 'Plus Jakarta Sans', system-ui, sans-serif;\n  --ease: cubic-bezier(0.22, 1, 0.36, 1);\n  --spring: cubic-bezier(0.32, 0.72, 0, 1);\n  --ST: env(safe-area-inset-top, 0px);\n  --SB: env(safe-area-inset-bottom, 0px);\n}\n\n[data-theme=\"light\"] {\n  --bg: #f2f2f7;\n  --bg-elev: #ffffff;\n  --surface: #ffffff;\n  --surface2: #e5e5ea;\n  --surface3: #d1d1d6;\n  --border: rgba(60, 60, 67, 0.13);\n  --border2: rgba(60, 60, 67, 0.22);\n  --text: #000000;\n  --muted: #6c6c70;\n  --subtle: #aeaeb2;\n  --accent: #007aff;\n  --accent-glow: rgba(0, 122, 255, 0.20);\n  --ok: #34c759;\n  --warn: #ff9500;\n  --danger: #ff3b30;\n  --purple: #af52de;\n  --out: linear-gradient(180deg, #1d8eff 0%, #007aff 100%);\n  --in: #e9e9eb;\n  --in-text: #000000;\n  --in-border: rgba(0, 0, 0, 0.06);\n  --chat-bg: #ffffff;\n  --nav-glass: rgba(249, 249, 251, 0.90);\n}\n\n*, *::before, *::after {\n  box-sizing: border-box;\n  margin: 0;\n  padding: 0;\n  -webkit-tap-highlight-color: transparent;\n}\n\n[hidden] {\n  display: none !important;\n}\n\nhtml, body, #root, .cognito-react-shell {\n  width: 100%;\n  height: 100%;\n  height: 100dvh;\n  overflow: hidden;\n  background: var(--bg);\n  color: var(--text);\n  font-family: var(--fn);\n  font-size: 16px;\n  line-height: 1.4;\n  -webkit-font-smoothing: antialiased;\n  -moz-osx-font-smoothing: grayscale;\n  user-select: none;\n}\n\ninput, textarea, [contenteditable] {\n  user-select: text !important;\n  -webkit-user-select: text !important;\n  font-family: var(--fn);\n  color: var(--text);\n}\n\nbutton {\n  font-family: var(--fn);\n  cursor: pointer;\n  border: none;\n  background: none;\n  color: inherit;\n  transition: transform 0.16s var(--ease), opacity 0.16s var(--ease), background-color 0.18s var(--ease), box-shadow 0.18s var(--ease);\n}\nbutton:active:not(:disabled) {\n  transform: scale(0.96);\n}\nbutton:disabled {\n  opacity: 0.5;\n  cursor: not-allowed;\n}\n\nsvg.ic {\n  width: 20px;\n  height: 20px;\n  stroke: currentColor;\n  fill: none;\n  stroke-width: 2;\n  stroke-linecap: round;\n  stroke-linejoin: round;\n  flex-shrink: 0;\n  display: block;\n}\n\n.mark {\n  width: 68px;\n  height: 68px;\n  object-fit: contain;\n  display: block;\n  border-radius: 18px;\n  flex-shrink: 0;\n}\n\n.scroll {\n  flex: 1;\n  overflow-y: auto;\n  overflow-x: hidden;\n  -webkit-overflow-scrolling: touch;\n}\n\n::-webkit-scrollbar { width: 5px; height: 5px; }\n::-webkit-scrollbar-track { background: transparent; }\n::-webkit-scrollbar-thumb { background: var(--border2); border-radius: 99px; }\n\n/* \u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550 BOOT & AUTH SCREEN (#boot, #auth, #auth-box) \u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550 */\n#boot {\n  position: fixed;\n  inset: 0;\n  z-index: 300;\n  display: flex;\n  align-items: center;\n  justify-content: center;\n  background: var(--bg);\n}\n#boot .mark {\n  width: 78px;\n  height: 78px;\n  animation: bootPulse 1.4s infinite ease-in-out;\n}\n@keyframes bootPulse {\n  0%, 100% { transform: scale(1); opacity: 0.92; }\n  50% { transform: scale(1.06); opacity: 1; }\n}\n\n#auth {\n  position: fixed;\n  inset: 0;\n  z-index: 200;\n  display: flex;\n  align-items: center;\n  justify-content: center;\n  padding: 20px;\n  overflow-y: auto;\n  background:\n    radial-gradient(circle at 50% 0%, rgba(10, 132, 255, 0.18), transparent 58%),\n    radial-gradient(circle at 85% 90%, rgba(175, 82, 222, 0.14), transparent 55%),\n    var(--bg);\n}\n\n#auth-box {\n  width: 100%;\n  max-width: 410px;\n  background: var(--surface);\n  border: 1px solid var(--border);\n  border-radius: 28px;\n  padding: 32px 26px 26px;\n  box-shadow: 0 24px 68px rgba(0, 0, 0, 0.35);\n  backdrop-filter: blur(24px);\n  -webkit-backdrop-filter: blur(24px);\n  animation: authCardIn 0.28s var(--ease);\n}\n[data-theme=\"light\"] #auth-box {\n  background: rgba(255, 255, 255, 0.95);\n  box-shadow: 0 20px 56px rgba(0, 0, 0, 0.10);\n}\n@keyframes authCardIn {\n  from { opacity: 0; transform: translateY(10px) scale(0.98); }\n  to { opacity: 1; transform: none; }\n}\n\n.auth-brand {\n  display: flex;\n  flex-direction: column;\n  align-items: center;\n  text-align: center;\n  gap: 6px;\n  margin-bottom: 22px;\n}\n.auth-brand .mark {\n  width: 72px;\n  height: 72px;\n  margin-bottom: 4px;\n  filter: drop-shadow(0 8px 20px var(--accent-glow));\n}\n.auth-brand h1 {\n  font-size: 1.85rem;\n  font-weight: 800;\n  letter-spacing: -0.03em;\n  color: var(--text);\n  margin: 0;\n}\n.auth-brand p {\n  font-size: 0.86rem;\n  color: var(--muted);\n  margin: 0;\n}\n\n.auth-tabs {\n  display: grid;\n  grid-template-columns: 1fr 1fr;\n  background: var(--surface2);\n  padding: 3px;\n  border-radius: 13px;\n  margin-bottom: 20px;\n  gap: 4px;\n}\n.auth-tabs button {\n  height: 38px;\n  border-radius: 10px;\n  font-size: 0.88rem;\n  font-weight: 600;\n  color: var(--muted);\n  text-align: center;\n}\n.auth-tabs button.on {\n  background: var(--surface);\n  color: var(--text);\n  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);\n}\n\n.panel {\n  display: flex;\n  flex-direction: column;\n  gap: 12px;\n}\n\n.inp-wrap {\n  position: relative;\n  display: flex;\n  align-items: center;\n  gap: 10px;\n  background: var(--surface2);\n  border: 1px solid var(--border);\n  border-radius: 14px;\n  padding: 0 14px;\n  height: 48px;\n  transition: border-color 0.2s var(--ease), box-shadow 0.2s var(--ease), background 0.2s var(--ease);\n}\n.inp-wrap:focus-within {\n  border-color: var(--accent);\n  background: var(--surface);\n  box-shadow: 0 0 0 3px var(--accent-glow);\n}\n.inp-wrap .ic {\n  width: 18px;\n  height: 18px;\n  color: var(--muted);\n}\n.inp-wrap input {\n  flex: 1;\n  min-width: 0;\n  height: 100%;\n  border: none;\n  outline: none;\n  background: transparent;\n  color: var(--text);\n  font-size: 0.95rem;\n}\n.inp-wrap input::placeholder {\n  color: var(--muted);\n}\n.pw-eye {\n  width: 32px;\n  height: 32px;\n  border-radius: 8px;\n  display: flex;\n  align-items: center;\n  justify-content: center;\n  color: var(--muted);\n}\n.pw-eye:hover {\n  color: var(--text);\n}\n\n.status {\n  font-size: 0.83rem;\n  font-weight: 500;\n  line-height: 1.35;\n  margin: 0;\n  text-align: center;\n}\n.status:empty {\n  display: none;\n}\n.status.bad {\n  color: var(--danger);\n  background: rgba(255, 69, 58, 0.12);\n  border: 1px solid rgba(255, 69, 58, 0.28);\n  padding: 10px 13px;\n  border-radius: 12px;\n}\n.status.ok {\n  color: var(--ok);\n  background: rgba(48, 209, 88, 0.12);\n  border: 1px solid rgba(48, 209, 88, 0.28);\n  padding: 10px 13px;\n  border-radius: 12px;\n}\n\n.btn {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  gap: 8px;\n  height: 46px;\n  padding: 0 18px;\n  border-radius: 14px;\n  font-size: 0.95rem;\n  font-weight: 600;\n  background: var(--surface2);\n  color: var(--text);\n  border: 1px solid var(--border);\n}\n.btn.primary {\n  background: linear-gradient(180deg, #1d8eff 0%, #007aff 100%);\n  color: #ffffff;\n  border: none;\n  box-shadow: 0 6px 18px var(--accent-glow);\n}\n.btn.warn {\n  background: rgba(255, 69, 58, 0.14);\n  color: var(--danger);\n  border: 1px solid rgba(255, 69, 58, 0.28);\n}\n\n.link {\n  color: var(--accent);\n  font-size: 0.86rem;\n  font-weight: 600;\n  padding: 4px 2px;\n}\n.link:hover {\n  text-decoration: underline;\n}\n.alt {\n  font-size: 0.85rem;\n  color: var(--muted);\n  text-align: center;\n  margin-top: 4px;\n}\n\n.icon {\n  width: 36px;\n  height: 36px;\n  border-radius: 50%;\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  color: var(--text);\n  background: var(--surface2);\n  border: 0.5px solid var(--border);\n}\n\n/* \u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550 MAIN APPLICATION SHELL (#app, #side, #nav, #chat) \u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550 */\n#app {\n  position: fixed;\n  inset: 0;\n  display: flex;\n  flex-direction: column;\n  background: var(--bg);\n  overflow: hidden;\n}\n\n#side {\n  flex: 1;\n  display: flex;\n  flex-direction: column;\n  overflow: hidden;\n  background: var(--bg);\n  padding-bottom: calc(62px + var(--SB));\n}\n\n.page {\n  flex: 1;\n  display: flex;\n  flex-direction: column;\n  overflow: hidden;\n  background: var(--bg);\n  animation: pageFadeIn 0.22s var(--ease);\n}\n@keyframes pageFadeIn {\n  from { opacity: 0; transform: translateY(4px); }\n  to { opacity: 1; transform: none; }\n}\n\n.pad {\n  padding: 0 16px;\n}\n\n/* Bottom Navigation Bar (#nav) */\n#nav {\n  position: fixed;\n  left: 0;\n  right: 0;\n  bottom: 0;\n  height: calc(62px + var(--SB));\n  padding-bottom: var(--SB);\n  background: var(--nav-glass);\n  backdrop-filter: blur(24px);\n  -webkit-backdrop-filter: blur(24px);\n  border-top: 0.5px solid var(--border);\n  display: flex;\n  align-items: stretch;\n  z-index: 40;\n}\n.tab {\n  flex: 1;\n  display: flex;\n  flex-direction: column;\n  align-items: center;\n  justify-content: center;\n  gap: 3px;\n  color: var(--muted);\n  font-size: 0.68rem;\n  font-weight: 600;\n  position: relative;\n}\n.tab.on {\n  color: var(--accent);\n}\n.tab-ic-wrap {\n  position: relative;\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n}\n.tab-ic-wrap .ic {\n  width: 22px;\n  height: 22px;\n}\n.tbadge {\n  position: absolute;\n  top: -5px;\n  right: -10px;\n  min-width: 17px;\n  height: 17px;\n  border-radius: 99px;\n  background: var(--danger);\n  color: #ffffff;\n  font-size: 0.64rem;\n  font-weight: 700;\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  padding: 0 4px;\n}\n\n/* Mobile View Switching between List and Chat */\n@media (max-width: 859px) {\n  #app[data-view=\"list\"] #chat {\n    display: none !important;\n  }\n  #app[data-view=\"chat\"] #chat {\n    position: fixed;\n    inset: 0;\n    z-index: 55;\n    display: flex;\n    flex-direction: column;\n    background: var(--chat-bg);\n    animation: chatSlideIn 0.26s var(--spring);\n  }\n}\n@keyframes chatSlideIn {\n  from { transform: translateX(100%); }\n  to { transform: translateX(0); }\n}\n\n/* \u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550 iOS 26 HEADER, SEARCH & FILTER PILLS \u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550 */\n.imsg-top-utility {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  padding: calc(var(--ST) + 10px) 16px 4px;\n  flex-shrink: 0;\n}\n.imsg-edit-link {\n  color: var(--accent);\n  font-size: 0.94rem;\n  font-weight: 600;\n  padding: 6px 13px;\n  border-radius: 99px;\n  background: var(--surface);\n  border: 0.5px solid var(--border);\n}\n.imsg-compose-btn {\n  width: 36px;\n  height: 36px;\n  border-radius: 50%;\n  display: flex;\n  align-items: center;\n  justify-content: center;\n  color: var(--accent);\n  background: var(--surface);\n  border: 0.5px solid var(--border);\n}\n.imsg-large-title-bar {\n  padding: 2px 16px 10px;\n  flex-shrink: 0;\n}\n.imsg-large-title-bar h1 {\n  font-size: 2rem;\n  font-weight: 800;\n  letter-spacing: -0.03em;\n  color: var(--text);\n  margin: 0;\n}\n\n.imsg-search-bar {\n  margin: 0 16px 10px;\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  background: var(--surface2);\n  border: 0.5px solid var(--border);\n  border-radius: 12px;\n  padding: 0 12px;\n  height: 40px;\n  flex-shrink: 0;\n  transition: border-color 0.2s var(--ease), box-shadow 0.2s var(--ease);\n}\n.imsg-search-bar:focus-within {\n  border-color: var(--accent);\n  box-shadow: 0 0 0 3px var(--accent-glow);\n}\n.imsg-search-bar .search-ic {\n  width: 16px;\n  height: 16px;\n  color: var(--muted);\n}\n.imsg-search-bar input {\n  flex: 1;\n  min-width: 0;\n  background: transparent;\n  border: none;\n  outline: none;\n  font-size: 0.94rem;\n  color: var(--text);\n}\n.imsg-search-bar input::placeholder {\n  color: var(--muted);\n}\n.ios26-clear {\n  width: 19px;\n  height: 19px;\n  border-radius: 50%;\n  background: var(--muted);\n  color: var(--bg);\n  font-size: 0.68rem;\n  font-weight: 700;\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  flex-shrink: 0;\n}\n\n.imsg-filter-pills {\n  display: flex;\n  gap: 8px;\n  padding: 0 16px 10px;\n  flex-shrink: 0;\n}\n.cognito-pill-chip {\n  flex: 1;\n  height: 33px;\n  border-radius: 99px;\n  background: var(--surface2);\n  color: var(--muted);\n  font-size: 0.84rem;\n  font-weight: 600;\n  text-align: center;\n}\n.cognito-pill-chip.on {\n  background: var(--accent);\n  color: #ffffff;\n}\n\n/* \u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550 PAGE 3: SEARCH PEOPLE & GROUPS + RIGHT-SIDE NFC SCAN BUTTON (#v-search) \u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550 */\n.search-only-page-wrap {\n  flex: 1;\n  display: flex;\n  flex-direction: column;\n  overflow: hidden;\n  padding-top: calc(var(--ST) + 14px);\n}\n.search-bar-with-nfc {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  padding: 0 16px 12px;\n  flex-shrink: 0;\n}\n.search-bar-with-nfc .search-only-bar {\n  margin: 0;\n  flex: 1;\n  min-width: 0;\n  height: 42px;\n}\n.search-nfc-scan-btn {\n  height: 42px;\n  padding: 0 15px;\n  border-radius: 12px;\n  background: linear-gradient(135deg, #0a84ff 0%, #5e5ce6 100%);\n  color: #ffffff;\n  font-size: 0.86rem;\n  font-weight: 600;\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n  flex-shrink: 0;\n  box-shadow: 0 4px 14px var(--accent-glow);\n}\n.search-nfc-scan-btn:hover {\n  box-shadow: 0 6px 18px var(--accent-glow);\n}\n\n/* \u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550 AVATARS, BADGES & LIST ROWS (.row.imsg-row) \u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550 */\n.avw {\n  width: var(--s, 48px);\n  height: var(--s, 48px);\n  position: relative;\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  border-radius: 50%;\n  flex-shrink: 0;\n}\n.avw .av {\n  width: 100%;\n  height: 100%;\n  border-radius: 50%;\n  background: #8e8e93;\n  color: #ffffff;\n  font-weight: 700;\n  font-size: calc(var(--s, 48px) * 0.40);\n  display: flex;\n  align-items: center;\n  justify-content: center;\n  overflow: hidden;\n  border: 0.5px solid rgba(255, 255, 255, 0.16);\n  letter-spacing: -0.02em;\n}\n.avw .av img {\n  width: 100%;\n  height: 100%;\n  object-fit: cover;\n  border-radius: 50%;\n}\n\n.vbadge {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  width: 15px;\n  height: 15px;\n  margin-left: 3px;\n  vertical-align: middle;\n  flex-shrink: 0;\n}\n.vbadge .ic {\n  width: 15px;\n  height: 15px;\n}\n\n.row.imsg-row {\n  display: flex;\n  align-items: center;\n  gap: 12px;\n  padding: 10px 16px;\n  cursor: pointer;\n  position: relative;\n  border-bottom: 0.5px solid var(--border);\n  transition: background-color 0.18s var(--ease), box-shadow 0.25s var(--ease);\n}\n.row.imsg-row:hover {\n  background: rgba(128, 128, 128, 0.08);\n}\n.row.imsg-row.active {\n  background: rgba(10, 132, 255, 0.14);\n}\n.row.imsg-row.row-msg-ring {\n  animation: rowMsgRingPulse 1.35s var(--ease);\n}\n@keyframes rowMsgRingPulse {\n  0% { background: rgba(10, 132, 255, 0.28); box-shadow: inset 0 0 0 1.5px rgba(10, 132, 255, 0.55); }\n  100% { background: transparent; box-shadow: inset 0 0 0 0 rgba(10, 132, 255, 0); }\n}\n\n.imsg-row-del-circle {\n  width: 24px;\n  height: 24px;\n  border-radius: 50%;\n  background: var(--danger);\n  color: #ffffff;\n  font-size: 16px;\n  font-weight: 800;\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  flex-shrink: 0;\n}\n\n.rbody {\n  flex: 1;\n  min-width: 0;\n  display: flex;\n  flex-direction: column;\n  gap: 2px;\n}\n.rtop {\n  display: flex;\n  align-items: baseline;\n  justify-content: space-between;\n  gap: 8px;\n}\n.rname {\n  font-size: 0.98rem;\n  font-weight: 600;\n  color: var(--text);\n  white-space: nowrap;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  display: inline-flex;\n  align-items: center;\n  gap: 3px;\n}\n.rtime {\n  font-size: 0.78rem;\n  color: var(--muted);\n  flex-shrink: 0;\n}\n.rbot {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n}\n.rprev {\n  font-size: 0.86rem;\n  color: var(--muted);\n  white-space: nowrap;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  flex: 1;\n}\n.row.imsg-row.unread .rprev {\n  color: var(--text);\n  font-weight: 500;\n}\n.r-indicators {\n  display: inline-flex;\n  align-items: center;\n  gap: 5px;\n  color: var(--muted);\n  flex-shrink: 0;\n}\n.r-indicators .ic {\n  width: 13px;\n  height: 13px;\n}\n.imsg-unread-dot {\n  width: 10px;\n  height: 10px;\n  border-radius: 50%;\n  background: var(--accent);\n  flex-shrink: 0;\n}\n\n.sec {\n  font-size: 0.74rem;\n  font-weight: 700;\n  text-transform: uppercase;\n  letter-spacing: 0.05em;\n  color: var(--muted);\n  padding: 10px 4px 6px;\n}\n.pbtn {\n  height: 32px;\n  padding: 0 14px;\n  border-radius: 99px;\n  background: var(--accent);\n  color: #ffffff;\n  font-size: 0.8rem;\n  font-weight: 600;\n  flex-shrink: 0;\n}\n.pbtn.line {\n  background: var(--surface2);\n  color: var(--text);\n  border: 0.5px solid var(--border);\n}\n.pbtn.warn-pill {\n  background: rgba(255, 69, 58, 0.14);\n  color: var(--danger);\n}\n\n.empty {\n  display: flex;\n  flex-direction: column;\n  align-items: center;\n  justify-content: center;\n  text-align: center;\n  gap: 6px;\n  padding: 40px 20px;\n  color: var(--muted);\n  font-size: 0.88rem;\n}\n.empty strong {\n  color: var(--text);\n  font-size: 0.98rem;\n}\n\n/* \u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550 PAGE 4: CLEAN MONOCHROME SETTINGS (#v-profile) \u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550 */\n.pf-top-theme-pill {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n  height: 34px;\n  padding: 0 13px;\n  border-radius: 99px;\n  background: var(--surface);\n  border: 0.5px solid var(--border);\n  color: var(--text);\n  font-size: 0.82rem;\n  font-weight: 600;\n}\n.pf-minimal-hero {\n  display: flex;\n  align-items: center;\n  gap: 16px;\n  background: var(--surface);\n  border: 0.5px solid var(--border);\n  border-radius: 18px;\n  padding: 16px;\n  margin-bottom: 18px;\n}\n.avbtn {\n  position: relative;\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  border-radius: 50%;\n  flex-shrink: 0;\n}\n.avbtn .cam {\n  position: absolute;\n  bottom: 0;\n  right: 0;\n  width: 28px;\n  height: 28px;\n  border-radius: 50%;\n  background: var(--surface2);\n  border: 1px solid var(--border);\n  color: var(--text);\n  display: flex;\n  align-items: center;\n  justify-content: center;\n}\n.avbtn .cam .ic {\n  width: 14px;\n  height: 14px;\n}\n.pf-minimal-meta {\n  flex: 1;\n  min-width: 0;\n}\n.pf-name-big {\n  font-size: 1.2rem;\n  font-weight: 700;\n  color: var(--text);\n  display: inline-flex;\n  align-items: center;\n  gap: 4px;\n}\n.pf-hero-un {\n  font-size: 0.86rem;\n  color: var(--muted);\n  margin-top: 2px;\n}\n.pf-minimal-links {\n  display: flex;\n  gap: 12px;\n  margin-top: 6px;\n}\n.pf-sec-title {\n  font-size: 0.72rem;\n  font-weight: 700;\n  letter-spacing: 0.05em;\n  color: var(--muted);\n  padding: 0 12px 6px;\n  margin-top: 14px;\n}\n.group.pf-mono-group {\n  background: var(--surface);\n  border: 0.5px solid var(--border);\n  border-radius: 16px;\n  overflow: hidden;\n  margin-bottom: 14px;\n}\n.field, .row-btn, .toggle {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 12px;\n  padding: 13px 16px;\n  width: 100%;\n  text-align: left;\n  border-bottom: 0.5px solid var(--border);\n  font-size: 0.94rem;\n  color: var(--text);\n}\n.group.pf-mono-group > *:last-child {\n  border-bottom: none;\n}\n.pf-mono-lbl {\n  font-weight: 500;\n  color: var(--text);\n}\n.field input {\n  flex: 1;\n  min-width: 0;\n  border: none;\n  outline: none;\n  background: transparent;\n  color: var(--text);\n  font-size: 0.94rem;\n  text-align: right;\n}\n.field .val {\n  color: var(--muted);\n  font-size: 0.9rem;\n  overflow: hidden;\n  text-overflow: ellipsis;\n}\n.row-btn.danger {\n  color: var(--danger);\n}\n.toggle span {\n  display: flex;\n  flex-direction: column;\n  gap: 2px;\n}\n.toggle small {\n  font-size: 0.75rem;\n  color: var(--muted);\n  font-weight: 400;\n}\n.toggle input[type=\"checkbox\"] {\n  display: none;\n}\n.toggle i {\n  width: 46px;\n  height: 28px;\n  border-radius: 99px;\n  background: var(--surface3);\n  position: relative;\n  flex-shrink: 0;\n  transition: background 0.2s var(--ease);\n  cursor: pointer;\n}\n.toggle i::after {\n  content: '';\n  position: absolute;\n  top: 2px;\n  left: 2px;\n  width: 24px;\n  height: 24px;\n  border-radius: 50%;\n  background: #ffffff;\n  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.25);\n  transition: transform 0.2s var(--spring);\n}\n.toggle input:checked + i {\n  background: var(--ok);\n}\n.toggle input:checked + i::after {\n  transform: translateX(18px);\n}\n.settings-version-footer {\n  text-align: center;\n  font-size: 0.76rem;\n  color: var(--muted);\n  padding: 18px 0 8px;\n}\n\n/* \u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550 CONVERSATION VIEW (#chat, #conv, .imsg-chat-header, #msgs) \u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550 */\n#chat {\n  flex: 1;\n  display: flex;\n  flex-direction: column;\n  background: var(--chat-bg);\n  overflow: hidden;\n  position: relative;\n}\n#chat-empty {\n  flex: 1;\n  display: flex;\n  flex-direction: column;\n  align-items: center;\n  justify-content: center;\n  gap: 10px;\n  color: var(--muted);\n  text-align: center;\n  padding: 24px;\n}\n#chat-empty strong {\n  font-size: 1.25rem;\n  color: var(--text);\n}\n\n#conv {\n  flex: 1;\n  display: flex;\n  flex-direction: column;\n  overflow: hidden;\n  position: relative;\n  height: 100%;\n}\n\n/* Translucent Hover-Style Chat Header fading to transparent at bottom */\n.imsg-chat-header.hover-glass-hdr {\n  position: absolute;\n  top: 0;\n  left: 0;\n  right: 0;\n  z-index: 20;\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  padding: calc(var(--ST) + 8px) 14px 16px;\n  background: linear-gradient(\n    180deg,\n    rgba(20, 20, 24, 0.76) 0%,\n    rgba(20, 20, 24, 0.38) 68%,\n    rgba(20, 20, 24, 0.0) 100%\n  );\n  backdrop-filter: blur(16px) saturate(160%);\n  -webkit-backdrop-filter: blur(16px) saturate(160%);\n  border-bottom: none;\n  pointer-events: none;\n}\n[data-theme=\"light\"] .imsg-chat-header.hover-glass-hdr {\n  background: linear-gradient(\n    180deg,\n    rgba(255, 255, 255, 0.80) 0%,\n    rgba(255, 255, 255, 0.42) 68%,\n    rgba(255, 255, 255, 0.0) 100%\n  );\n}\n.imsg-chat-header.hover-glass-hdr > * {\n  pointer-events: auto;\n}\n\n.imsg-back-btn, .imsg-hdr-btn {\n  width: 38px;\n  height: 38px;\n  border-radius: 50%;\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  color: var(--accent);\n  background: rgba(128, 128, 128, 0.16);\n  backdrop-filter: blur(12px);\n  -webkit-backdrop-filter: blur(12px);\n  border: 0.5px solid rgba(255, 255, 255, 0.14);\n}\n[data-theme=\"light\"] .imsg-back-btn,\n[data-theme=\"light\"] .imsg-hdr-btn {\n  background: rgba(255, 255, 255, 0.72);\n  border-color: rgba(0, 0, 0, 0.08);\n}\n\n.chat-center-stack.hover-profile-pill {\n  display: flex;\n  flex-direction: column;\n  align-items: center;\n  gap: 3px;\n  padding: 6px 18px;\n  border-radius: 20px;\n  background: rgba(128, 128, 128, 0.16);\n  backdrop-filter: blur(16px);\n  -webkit-backdrop-filter: blur(16px);\n  border: 0.5px solid rgba(255, 255, 255, 0.16);\n  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.12);\n}\n[data-theme=\"light\"] .chat-center-stack.hover-profile-pill {\n  background: rgba(255, 255, 255, 0.72);\n  border-color: rgba(0, 0, 0, 0.08);\n}\n\n/* Message Receive Ring Animation on Chat Header Avatar */\n#c-av {\n  position: relative;\n  border-radius: 50%;\n  display: inline-flex;\n}\n#c-av.msg-receive-ring::before,\n#c-av.msg-receive-ring::after {\n  content: '';\n  position: absolute;\n  inset: -4px;\n  border-radius: 50%;\n  border: 2.5px solid var(--accent);\n  pointer-events: none;\n  animation: msgReceiveAvatarRing 1.35s cubic-bezier(0.16, 1, 0.3, 1) forwards;\n}\n#c-av.msg-receive-ring::after {\n  border-color: #5ac8fa;\n  animation-delay: 0.18s;\n}\n@keyframes msgReceiveAvatarRing {\n  0% {\n    transform: scale(0.88);\n    opacity: 0.95;\n    box-shadow: 0 0 0 0 rgba(10, 132, 255, 0.55);\n  }\n  60% {\n    opacity: 0.65;\n    box-shadow: 0 0 16px 4px rgba(10, 132, 255, 0.32);\n  }\n  100% {\n    transform: scale(1.48);\n    opacity: 0;\n    box-shadow: 0 0 0 0 rgba(10, 132, 255, 0);\n  }\n}\n\n.who {\n  display: flex;\n  flex-direction: column;\n  align-items: center;\n  text-align: center;\n}\n#c-name {\n  font-size: 0.8rem;\n  font-weight: 700;\n  color: var(--text);\n  display: inline-flex;\n  align-items: center;\n  gap: 3px;\n}\n#c-status {\n  font-size: 0.68rem;\n  color: var(--muted);\n}\n.chat-call-actions {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n}\n\n.inchat-search-bar {\n  position: relative;\n  z-index: 19;\n  margin-top: calc(var(--ST) + 84px);\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  padding: 8px 16px;\n  background: var(--surface);\n  border-bottom: 0.5px solid var(--border);\n}\n.inchat-search-bar input {\n  flex: 1;\n  border: none;\n  outline: none;\n  background: transparent;\n  color: var(--text);\n  font-size: 0.92rem;\n}\n\n#pin-bar {\n  position: relative;\n  z-index: 18;\n  margin-top: calc(var(--ST) + 84px);\n  display: flex;\n  align-items: center;\n  gap: 10px;\n  padding: 8px 14px;\n  background: var(--surface);\n  border-bottom: 0.5px solid var(--border);\n}\n.pin-bar-line {\n  width: 3px;\n  height: 28px;\n  border-radius: 99px;\n  background: var(--accent);\n}\n.pin-bar-body {\n  flex: 1;\n  min-width: 0;\n}\n.pin-bar-lbl {\n  font-size: 0.72rem;\n  font-weight: 700;\n  color: var(--accent);\n  display: flex;\n  align-items: center;\n  gap: 4px;\n}\n.pin-bar-txt {\n  font-size: 0.84rem;\n  color: var(--text);\n  white-space: nowrap;\n  overflow: hidden;\n  text-overflow: ellipsis;\n}\n\n/* \u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550 MESSAGES SCROLL & CRISP WALLPAPERS (#msgs) \u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550 */\n#msgs {\n  flex: 1;\n  overflow-y: auto;\n  padding: calc(var(--ST) + 92px) 16px 16px;\n  display: flex;\n  flex-direction: column;\n  gap: 4px;\n  background-color: var(--chat-bg);\n  background-size: cover;\n  background-position: center center;\n  background-repeat: no-repeat;\n  image-rendering: -webkit-optimize-contrast;\n  image-rendering: high-quality;\n  -webkit-overflow-scrolling: touch;\n}\n\n#msgs[data-chat-bg=\"default\"] {\n  background-image: none;\n  background-color: var(--chat-bg);\n}\n\n#msgs[data-chat-bg=\"aurora-light\"] {\n  background-color: #e8e4f3;\n  background-image: var(--wp-aurora-light);\n  --out: linear-gradient(135deg, #8b5cf6 0%, #6366f1 52%, #14b8a6 100%);\n  --in: rgba(255, 255, 255, 0.92);\n  --in-text: #1e1b4b;\n  --in-border: rgba(139, 92, 246, 0.22);\n}\n\n#msgs[data-chat-bg=\"aurora-dark\"] {\n  background-color: #090418;\n  background-image: var(--wp-aurora-dark);\n  --out: linear-gradient(135deg, #7c3aed 0%, #4f46e5 54%, #06b6d4 100%);\n  --in: rgba(24, 15, 48, 0.90);\n  --in-text: #f3e8ff;\n  --in-border: rgba(167, 139, 250, 0.25);\n}\n\n/* Desktop / Laptop Widescreen Native 16:9 Wallpaper Overrides (Crisp, Zero Blur) */\n@media (min-width: 860px) {\n  #msgs[data-chat-bg=\"aurora-light\"] {\n    background-image: var(--wp-aurora-light-wide);\n    background-size: 100% 100%;\n  }\n  #msgs[data-chat-bg=\"aurora-dark\"] {\n    background-image: var(--wp-aurora-dark-wide);\n    background-size: 100% 100%;\n  }\n}\n\n#msgs[data-chat-bg=\"halloween-light\"] {\n  background-color: #fff3e2;\n  background-image: var(--wp-halloween-light);\n  --out: linear-gradient(135deg, #ea580c 0%, #f97316 55%, #9333ea 100%);\n  --in: rgba(255, 248, 238, 0.94);\n  --in-text: #2e1065;\n  --in-border: rgba(234, 88, 12, 0.24);\n}\n\n#msgs[data-chat-bg=\"halloween-dark\"] {\n  background-color: #0b0414;\n  background-image: var(--wp-halloween-dark);\n  --out: linear-gradient(135deg, #f97316 0%, #c2410c 52%, #7e22ce 100%);\n  --in: rgba(31, 14, 51, 0.90);\n  --in-text: #ffedd5;\n  --in-border: rgba(249, 115, 22, 0.28);\n}\n\n.day {\n  text-align: center;\n  margin: 10px 0 6px;\n}\n.day span {\n  display: inline-block;\n  font-size: 0.72rem;\n  font-weight: 600;\n  color: var(--muted);\n  background: rgba(128, 128, 128, 0.18);\n  padding: 3px 11px;\n  border-radius: 99px;\n}\n\n.m {\n  display: flex;\n  flex-direction: column;\n  max-width: 76%;\n  position: relative;\n  animation: msgIn 0.2s var(--ease);\n}\n@keyframes msgIn {\n  from { opacity: 0; transform: translateY(4px); }\n  to { opacity: 1; transform: none; }\n}\n.m.me { align-self: flex-end; align-items: flex-end; }\n.m.them { align-self: flex-start; align-items: flex-start; }\n\n/* Message Receive Ring Animation on Newly Arrived Bubble */\n.m.them.msg-just-arrived .bub {\n  animation: msgReceiveBubbleRing 1.35s cubic-bezier(0.16, 1, 0.3, 1);\n}\n@keyframes msgReceiveBubbleRing {\n  0% {\n    box-shadow: 0 0 0 0 rgba(10, 132, 255, 0.65), 0 0 18px rgba(10, 132, 255, 0.45);\n    transform: scale(0.96);\n  }\n  50% {\n    box-shadow: 0 0 0 8px rgba(10, 132, 255, 0), 0 4px 16px rgba(10, 132, 255, 0.22);\n    transform: scale(1.01);\n  }\n  100% {\n    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);\n    transform: scale(1);\n  }\n}\n\n.bub {\n  padding: 9px 14px;\n  border-radius: 20px;\n  font-size: 0.95rem;\n  line-height: 1.38;\n  word-break: break-word;\n  position: relative;\n  cursor: pointer;\n}\n.m.me .bub {\n  background: var(--out);\n  color: #ffffff;\n  border-bottom-right-radius: 6px;\n  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.12);\n}\n.m.them .bub {\n  background: var(--in);\n  color: var(--in-text, var(--text));\n  border: 0.5px solid var(--in-border, transparent);\n  border-bottom-left-radius: 6px;\n  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);\n}\n\n.m.heart-only .bub {\n  background: transparent !important;\n  border: none !important;\n  box-shadow: none !important;\n  padding: 2px 4px;\n}\n.m-txt.big-heart-anim {\n  font-size: 2.7rem;\n  line-height: 1.1;\n  display: inline-block;\n  animation: bigHeartBeat 0.8s var(--spring);\n}\n@keyframes bigHeartBeat {\n  0% { transform: scale(0.5); }\n  50% { transform: scale(1.25); }\n  100% { transform: scale(1); }\n}\n\n.m-sender {\n  font-size: 0.72rem;\n  font-weight: 700;\n  color: var(--accent);\n  margin-bottom: 2px;\n}\n.m-reply-quote {\n  border-left: 2.5px solid rgba(255, 255, 255, 0.65);\n  padding-left: 8px;\n  margin-bottom: 5px;\n  font-size: 0.78rem;\n  opacity: 0.9;\n  display: flex;\n  flex-direction: column;\n}\n.m.them .m-reply-quote {\n  border-left-color: var(--accent);\n}\n\n.imsg-media-card {\n  margin-bottom: 4px;\n  border-radius: 16px;\n  overflow: hidden;\n}\n.m-img {\n  display: block;\n  max-width: 240px;\n  max-height: 290px;\n  width: auto;\n  height: auto;\n  border-radius: 16px;\n  object-fit: cover;\n  cursor: zoom-in;\n}\n\n.m-meta {\n  display: inline-flex;\n  align-items: center;\n  gap: 4px;\n  float: right;\n  margin: 4px -2px -2px 10px;\n  font-size: 0.66rem;\n  opacity: 0.82;\n}\n.m-delivery-status.seen {\n  font-weight: 700;\n}\n\n.m-reactions-pill {\n  display: inline-flex;\n  flex-wrap: wrap;\n  gap: 4px;\n  margin-top: 4px;\n  background: var(--surface);\n  border: 0.5px solid var(--border2);\n  border-radius: 99px;\n  padding: 2px 8px;\n  font-size: 0.75rem;\n  color: var(--text);\n}\n\n/* Call History Card inside Chat */\n.call-log-row {\n  align-self: center !important;\n  max-width: 90%;\n  margin: 6px 0;\n}\n.ios-call-chat-card {\n  display: inline-flex;\n  align-items: center;\n  gap: 10px;\n  padding: 9px 14px;\n  border-radius: 16px;\n  background: var(--surface);\n  border: 0.5px solid var(--border);\n  cursor: pointer;\n}\n.ios-call-ic-badge {\n  width: 32px;\n  height: 32px;\n  border-radius: 50%;\n  background: rgba(10, 132, 255, 0.14);\n  color: var(--accent);\n  display: flex;\n  align-items: center;\n  justify-content: center;\n  flex-shrink: 0;\n}\n.ios-call-ic-badge.missed {\n  background: rgba(255, 69, 58, 0.14);\n  color: var(--danger);\n}\n.ios-call-card-body {\n  display: flex;\n  flex-direction: column;\n  font-size: 0.82rem;\n}\n.ios-call-card-body small {\n  color: var(--muted);\n  font-size: 0.72rem;\n}\n\n/* Typing Bubble */\n.imsg-typing-row {\n  align-self: flex-start;\n  margin: 4px 0;\n}\n.imsg-typing-bubble {\n  display: inline-flex;\n  align-items: center;\n  gap: 4px;\n  background: var(--in);\n  padding: 10px 14px;\n  border-radius: 18px;\n}\n.imsg-typing-bubble span {\n  width: 6px;\n  height: 6px;\n  border-radius: 50%;\n  background: var(--muted);\n  animation: tdot 1.2s infinite ease-in-out;\n}\n.imsg-typing-bubble span:nth-child(2) { animation-delay: 0.15s; }\n.imsg-typing-bubble span:nth-child(3) { animation-delay: 0.3s; }\n@keyframes tdot {\n  0%, 60%, 100% { transform: translateY(0); opacity: 0.5; }\n  30% { transform: translateY(-4px); opacity: 1; }\n}\n\n/* \u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550 COMPOSER BAR, CTX BAR & EMOJI POPOVER \u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550 */\n#notice, #ctx-bar {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 10px;\n  padding: 8px 14px;\n  background: var(--surface);\n  border-top: 0.5px solid var(--border);\n  font-size: 0.84rem;\n}\n.ctx-accent {\n  width: 3px;\n  height: 28px;\n  border-radius: 99px;\n  background: var(--accent);\n}\n.ctx-body {\n  flex: 1;\n  min-width: 0;\n}\n#ctx-title {\n  font-size: 0.74rem;\n  font-weight: 700;\n  color: var(--accent);\n}\n#ctx-text {\n  font-size: 0.82rem;\n  color: var(--muted);\n  white-space: nowrap;\n  overflow: hidden;\n  text-overflow: ellipsis;\n}\n\n.composer.imsg-composer {\n  display: flex;\n  align-items: flex-end;\n  gap: 8px;\n  padding: 8px 12px calc(var(--SB) + 8px);\n  background: var(--nav-glass);\n  backdrop-filter: blur(24px);\n  -webkit-backdrop-filter: blur(24px);\n  border-top: 0.5px solid var(--border);\n  flex-shrink: 0;\n}\n.imsg-plus-btn {\n  width: 34px;\n  height: 34px;\n  border-radius: 50%;\n  background: var(--surface2);\n  color: var(--muted);\n  display: flex;\n  align-items: center;\n  justify-content: center;\n  flex-shrink: 0;\n  margin-bottom: 2px;\n}\n.imsg-input-pill {\n  flex: 1;\n  min-width: 0;\n  display: flex;\n  flex-direction: column;\n  background: var(--surface);\n  border: 0.5px solid var(--border2);\n  border-radius: 20px;\n  padding: 5px 8px 5px 14px;\n  overflow: hidden;\n}\n.imsg-att-card {\n  padding: 6px 0;\n}\n.imsg-att-thumb-wrap {\n  position: relative;\n  display: inline-block;\n}\n.imsg-att-thumb-wrap img {\n  max-height: 96px;\n  border-radius: 12px;\n  display: block;\n}\n.imsg-att-remove {\n  position: absolute;\n  top: 4px;\n  right: 4px;\n  width: 22px;\n  height: 22px;\n  border-radius: 50%;\n  background: rgba(0, 0, 0, 0.72);\n  color: #fff;\n  font-size: 11px;\n  display: flex;\n  align-items: center;\n  justify-content: center;\n}\n.imsg-input-row {\n  display: flex;\n  align-items: flex-end;\n  gap: 6px;\n}\n#in {\n  flex: 1;\n  min-width: 0;\n  max-width: 100%;\n  background: transparent;\n  border: none;\n  outline: none;\n  resize: none;\n  font-size: 0.95rem;\n  line-height: 1.35;\n  max-height: 96px;\n  overflow-y: auto;\n  overflow-x: hidden;\n  word-break: break-word;\n  overflow-wrap: anywhere;\n  color: var(--text);\n  padding: 2px 0;\n}\n#in::placeholder {\n  color: var(--muted);\n}\n.imsg-emoji-btn {\n  width: 28px;\n  height: 28px;\n  border-radius: 50%;\n  display: flex;\n  align-items: center;\n  justify-content: center;\n  color: var(--muted);\n  flex-shrink: 0;\n}\n.send.imsg-send-btn {\n  width: 32px;\n  height: 32px;\n  border-radius: 50%;\n  background: var(--accent);\n  color: #ffffff;\n  display: flex;\n  align-items: center;\n  justify-content: center;\n  flex-shrink: 0;\n  margin-bottom: 3px;\n}\n.send.imsg-send-btn .ic {\n  width: 16px;\n  height: 16px;\n  stroke-width: 2.5;\n}\n\n.imsg-emoji-popover {\n  position: absolute;\n  bottom: calc(var(--SB) + 58px);\n  right: 14px;\n  width: min(330px, calc(100vw - 28px));\n  background: var(--surface);\n  border: 1px solid var(--border2);\n  border-radius: 22px;\n  padding: 12px;\n  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.42);\n  z-index: 35;\n}\n.em-pop-hdr {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  font-size: 0.78rem;\n  font-weight: 700;\n  color: var(--muted);\n  margin-bottom: 8px;\n}\n.em-heart-pulse-chip {\n  padding: 4px 10px;\n  border-radius: 99px;\n  background: rgba(175, 82, 222, 0.16);\n  color: #d982ff;\n  font-size: 0.75rem;\n  font-weight: 700;\n}\n.em-pop-grid {\n  display: grid;\n  grid-template-columns: repeat(8, 1fr);\n  gap: 4px;\n}\n.em-cell {\n  font-size: 1.3rem;\n  padding: 5px;\n  border-radius: 8px;\n  text-align: center;\n}\n.em-cell:hover {\n  background: var(--surface2);\n}\n\n/* \u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550 ENHANCED CHAT SETTINGS / CONTACT INFO (#v-user-profile) \u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550 */\n#v-user-profile {\n  position: fixed;\n  inset: 0;\n  z-index: 90;\n  background: var(--bg);\n  overflow-y: auto;\n  padding: 0 16px 40px;\n  animation: pageFadeIn 0.22s var(--ease);\n}\n.up-shell {\n  width: 100%;\n  max-width: 540px;\n  margin: 0 auto;\n}\n.up-topbar {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  padding: calc(var(--ST) + 12px) 0 10px;\n  position: sticky;\n  top: 0;\n  z-index: 5;\n  background: var(--bg);\n}\n.up-topbar-title {\n  font-size: 1rem;\n  font-weight: 700;\n  color: var(--text);\n}\n.up-done-pill {\n  padding: 6px 14px;\n  border-radius: 99px;\n  background: var(--surface);\n  border: 0.5px solid var(--border);\n  color: var(--accent);\n  font-size: 0.9rem;\n  font-weight: 600;\n}\n\n.up-hero.hover-hero-card {\n  display: flex;\n  flex-direction: column;\n  align-items: center;\n  text-align: center;\n  padding: 20px 20px 22px;\n  background: var(--surface);\n  border: 0.5px solid var(--border);\n  border-radius: 24px;\n  margin-bottom: 18px;\n  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.14);\n}\n.up-av-wrap {\n  padding: 4px;\n  border-radius: 50%;\n  background: linear-gradient(135deg, rgba(10, 132, 255, 0.28), rgba(175, 82, 222, 0.28));\n  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.22);\n}\n.up-name {\n  font-size: 1.5rem;\n  font-weight: 800;\n  letter-spacing: -0.02em;\n  margin-top: 12px;\n  display: inline-flex;\n  align-items: center;\n  gap: 5px;\n}\n.up-un {\n  font-size: 0.88rem;\n  color: var(--muted);\n  margin-top: 2px;\n}\n\n.ios-contact-tiles {\n  display: grid;\n  grid-template-columns: repeat(3, 1fr);\n  gap: 10px;\n  width: 100%;\n  max-width: 360px;\n  margin-top: 16px;\n}\n.ios-contact-tile {\n  display: flex;\n  flex-direction: column;\n  align-items: center;\n  gap: 6px;\n  padding: 12px 8px;\n  border-radius: 16px;\n  background: var(--surface2);\n  border: 0.5px solid var(--border);\n  font-size: 0.78rem;\n  font-weight: 600;\n  color: var(--text);\n}\n.tile-ic-circle {\n  width: 36px;\n  height: 36px;\n  border-radius: 50%;\n  background: rgba(10, 132, 255, 0.14);\n  color: var(--accent);\n  display: flex;\n  align-items: center;\n  justify-content: center;\n}\n\n.up-sec-hdr {\n  font-size: 0.72rem;\n  font-weight: 700;\n  letter-spacing: 0.05em;\n  color: var(--muted);\n  padding: 0 12px 6px;\n  margin-top: 14px;\n}\n.up-card.cognito-cs-card {\n  background: var(--surface);\n  border: 0.5px solid var(--border);\n  border-radius: 18px;\n  overflow: hidden;\n  margin-bottom: 16px;\n}\n.up-wallpaper-studio {\n  padding: 14px;\n}\n.up-bg-grid {\n  display: grid;\n  grid-template-columns: repeat(4, 1fr);\n  gap: 10px;\n}\n@media (max-width: 480px) {\n  .up-bg-grid {\n    grid-template-columns: repeat(2, 1fr);\n  }\n}\n.up-bg-swatch {\n  display: flex;\n  flex-direction: column;\n  align-items: center;\n  gap: 6px;\n  padding: 6px;\n  border-radius: 16px;\n  background: var(--surface2);\n  border: 2px solid transparent;\n}\n.up-bg-swatch.on {\n  border-color: var(--accent);\n  background: rgba(10, 132, 255, 0.12);\n}\n.up-bg-swatch small {\n  font-size: 0.72rem;\n  font-weight: 600;\n  color: var(--text);\n}\n.sw-preview {\n  width: 100%;\n  height: 68px;\n  border-radius: 11px;\n  background-size: cover;\n  background-position: center;\n  display: flex;\n  align-items: flex-end;\n  justify-content: flex-end;\n  padding: 6px;\n  position: relative;\n  overflow: hidden;\n  border: 0.5px solid var(--border);\n  font-size: 0.85rem;\n  font-weight: 700;\n  color: #fff;\n}\n.sw-aurora-auto {\n  background-image: var(--wp-aurora-dark);\n}\n.sw-aurora-light {\n  background-image: var(--wp-aurora-light);\n}\n.sw-aurora-dark {\n  background-image: var(--wp-aurora-dark);\n}\n.sw-hal-light {\n  background-image: var(--wp-halloween-light);\n}\n.sw-hal-dark, .sw-hal-auto {\n  background-image: var(--wp-halloween-dark);\n}\n.sw-default {\n  background: linear-gradient(145deg, #1c1c1e, #000000);\n}\n.sw-custom {\n  background: var(--surface3);\n  align-items: center;\n  justify-content: center;\n  font-size: 0.76rem;\n  color: var(--text);\n}\n.sw-bub-dot {\n  width: 14px;\n  height: 14px;\n  border-radius: 50%;\n  background: var(--accent);\n  border: 1.5px solid #ffffff;\n  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);\n}\n\n.up-shared-media-grid {\n  display: grid;\n  grid-template-columns: repeat(3, 1fr);\n  gap: 8px;\n}\n.up-shared-thumb {\n  width: 100%;\n  aspect-ratio: 1;\n  object-fit: cover;\n  border-radius: 12px;\n  cursor: pointer;\n}\n\n.up-opt-row {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 12px;\n  padding: 13px 16px;\n  width: 100%;\n  text-align: left;\n  border-bottom: 0.5px solid var(--border);\n}\n.up-card.cognito-cs-card > .up-opt-row:last-child {\n  border-bottom: none;\n}\n.up-opt-body {\n  display: flex;\n  flex-direction: column;\n  gap: 2px;\n}\n.up-opt-title {\n  font-size: 0.94rem;\n  font-weight: 500;\n  color: var(--text);\n}\n.up-opt-body small {\n  font-size: 0.75rem;\n  color: var(--muted);\n}\n\n/* \u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550 FLOATING MESSAGE PICKER (#picker, #picker-backdrop) \u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550 */\n#picker-backdrop {\n  position: fixed;\n  inset: 0;\n  z-index: 95;\n  background: rgba(0, 0, 0, 0.32);\n  backdrop-filter: blur(4px);\n  -webkit-backdrop-filter: blur(4px);\n}\n#picker {\n  position: fixed;\n  z-index: 96;\n  width: 256px;\n  background: var(--surface);\n  border: 1px solid var(--border2);\n  border-radius: 20px;\n  overflow: hidden;\n  box-shadow: 0 20px 56px rgba(0, 0, 0, 0.48);\n}\n.pk-emoji-bar {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  padding: 8px 10px;\n  background: var(--surface2);\n  border-bottom: 0.5px solid var(--border);\n}\n.pk-em-btn {\n  font-size: 1.25rem;\n  padding: 3px;\n  border-radius: 8px;\n}\n.pk-em-btn.on {\n  background: rgba(10, 132, 255, 0.22);\n}\n.pk-menu-list {\n  display: flex;\n  flex-direction: column;\n}\n.pk-item {\n  display: flex;\n  align-items: center;\n  gap: 10px;\n  padding: 11px 16px;\n  font-size: 0.92rem;\n  font-weight: 500;\n  color: var(--text);\n  border-bottom: 0.5px solid var(--border);\n}\n.pk-item:last-child {\n  border-bottom: none;\n}\n.pk-item.danger {\n  color: var(--danger);\n}\n\n/* \u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550 DIALOG MODALS (NFC Radar, Profile Card, Group Create, Call, Admin) \u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550 */\ndialog {\n  border: 1px solid var(--border2);\n  padding: 0;\n  border-radius: 24px;\n  background: var(--surface);\n  color: var(--text);\n  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.55);\n  max-width: min(440px, 94vw);\n  width: 100%;\n  margin: auto;\n  overflow: hidden;\n}\ndialog:not([open]) {\n  display: none !important;\n}\ndialog::backdrop {\n  background: rgba(0, 0, 0, 0.56);\n  backdrop-filter: blur(8px);\n  -webkit-backdrop-filter: blur(8px);\n}\n.dlg-h {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  padding: 16px 18px 12px;\n  border-bottom: 0.5px solid var(--border);\n}\n.dlg-h h2 {\n  font-size: 1.05rem;\n  font-weight: 700;\n  margin: 0;\n}\n.dlg-b {\n  display: flex;\n  flex-direction: column;\n  gap: 12px;\n  padding: 16px 18px 20px;\n}\n.dlg-b input {\n  width: 100%;\n  height: 44px;\n  padding: 0 14px;\n  border-radius: 12px;\n  background: var(--surface2);\n  border: 1px solid var(--border);\n  color: var(--text);\n  font-size: 0.94rem;\n  outline: none;\n}\n.dlg-act {\n  display: flex;\n  justify-content: flex-end;\n  gap: 8px;\n  margin-top: 6px;\n}\n\n/* Profile Card Modal (#dlg-card \u2014 128px Photo & No \"Orbia Member\") */\n.pcard-av-wrap {\n  padding: 4px;\n  border-radius: 50%;\n  background: linear-gradient(135deg, rgba(10, 132, 255, 0.28), rgba(175, 82, 222, 0.28));\n  display: inline-flex;\n}\n.pcard-act-row {\n  display: flex;\n  gap: 10px;\n  width: 100%;\n  margin-top: 8px;\n}\n\n/* Nearby NFC Radar Modal (#dlg-namedrop) */\n#dlg-namedrop {\n  background: radial-gradient(circle at 50% 35%, #1e1b4b 0%, #090d16 70%, #000000 100%);\n  color: #ffffff;\n  border-color: rgba(255, 255, 255, 0.16);\n}\n.namedrop-box {\n  display: flex;\n  flex-direction: column;\n  align-items: center;\n  gap: 14px;\n  padding: 18px;\n}\n.nfc-live-badge {\n  width: 30px;\n  height: 30px;\n  border-radius: 50%;\n  background: rgba(10, 132, 255, 0.24);\n  color: #5ac8fa;\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n}\n.connect-orbit-stage {\n  position: relative;\n  width: 280px;\n  height: 280px;\n  display: flex;\n  align-items: center;\n  justify-content: center;\n}\n.airdrop-rings-wrap .ring {\n  position: absolute;\n  inset: 20px;\n  border-radius: 50%;\n  border: 1.5px solid rgba(90, 200, 250, 0.35);\n  animation: radarPulse 2.8s infinite ease-out;\n}\n.airdrop-rings-wrap .ring:nth-child(2) { animation-delay: 0.7s; }\n.airdrop-rings-wrap .ring:nth-child(3) { animation-delay: 1.4s; }\n.airdrop-rings-wrap .ring:nth-child(4) { animation-delay: 2.1s; }\n@keyframes radarPulse {\n  0% { transform: scale(0.35); opacity: 0.9; }\n  100% { transform: scale(1.15); opacity: 0; }\n}\n.connect-center-me {\n  position: relative;\n  z-index: 4;\n  display: flex;\n  flex-direction: column;\n  align-items: center;\n  gap: 4px;\n  cursor: pointer;\n}\n.orbit-peer-node {\n  position: absolute;\n  left: 50%;\n  top: 50%;\n  z-index: 5;\n  display: flex;\n  flex-direction: column;\n  align-items: center;\n  gap: 3px;\n}\n.orbit-peer-name {\n  font-size: 0.75rem;\n  font-weight: 700;\n  color: #ffffff;\n}\n.orbit-peer-add-pill {\n  font-size: 0.65rem;\n  font-weight: 700;\n  background: var(--accent);\n  color: #ffffff;\n  padding: 2px 7px;\n  border-radius: 99px;\n}\n\n/* Group Creation Sheet (#dlg-grp-create) */\n.ios-sheet-hdr {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  padding: 14px 18px;\n  border-bottom: 0.5px solid var(--border);\n}\n.ios-sheet-hdr h2 {\n  font-size: 1rem;\n  font-weight: 700;\n}\n.ios-to-bar {\n  display: flex;\n  align-items: center;\n  flex-wrap: wrap;\n  gap: 6px;\n  padding: 10px 16px;\n  border-bottom: 0.5px solid var(--border);\n  background: var(--surface2);\n}\n.ios-to-lbl {\n  font-size: 0.86rem;\n  font-weight: 600;\n  color: var(--muted);\n}\n.ios-to-chips {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 6px;\n}\n.ios-to-token {\n  display: inline-flex;\n  align-items: center;\n  gap: 4px;\n  padding: 3px 9px;\n  border-radius: 99px;\n  background: var(--accent);\n  color: #ffffff;\n  font-size: 0.78rem;\n  font-weight: 600;\n}\n.ios-to-bar input {\n  flex: 1;\n  min-width: 120px;\n  border: none;\n  outline: none;\n  background: transparent;\n  color: var(--text);\n  font-size: 0.9rem;\n}\n.ios-grp-identity-card {\n  display: flex;\n  align-items: center;\n  gap: 12px;\n  background: var(--surface2);\n  padding: 12px;\n  border-radius: 16px;\n}\n.ios-grp-id-inputs {\n  flex: 1;\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n}\n.gc-members-box {\n  max-height: 240px;\n  display: flex;\n  flex-direction: column;\n}\n.gc-member-row {\n  display: flex;\n  align-items: center;\n  gap: 10px;\n  padding: 8px 6px;\n  border-bottom: 0.5px solid var(--border);\n  cursor: pointer;\n}\n.gc-member-row input {\n  display: none;\n}\n.gc-ios-check {\n  width: 22px;\n  height: 22px;\n  border-radius: 50%;\n  border: 1.5px solid var(--muted);\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  font-size: 0.74rem;\n  color: transparent;\n}\n.gc-member-row.checked .gc-ios-check {\n  background: var(--accent);\n  border-color: var(--accent);\n  color: #ffffff;\n}\n\n/* Full-Page Call & Video Call Screen (#dlg-call) */\n#dlg-call {\n  max-width: 100vw;\n  width: 100vw;\n  height: 100dvh;\n  max-height: 100dvh;\n  margin: 0;\n  border-radius: 0;\n  border: none;\n  background: #000000;\n  color: #ffffff;\n}\n.call-stage {\n  position: relative;\n  width: 100%;\n  height: 100dvh;\n  display: flex;\n  flex-direction: column;\n  justify-content: space-between;\n  align-items: center;\n  padding: calc(var(--ST) + 32px) 24px calc(var(--SB) + 40px);\n  background: radial-gradient(circle at 50% 25%, #1e293b 0%, #090d16 70%, #000000 100%);\n  overflow: hidden;\n}\n#call-remote-video {\n  position: absolute;\n  inset: 0;\n  width: 100%;\n  height: 100%;\n  object-fit: cover;\n  z-index: 1;\n}\n.call-local-pip {\n  position: absolute;\n  top: calc(var(--ST) + 20px);\n  right: 20px;\n  width: 112px;\n  height: 164px;\n  border-radius: 18px;\n  overflow: hidden;\n  z-index: 4;\n  border: 1.5px solid rgba(255, 255, 255, 0.28);\n  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);\n  background: #111;\n}\n#call-local-video {\n  width: 100%;\n  height: 100%;\n  object-fit: cover;\n}\n.call-top-info {\n  position: relative;\n  z-index: 3;\n  display: flex;\n  flex-direction: column;\n  align-items: center;\n  text-align: center;\n  gap: 6px;\n}\n.call-e2e-pill {\n  font-size: 0.74rem;\n  color: rgba(255, 255, 255, 0.72);\n  background: rgba(255, 255, 255, 0.10);\n  padding: 4px 12px;\n  border-radius: 99px;\n}\n.call-peer-name {\n  font-size: 1.85rem;\n  font-weight: 800;\n}\n.call-state-txt {\n  font-size: 0.95rem;\n  color: rgba(255, 255, 255, 0.78);\n}\n.call-center-avatar {\n  position: relative;\n  z-index: 3;\n  display: flex;\n  align-items: center;\n  justify-content: center;\n}\n.call-bottom-bar {\n  position: relative;\n  z-index: 3;\n  width: 100%;\n  display: flex;\n  justify-content: center;\n}\n.call-incoming-row {\n  display: flex;\n  gap: 56px;\n}\n.call-inc-action {\n  display: flex;\n  flex-direction: column;\n  align-items: center;\n  gap: 8px;\n  font-size: 0.84rem;\n}\n.call-big-circle {\n  width: 68px;\n  height: 68px;\n  border-radius: 50%;\n  display: flex;\n  align-items: center;\n  justify-content: center;\n  color: #ffffff;\n}\n.call-big-circle.decline { background: #ff3b30; }\n.call-big-circle.accept { background: #30d158; }\n\n.call-controls-pill {\n  display: flex;\n  align-items: center;\n  gap: 16px;\n  background: rgba(28, 28, 32, 0.76);\n  backdrop-filter: blur(24px);\n  -webkit-backdrop-filter: blur(24px);\n  padding: 14px 22px;\n  border-radius: 99px;\n  border: 0.5px solid rgba(255, 255, 255, 0.16);\n}\n.call-ctrl-btn {\n  display: flex;\n  flex-direction: column;\n  align-items: center;\n  gap: 4px;\n  font-size: 0.7rem;\n  color: rgba(255, 255, 255, 0.86);\n}\n.call-ctrl-circle {\n  width: 52px;\n  height: 52px;\n  border-radius: 50%;\n  background: rgba(255, 255, 255, 0.16);\n  display: flex;\n  align-items: center;\n  justify-content: center;\n  color: #ffffff;\n}\n.call-ctrl-btn.on .call-ctrl-circle {\n  background: #ffffff;\n  color: #000000;\n}\n.call-ctrl-circle.end-red {\n  background: #ff3b30 !important;\n  color: #ffffff !important;\n}\n\n/* \u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550 HEART FLOAT PARTICLES & TOAST \u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550 */\n.heart-float-particle {\n  position: absolute;\n  bottom: 72px;\n  font-size: 1.8rem;\n  pointer-events: none;\n  z-index: 45;\n  animation: heartFloatUp 1.45s var(--ease) forwards;\n}\n@keyframes heartFloatUp {\n  0% { transform: translate(0, 0) scale(0.5); opacity: 1; }\n  100% { transform: translate(var(--dx, 0px), -220px) scale(var(--sc, 1.2)); opacity: 0; }\n}\n.mutual-heart-stage-burst {\n  position: absolute;\n  left: 50%;\n  top: 50%;\n  transform: translate(-50%, -50%);\n  z-index: 50;\n  pointer-events: none;\n}\n.mutual-heart-core {\n  font-size: 4.8rem;\n  animation: bigHeartBeat 1.2s var(--ease) forwards;\n}\n\n#toast {\n  position: fixed;\n  top: calc(var(--ST) + 16px);\n  left: 50%;\n  transform: translateX(-50%) translateY(-20px);\n  background: var(--surface);\n  color: var(--text);\n  border: 1px solid var(--border2);\n  padding: 10px 18px;\n  border-radius: 99px;\n  font-size: 0.85rem;\n  font-weight: 600;\n  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);\n  z-index: 600;\n  opacity: 0;\n  pointer-events: none;\n  transition: opacity 0.2s var(--ease), transform 0.2s var(--ease);\n}\n#toast.show {\n  opacity: 1;\n  transform: translateX(-50%) translateY(0);\n}\n#toast.show.bad {\n  background: var(--danger);\n  color: #ffffff;\n  border-color: transparent;\n}\n\n/* \u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550 DESKTOP / LAPTOP SPLIT-PANE LAYOUT (@media min-width: 860px) \u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550 */\n@media (min-width: 860px) {\n  #app {\n    display: grid;\n    grid-template-columns: 380px 1fr;\n    grid-template-rows: 1fr 62px;\n  }\n  #side {\n    grid-column: 1;\n    grid-row: 1;\n    border-right: 0.5px solid var(--border);\n    padding-bottom: 0;\n  }\n  #nav {\n    grid-column: 1;\n    grid-row: 2;\n    position: relative;\n    height: 62px;\n    padding-bottom: 0;\n    border-right: 0.5px solid var(--border);\n  }\n  #chat {\n    grid-column: 2;\n    grid-row: 1 / span 2;\n    display: flex !important;\n  }\n  #c-back {\n    display: none !important;\n  }\n}\n\n/* Additional Helper & Animation Classes */\n.bar.chat-bar {\n  width: 100%;\n}\n.tab-lbl {\n  font-size: 0.68rem;\n  font-weight: 600;\n  line-height: 1.1;\n}\n.grey-letter-av .av {\n  background: #8e8e93;\n  color: #ffffff;\n}\n.hover-transparent-composer {\n  background: var(--nav-glass);\n  backdrop-filter: blur(24px);\n  -webkit-backdrop-filter: blur(24px);\n}\n.nfc-radar-sweep {\n  position: absolute;\n  inset: 20px;\n  border-radius: 50%;\n  background: conic-gradient(from 0deg, transparent 0deg, rgba(10, 132, 255, 0.28) 60deg, transparent 120deg);\n  animation: radarSpin 2.6s linear infinite;\n  pointer-events: none;\n}\n@keyframes radarSpin {\n  from { transform: rotate(0deg); }\n  to { transform: rotate(360deg); }\n}\n.connect-center-ring {\n  padding: 4px;\n  border-radius: 50%;\n  background: linear-gradient(135deg, #0a84ff, #8b5cf6);\n  box-shadow: 0 8px 24px rgba(10, 132, 255, 0.4);\n  display: inline-flex;\n}\n.call-ambient-bg {\n  position: absolute;\n  inset: 0;\n  background: radial-gradient(circle at 50% 30%, rgba(10, 132, 255, 0.22), transparent 65%);\n  pointer-events: none;\n  z-index: 0;\n}\n.call-pulse-ring {\n  position: absolute;\n  width: 128px;\n  height: 128px;\n  border-radius: 50%;\n  border: 2px solid rgba(255, 255, 255, 0.25);\n  animation: radarPulse 2.4s infinite ease-out;\n  pointer-events: none;\n}\n.call-pulse-ring.delay {\n  animation-delay: 1.2s;\n}\n.mutual-heart-ring {\n  position: absolute;\n  inset: -24px;\n  border-radius: 50%;\n  border: 3px solid #af52de;\n  animation: radarPulse 1.1s ease-out forwards;\n  pointer-events: none;\n}\n";
+const ORBIA_INLINE_CSS = ":root {\n  --bg: #000000;\n  --bg-elev: #0c0c0e;\n  --surface: #1c1c1e;\n  --surface2: #2c2c2e;\n  --surface3: #3a3a3c;\n  --border: rgba(255, 255, 255, 0.11);\n  --border2: rgba(255, 255, 255, 0.18);\n  --text: #ffffff;\n  --muted: #8e8e93;\n  --subtle: #636366;\n  --accent: #0a84ff;\n  --accent-glow: rgba(10, 132, 255, 0.25);\n  --ok: #30d158;\n  --warn: #ff9f0a;\n  --danger: #ff453a;\n  --purple: #af52de;\n  --out: linear-gradient(180deg, #1d8eff 0%, #007aff 100%);\n  --in: #26252a;\n  --in-text: #ffffff;\n  --in-border: rgba(255, 255, 255, 0.08);\n  --chat-bg: #000000;\n  --nav-glass: rgba(18, 18, 22, 0.86);\n  --fn: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text', 'Plus Jakarta Sans', system-ui, sans-serif;\n  --ease: cubic-bezier(0.22, 1, 0.36, 1);\n  --spring: cubic-bezier(0.32, 0.72, 0, 1);\n  --ST: env(safe-area-inset-top, 0px);\n  --SB: env(safe-area-inset-bottom, 0px);\n}\n\n[data-theme=\"light\"] {\n  --bg: #f2f2f7;\n  --bg-elev: #ffffff;\n  --surface: #ffffff;\n  --surface2: #e5e5ea;\n  --surface3: #d1d1d6;\n  --border: rgba(60, 60, 67, 0.13);\n  --border2: rgba(60, 60, 67, 0.22);\n  --text: #000000;\n  --muted: #6c6c70;\n  --subtle: #aeaeb2;\n  --accent: #007aff;\n  --accent-glow: rgba(0, 122, 255, 0.20);\n  --ok: #34c759;\n  --warn: #ff9500;\n  --danger: #ff3b30;\n  --purple: #af52de;\n  --out: linear-gradient(180deg, #1d8eff 0%, #007aff 100%);\n  --in: #e9e9eb;\n  --in-text: #000000;\n  --in-border: rgba(0, 0, 0, 0.06);\n  --chat-bg: #ffffff;\n  --nav-glass: rgba(249, 249, 251, 0.90);\n}\n\n*, *::before, *::after {\n  box-sizing: border-box;\n  margin: 0;\n  padding: 0;\n  -webkit-tap-highlight-color: transparent;\n}\n\n[hidden] {\n  display: none !important;\n}\n\nhtml, body, #root, .cognito-react-shell {\n  width: 100%;\n  height: 100%;\n  height: 100dvh;\n  overflow: hidden;\n  background: var(--bg);\n  color: var(--text);\n  font-family: var(--fn);\n  font-size: 16px;\n  line-height: 1.4;\n  -webkit-font-smoothing: antialiased;\n  -moz-osx-font-smoothing: grayscale;\n  user-select: none;\n}\n\ninput, textarea, [contenteditable] {\n  user-select: text !important;\n  -webkit-user-select: text !important;\n  font-family: var(--fn);\n  color: var(--text);\n}\n\nbutton {\n  font-family: var(--fn);\n  cursor: pointer;\n  border: none;\n  background: none;\n  color: inherit;\n  transition: transform 0.16s var(--ease), opacity 0.16s var(--ease), background-color 0.18s var(--ease), box-shadow 0.18s var(--ease);\n}\nbutton:active:not(:disabled) {\n  transform: scale(0.96);\n}\nbutton:disabled {\n  opacity: 0.5;\n  cursor: not-allowed;\n}\n\nsvg.ic {\n  width: 20px;\n  height: 20px;\n  stroke: currentColor;\n  fill: none;\n  stroke-width: 2;\n  stroke-linecap: round;\n  stroke-linejoin: round;\n  flex-shrink: 0;\n  display: block;\n}\n\n.mark {\n  width: 68px;\n  height: 68px;\n  object-fit: contain;\n  display: block;\n  border-radius: 18px;\n  flex-shrink: 0;\n}\n\n.scroll {\n  flex: 1;\n  overflow-y: auto;\n  overflow-x: hidden;\n  -webkit-overflow-scrolling: touch;\n}\n\n::-webkit-scrollbar { width: 5px; height: 5px; }\n::-webkit-scrollbar-track { background: transparent; }\n::-webkit-scrollbar-thumb { background: var(--border2); border-radius: 99px; }\n\n/* \u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550 BOOT & AUTH SCREEN (#boot, #auth, #auth-box) \u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550 */\n#boot {\n  position: fixed;\n  inset: 0;\n  z-index: 300;\n  display: flex;\n  align-items: center;\n  justify-content: center;\n  background: var(--bg);\n}\n#boot .mark {\n  width: 78px;\n  height: 78px;\n  animation: bootPulse 1.4s infinite ease-in-out;\n}\n@keyframes bootPulse {\n  0%, 100% { transform: scale(1); opacity: 0.92; }\n  50% { transform: scale(1.06); opacity: 1; }\n}\n\n#auth {\n  position: fixed;\n  inset: 0;\n  z-index: 200;\n  display: flex;\n  align-items: center;\n  justify-content: center;\n  padding: 20px;\n  overflow-y: auto;\n  background:\n    radial-gradient(circle at 50% 0%, rgba(10, 132, 255, 0.18), transparent 58%),\n    radial-gradient(circle at 85% 90%, rgba(175, 82, 222, 0.14), transparent 55%),\n    var(--bg);\n}\n\n#auth-box {\n  width: 100%;\n  max-width: 410px;\n  background: var(--surface);\n  border: 1px solid var(--border);\n  border-radius: 28px;\n  padding: 32px 26px 26px;\n  box-shadow: 0 24px 68px rgba(0, 0, 0, 0.35);\n  backdrop-filter: blur(24px);\n  -webkit-backdrop-filter: blur(24px);\n  animation: authCardIn 0.28s var(--ease);\n}\n[data-theme=\"light\"] #auth-box {\n  background: rgba(255, 255, 255, 0.95);\n  box-shadow: 0 20px 56px rgba(0, 0, 0, 0.10);\n}\n@keyframes authCardIn {\n  from { opacity: 0; transform: translateY(10px) scale(0.98); }\n  to { opacity: 1; transform: none; }\n}\n\n.auth-brand {\n  display: flex;\n  flex-direction: column;\n  align-items: center;\n  text-align: center;\n  gap: 6px;\n  margin-bottom: 22px;\n}\n.auth-brand .mark {\n  width: 72px;\n  height: 72px;\n  margin-bottom: 4px;\n  filter: drop-shadow(0 8px 20px var(--accent-glow));\n}\n.auth-brand h1 {\n  font-size: 1.85rem;\n  font-weight: 800;\n  letter-spacing: -0.03em;\n  color: var(--text);\n  margin: 0;\n}\n.auth-brand p {\n  font-size: 0.86rem;\n  color: var(--muted);\n  margin: 0;\n}\n\n.auth-tabs {\n  display: grid;\n  grid-template-columns: 1fr 1fr;\n  background: var(--surface2);\n  padding: 3px;\n  border-radius: 13px;\n  margin-bottom: 20px;\n  gap: 4px;\n}\n.auth-tabs button {\n  height: 38px;\n  border-radius: 10px;\n  font-size: 0.88rem;\n  font-weight: 600;\n  color: var(--muted);\n  text-align: center;\n}\n.auth-tabs button.on {\n  background: var(--surface);\n  color: var(--text);\n  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);\n}\n\n.panel {\n  display: flex;\n  flex-direction: column;\n  gap: 12px;\n}\n\n.inp-wrap {\n  position: relative;\n  display: flex;\n  align-items: center;\n  gap: 10px;\n  background: var(--surface2);\n  border: 1px solid var(--border);\n  border-radius: 14px;\n  padding: 0 14px;\n  height: 48px;\n  transition: border-color 0.2s var(--ease), box-shadow 0.2s var(--ease), background 0.2s var(--ease);\n}\n.inp-wrap:focus-within {\n  border-color: var(--accent);\n  background: var(--surface);\n  box-shadow: 0 0 0 3px var(--accent-glow);\n}\n.inp-wrap .ic {\n  width: 18px;\n  height: 18px;\n  color: var(--muted);\n}\n.inp-wrap input {\n  flex: 1;\n  min-width: 0;\n  height: 100%;\n  border: none;\n  outline: none;\n  background: transparent;\n  color: var(--text);\n  font-size: 0.95rem;\n}\n.inp-wrap input::placeholder {\n  color: var(--muted);\n}\n.pw-eye {\n  width: 32px;\n  height: 32px;\n  border-radius: 8px;\n  display: flex;\n  align-items: center;\n  justify-content: center;\n  color: var(--muted);\n}\n.pw-eye:hover {\n  color: var(--text);\n}\n\n.status {\n  font-size: 0.83rem;\n  font-weight: 500;\n  line-height: 1.35;\n  margin: 0;\n  text-align: center;\n}\n.status:empty {\n  display: none;\n}\n.status.bad {\n  color: var(--danger);\n  background: rgba(255, 69, 58, 0.12);\n  border: 1px solid rgba(255, 69, 58, 0.28);\n  padding: 10px 13px;\n  border-radius: 12px;\n}\n.status.ok {\n  color: var(--ok);\n  background: rgba(48, 209, 88, 0.12);\n  border: 1px solid rgba(48, 209, 88, 0.28);\n  padding: 10px 13px;\n  border-radius: 12px;\n}\n\n.btn {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  gap: 8px;\n  height: 46px;\n  padding: 0 18px;\n  border-radius: 14px;\n  font-size: 0.95rem;\n  font-weight: 600;\n  background: var(--surface2);\n  color: var(--text);\n  border: 1px solid var(--border);\n}\n.btn.primary {\n  background: linear-gradient(180deg, #1d8eff 0%, #007aff 100%);\n  color: #ffffff;\n  border: none;\n  box-shadow: 0 6px 18px var(--accent-glow);\n}\n.btn.warn {\n  background: rgba(255, 69, 58, 0.14);\n  color: var(--danger);\n  border: 1px solid rgba(255, 69, 58, 0.28);\n}\n\n.link {\n  color: var(--accent);\n  font-size: 0.86rem;\n  font-weight: 600;\n  padding: 4px 2px;\n}\n.link:hover {\n  text-decoration: underline;\n}\n.alt {\n  font-size: 0.85rem;\n  color: var(--muted);\n  text-align: center;\n  margin-top: 4px;\n}\n\n.icon {\n  width: 36px;\n  height: 36px;\n  border-radius: 50%;\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  color: var(--text);\n  background: var(--surface2);\n  border: 0.5px solid var(--border);\n}\n\n/* \u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550 MAIN APPLICATION SHELL (#app, #side, #nav, #chat) \u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550 */\n#app {\n  position: fixed;\n  inset: 0;\n  display: flex;\n  flex-direction: column;\n  background: var(--bg);\n  overflow: hidden;\n}\n\n#side {\n  flex: 1;\n  display: flex;\n  flex-direction: column;\n  overflow: hidden;\n  background: var(--bg);\n  padding-bottom: calc(62px + var(--SB));\n}\n\n.page {\n  flex: 1;\n  display: flex;\n  flex-direction: column;\n  overflow: hidden;\n  background: var(--bg);\n  animation: pageFadeIn 0.22s var(--ease);\n}\n@keyframes pageFadeIn {\n  from { opacity: 0; transform: translateY(4px); }\n  to { opacity: 1; transform: none; }\n}\n\n.pad {\n  padding: 0 16px;\n}\n\n/* Bottom Navigation Bar (#nav) */\n#nav {\n  position: fixed;\n  left: 0;\n  right: 0;\n  bottom: 0;\n  height: calc(62px + var(--SB));\n  padding-bottom: var(--SB);\n  background: var(--nav-glass);\n  backdrop-filter: blur(24px);\n  -webkit-backdrop-filter: blur(24px);\n  border-top: 0.5px solid var(--border);\n  display: flex;\n  align-items: stretch;\n  z-index: 40;\n}\n.tab {\n  flex: 1;\n  display: flex;\n  flex-direction: column;\n  align-items: center;\n  justify-content: center;\n  gap: 3px;\n  color: var(--muted);\n  font-size: 0.68rem;\n  font-weight: 600;\n  position: relative;\n}\n.tab.on {\n  color: var(--accent);\n}\n.tab-ic-wrap {\n  position: relative;\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n}\n.tab-ic-wrap .ic {\n  width: 22px;\n  height: 22px;\n}\n.tab-lbl {\n  font-size: 0.68rem;\n  font-weight: 600;\n  line-height: 1.1;\n}\n.tbadge {\n  position: absolute;\n  top: -5px;\n  right: -10px;\n  min-width: 17px;\n  height: 17px;\n  border-radius: 99px;\n  background: var(--danger);\n  color: #ffffff;\n  font-size: 0.64rem;\n  font-weight: 700;\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  padding: 0 4px;\n}\n\n/* Mobile View Switching between List and Chat */\n@media (max-width: 859px) {\n  #app[data-view=\"list\"] #chat {\n    display: none !important;\n  }\n  #app[data-view=\"chat\"] #chat {\n    position: fixed;\n    inset: 0;\n    z-index: 55;\n    display: flex;\n    flex-direction: column;\n    background: var(--chat-bg);\n    animation: chatSlideIn 0.26s var(--spring);\n  }\n}\n@keyframes chatSlideIn {\n  from { transform: translateX(100%); }\n  to { transform: translateX(0); }\n}\n\n/* \u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550 iOS 26 HEADER, SEARCH & FILTER PILLS \u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550 */\n.imsg-top-utility {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  padding: calc(var(--ST) + 10px) 16px 4px;\n  flex-shrink: 0;\n  gap: 8px;\n}\n.imsg-edit-link {\n  color: var(--accent);\n  font-size: 0.94rem;\n  font-weight: 600;\n  padding: 6px 13px;\n  border-radius: 99px;\n  background: var(--surface);\n  border: 0.5px solid var(--border);\n  display: inline-flex;\n  align-items: center;\n  gap: 5px;\n}\n.imsg-compose-btn {\n  width: 36px;\n  height: 36px;\n  border-radius: 50%;\n  display: flex;\n  align-items: center;\n  justify-content: center;\n  color: var(--accent);\n  background: var(--surface);\n  border: 0.5px solid var(--border);\n}\n.imsg-large-title-bar {\n  padding: 2px 16px 10px;\n  flex-shrink: 0;\n}\n.imsg-large-title-bar h1 {\n  font-size: 2rem;\n  font-weight: 800;\n  letter-spacing: -0.03em;\n  color: var(--text);\n  margin: 0;\n}\n\n.imsg-search-bar {\n  margin: 0 16px 10px;\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  background: var(--surface2);\n  border: 0.5px solid var(--border);\n  border-radius: 12px;\n  padding: 0 12px;\n  height: 40px;\n  flex-shrink: 0;\n  transition: border-color 0.2s var(--ease), box-shadow 0.2s var(--ease);\n}\n.imsg-search-bar:focus-within {\n  border-color: var(--accent);\n  box-shadow: 0 0 0 3px var(--accent-glow);\n}\n.imsg-search-bar .search-ic {\n  width: 16px;\n  height: 16px;\n  color: var(--muted);\n}\n.imsg-search-bar input {\n  flex: 1;\n  min-width: 0;\n  background: transparent;\n  border: none;\n  outline: none;\n  font-size: 0.94rem;\n  color: var(--text);\n}\n.imsg-search-bar input::placeholder {\n  color: var(--muted);\n}\n.ios26-clear {\n  width: 19px;\n  height: 19px;\n  border-radius: 50%;\n  background: var(--muted);\n  color: var(--bg);\n  font-size: 0.68rem;\n  font-weight: 700;\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  flex-shrink: 0;\n}\n\n.imsg-filter-pills {\n  display: flex;\n  gap: 8px;\n  padding: 0 16px 10px;\n  flex-shrink: 0;\n}\n.cognito-pill-chip {\n  flex: 1;\n  height: 33px;\n  border-radius: 99px;\n  background: var(--surface2);\n  color: var(--muted);\n  font-size: 0.84rem;\n  font-weight: 600;\n  text-align: center;\n}\n.cognito-pill-chip.on {\n  background: var(--accent);\n  color: #ffffff;\n}\n\n/* \u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550 PAGE 3: SEARCH PEOPLE & GROUPS + RIGHT-SIDE NFC SCAN BUTTON (#v-search) \u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550 */\n.search-only-page-wrap {\n  flex: 1;\n  display: flex;\n  flex-direction: column;\n  overflow: hidden;\n  padding-top: calc(var(--ST) + 14px);\n}\n.search-bar-with-nfc {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  padding: 0 16px 12px;\n  flex-shrink: 0;\n}\n.search-bar-with-nfc .search-only-bar {\n  margin: 0;\n  flex: 1;\n  min-width: 0;\n  height: 42px;\n}\n.search-nfc-scan-btn {\n  height: 42px;\n  padding: 0 15px;\n  border-radius: 12px;\n  background: linear-gradient(135deg, #0a84ff 0%, #5e5ce6 100%);\n  color: #ffffff;\n  font-size: 0.86rem;\n  font-weight: 600;\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n  flex-shrink: 0;\n  box-shadow: 0 4px 14px var(--accent-glow);\n}\n.search-nfc-scan-btn:hover {\n  box-shadow: 0 6px 18px var(--accent-glow);\n}\n\n/* \u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550 AVATARS, BADGES & LIST ROWS (.row.imsg-row) \u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550 */\n.avw {\n  width: var(--s, 48px);\n  height: var(--s, 48px);\n  position: relative;\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  border-radius: 50%;\n  flex-shrink: 0;\n}\n.avw .av, .grey-letter-av .av {\n  width: 100%;\n  height: 100%;\n  border-radius: 50%;\n  background: #8e8e93;\n  color: #ffffff;\n  font-weight: 700;\n  font-size: calc(var(--s, 48px) * 0.40);\n  display: flex;\n  align-items: center;\n  justify-content: center;\n  overflow: hidden;\n  border: 0.5px solid rgba(255, 255, 255, 0.16);\n  letter-spacing: -0.02em;\n}\n.avw .av img {\n  width: 100%;\n  height: 100%;\n  object-fit: cover;\n  border-radius: 50%;\n}\n\n.vbadge {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  width: 15px;\n  height: 15px;\n  margin-left: 3px;\n  vertical-align: middle;\n  flex-shrink: 0;\n}\n.vbadge .ic {\n  width: 15px;\n  height: 15px;\n}\n\n.row.imsg-row {\n  display: flex;\n  align-items: center;\n  gap: 12px;\n  padding: 10px 16px;\n  cursor: pointer;\n  position: relative;\n  border-bottom: 0.5px solid var(--border);\n  transition: background-color 0.18s var(--ease), box-shadow 0.25s var(--ease);\n}\n.row.imsg-row:hover {\n  background: rgba(128, 128, 128, 0.08);\n}\n.row.imsg-row.active {\n  background: rgba(10, 132, 255, 0.14);\n}\n.row.imsg-row.row-msg-ring {\n  animation: rowMsgRingPulse 1.35s var(--ease);\n}\n@keyframes rowMsgRingPulse {\n  0% { background: rgba(10, 132, 255, 0.28); box-shadow: inset 0 0 0 1.5px rgba(10, 132, 255, 0.55); }\n  100% { background: transparent; box-shadow: inset 0 0 0 0 rgba(10, 132, 255, 0); }\n}\n\n.imsg-row-del-circle {\n  width: 24px;\n  height: 24px;\n  border-radius: 50%;\n  background: var(--danger);\n  color: #ffffff;\n  font-size: 16px;\n  font-weight: 800;\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  flex-shrink: 0;\n}\n\n.rbody {\n  flex: 1;\n  min-width: 0;\n  display: flex;\n  flex-direction: column;\n  gap: 2px;\n}\n.rtop {\n  display: flex;\n  align-items: baseline;\n  justify-content: space-between;\n  gap: 8px;\n}\n.rname {\n  font-size: 0.98rem;\n  font-weight: 600;\n  color: var(--text);\n  white-space: nowrap;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  display: inline-flex;\n  align-items: center;\n  gap: 3px;\n}\n.rtime {\n  font-size: 0.78rem;\n  color: var(--muted);\n  flex-shrink: 0;\n}\n.rbot {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n}\n.rprev {\n  font-size: 0.86rem;\n  color: var(--muted);\n  white-space: nowrap;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  flex: 1;\n}\n.row.imsg-row.unread .rprev {\n  color: var(--text);\n  font-weight: 500;\n}\n.r-indicators {\n  display: inline-flex;\n  align-items: center;\n  gap: 5px;\n  color: var(--muted);\n  flex-shrink: 0;\n}\n.r-indicators .ic {\n  width: 13px;\n  height: 13px;\n}\n.imsg-unread-dot {\n  width: 10px;\n  height: 10px;\n  border-radius: 50%;\n  background: var(--accent);\n  flex-shrink: 0;\n}\n\n.sec {\n  font-size: 0.74rem;\n  font-weight: 700;\n  text-transform: uppercase;\n  letter-spacing: 0.05em;\n  color: var(--muted);\n  padding: 10px 4px 6px;\n}\n.pbtn {\n  height: 32px;\n  padding: 0 14px;\n  border-radius: 99px;\n  background: var(--accent);\n  color: #ffffff;\n  font-size: 0.8rem;\n  font-weight: 600;\n  flex-shrink: 0;\n}\n.pbtn.line {\n  background: var(--surface2);\n  color: var(--text);\n  border: 0.5px solid var(--border);\n}\n.pbtn.warn-pill {\n  background: rgba(255, 69, 58, 0.14);\n  color: var(--danger);\n}\n\n.empty {\n  display: flex;\n  flex-direction: column;\n  align-items: center;\n  justify-content: center;\n  text-align: center;\n  gap: 6px;\n  padding: 40px 20px;\n  color: var(--muted);\n  font-size: 0.88rem;\n}\n.empty strong {\n  color: var(--text);\n  font-size: 0.98rem;\n}\n\n/* \u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550 PAGE 4: CLEAN MONOCHROME SETTINGS (#v-profile \u2014 Centered Profile Hero!) \u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550 */\n.pf-top-theme-pill {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n  height: 34px;\n  padding: 0 13px;\n  border-radius: 99px;\n  background: var(--surface);\n  border: 0.5px solid var(--border);\n  color: var(--text);\n  font-size: 0.82rem;\n  font-weight: 600;\n}\n.pf-minimal-hero {\n  display: flex;\n  flex-direction: column;\n  align-items: center;\n  justify-content: center;\n  text-align: center;\n  gap: 10px;\n  background: var(--surface);\n  border: 0.5px solid var(--border);\n  border-radius: 22px;\n  padding: 22px 18px 18px;\n  margin-bottom: 18px;\n}\n.avbtn {\n  position: relative;\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  border-radius: 50%;\n  flex-shrink: 0;\n}\n.avbtn .cam {\n  position: absolute;\n  bottom: 0;\n  right: 0;\n  width: 28px;\n  height: 28px;\n  border-radius: 50%;\n  background: var(--surface2);\n  border: 1px solid var(--border);\n  color: var(--text);\n  display: flex;\n  align-items: center;\n  justify-content: center;\n}\n.avbtn .cam .ic {\n  width: 14px;\n  height: 14px;\n}\n.pf-minimal-meta {\n  display: flex;\n  flex-direction: column;\n  align-items: center;\n  text-align: center;\n  min-width: 0;\n}\n.pf-name-big {\n  font-size: 1.25rem;\n  font-weight: 700;\n  color: var(--text);\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  gap: 4px;\n}\n.pf-hero-un {\n  font-size: 0.88rem;\n  color: var(--muted);\n  margin-top: 2px;\n}\n.pf-minimal-links {\n  display: flex;\n  align-items: center;\n  justify-content: center;\n  gap: 14px;\n  margin-top: 6px;\n}\n.pf-sec-title {\n  font-size: 0.72rem;\n  font-weight: 700;\n  letter-spacing: 0.05em;\n  color: var(--muted);\n  padding: 0 12px 6px;\n  margin-top: 14px;\n}\n.group.pf-mono-group {\n  background: var(--surface);\n  border: 0.5px solid var(--border);\n  border-radius: 16px;\n  overflow: hidden;\n  margin-bottom: 14px;\n}\n.field, .row-btn, .toggle {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 12px;\n  padding: 13px 16px;\n  width: 100%;\n  text-align: left;\n  border-bottom: 0.5px solid var(--border);\n  font-size: 0.94rem;\n  color: var(--text);\n}\n.group.pf-mono-group > *:last-child {\n  border-bottom: none;\n}\n.pf-mono-lbl {\n  font-weight: 500;\n  color: var(--text);\n}\n.field input {\n  flex: 1;\n  min-width: 0;\n  border: none;\n  outline: none;\n  background: transparent;\n  color: var(--text);\n  font-size: 0.94rem;\n  text-align: right;\n}\n.field .val {\n  color: var(--muted);\n  font-size: 0.9rem;\n  overflow: hidden;\n  text-overflow: ellipsis;\n}\n.row-btn.danger {\n  color: var(--danger);\n}\n.toggle span {\n  display: flex;\n  flex-direction: column;\n  gap: 2px;\n}\n.toggle small {\n  font-size: 0.75rem;\n  color: var(--muted);\n  font-weight: 400;\n}\n.toggle input[type=\"checkbox\"] {\n  display: none;\n}\n.toggle i {\n  width: 46px;\n  height: 28px;\n  border-radius: 99px;\n  background: var(--surface3);\n  position: relative;\n  flex-shrink: 0;\n  transition: background 0.2s var(--ease);\n  cursor: pointer;\n}\n.toggle i::after {\n  content: '';\n  position: absolute;\n  top: 2px;\n  left: 2px;\n  width: 24px;\n  height: 24px;\n  border-radius: 50%;\n  background: #ffffff;\n  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.25);\n  transition: transform 0.2s var(--spring);\n}\n.toggle input:checked + i {\n  background: var(--ok);\n}\n.toggle input:checked + i::after {\n  transform: translateX(18px);\n}\n.settings-version-footer {\n  text-align: center;\n  font-size: 0.76rem;\n  color: var(--muted);\n  padding: 18px 0 8px;\n}\n\n/* \u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550 CONVERSATION VIEW (#chat, #conv, .imsg-chat-header, #msgs) \u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550 */\n#chat {\n  flex: 1;\n  display: flex;\n  flex-direction: column;\n  background: var(--chat-bg);\n  overflow: hidden;\n  position: relative;\n}\n#chat-empty {\n  flex: 1;\n  display: flex;\n  flex-direction: column;\n  align-items: center;\n  justify-content: center;\n  gap: 10px;\n  color: var(--muted);\n  text-align: center;\n  padding: 24px;\n}\n#chat-empty strong {\n  font-size: 1.25rem;\n  color: var(--text);\n}\n\n#conv {\n  flex: 1;\n  display: flex;\n  flex-direction: column;\n  overflow: hidden;\n  position: relative;\n  height: 100%;\n}\n\n/* Translucent Hover-Style Chat Header: Profile Pill Centered, Call & Video Aligned Right! */\n.imsg-chat-header.hover-glass-hdr {\n  position: absolute;\n  top: 0;\n  left: 0;\n  right: 0;\n  z-index: 20;\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  min-height: calc(var(--ST) + 74px);\n  padding: calc(var(--ST) + 8px) 14px 14px;\n  background: linear-gradient(\n    180deg,\n    rgba(20, 20, 24, 0.72) 0%,\n    rgba(20, 20, 24, 0.32) 66%,\n    rgba(20, 20, 24, 0.0) 100%\n  );\n  backdrop-filter: blur(16px) saturate(160%);\n  -webkit-backdrop-filter: blur(16px) saturate(160%);\n  border-bottom: none;\n  pointer-events: none;\n}\n[data-theme=\"light\"] .imsg-chat-header.hover-glass-hdr {\n  background: linear-gradient(\n    180deg,\n    rgba(255, 255, 255, 0.76) 0%,\n    rgba(255, 255, 255, 0.36) 66%,\n    rgba(255, 255, 255, 0.0) 100%\n  );\n}\n.imsg-chat-header.hover-glass-hdr > * {\n  pointer-events: auto;\n}\n\n.imsg-back-btn, .imsg-hdr-btn {\n  width: 38px;\n  height: 38px;\n  border-radius: 50%;\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  color: var(--accent);\n  background: rgba(128, 128, 128, 0.18);\n  backdrop-filter: blur(14px);\n  -webkit-backdrop-filter: blur(14px);\n  border: 0.5px solid rgba(255, 255, 255, 0.16);\n}\n[data-theme=\"light\"] .imsg-back-btn,\n[data-theme=\"light\"] .imsg-hdr-btn {\n  background: rgba(255, 255, 255, 0.75);\n  border-color: rgba(0, 0, 0, 0.08);\n}\n\n/* Profile section shifted back to the exact horizontal center of the DM header */\n.chat-center-stack.hover-profile-pill {\n  position: absolute;\n  left: 50%;\n  top: calc(var(--ST) + 8px);\n  transform: translateX(-50%);\n  display: flex;\n  flex-direction: column;\n  align-items: center;\n  justify-content: center;\n  gap: 2px;\n  padding: 5px 18px 6px;\n  border-radius: 22px;\n  background: rgba(32, 32, 38, 0.52);\n  backdrop-filter: blur(18px) saturate(170%);\n  -webkit-backdrop-filter: blur(18px) saturate(170%);\n  border: 0.5px solid rgba(255, 255, 255, 0.16);\n  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.14);\n  z-index: 2;\n}\n[data-theme=\"light\"] .chat-center-stack.hover-profile-pill {\n  background: rgba(255, 255, 255, 0.68);\n  border-color: rgba(0, 0, 0, 0.08);\n}\n\n/* Call and Video Call buttons aligned to their original right-hand position in DM header */\n.chat-call-actions {\n  margin-left: auto;\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  z-index: 3;\n}\n\n/* Message Receive Ring Animation on Chat Header Avatar */\n#c-av {\n  position: relative;\n  border-radius: 50%;\n  display: inline-flex;\n}\n#c-av.msg-receive-ring::before,\n#c-av.msg-receive-ring::after {\n  content: '';\n  position: absolute;\n  inset: -4px;\n  border-radius: 50%;\n  border: 2.5px solid var(--accent);\n  pointer-events: none;\n  animation: msgReceiveAvatarRing 1.35s cubic-bezier(0.16, 1, 0.3, 1) forwards;\n}\n#c-av.msg-receive-ring::after {\n  border-color: #5ac8fa;\n  animation-delay: 0.18s;\n}\n@keyframes msgReceiveAvatarRing {\n  0% {\n    transform: scale(0.88);\n    opacity: 0.95;\n    box-shadow: 0 0 0 0 rgba(10, 132, 255, 0.55);\n  }\n  60% {\n    opacity: 0.65;\n    box-shadow: 0 0 16px 4px rgba(10, 132, 255, 0.32);\n  }\n  100% {\n    transform: scale(1.48);\n    opacity: 0;\n    box-shadow: 0 0 0 0 rgba(10, 132, 255, 0);\n  }\n}\n\n.who {\n  display: flex;\n  flex-direction: column;\n  align-items: center;\n  text-align: center;\n}\n#c-name {\n  font-size: 0.8rem;\n  font-weight: 700;\n  color: var(--text);\n  display: inline-flex;\n  align-items: center;\n  gap: 3px;\n}\n#c-status {\n  font-size: 0.68rem;\n  color: var(--muted);\n}\n\n.inchat-search-bar {\n  position: relative;\n  z-index: 19;\n  margin-top: calc(var(--ST) + 84px);\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  padding: 8px 16px;\n  background: var(--surface);\n  border-bottom: 0.5px solid var(--border);\n}\n.inchat-search-bar input {\n  flex: 1;\n  border: none;\n  outline: none;\n  background: transparent;\n  color: var(--text);\n  font-size: 0.92rem;\n}\n\n#pin-bar {\n  position: relative;\n  z-index: 18;\n  margin-top: calc(var(--ST) + 84px);\n  display: flex;\n  align-items: center;\n  gap: 10px;\n  padding: 8px 14px;\n  background: var(--surface);\n  border-bottom: 0.5px solid var(--border);\n}\n.pin-bar-line {\n  width: 3px;\n  height: 28px;\n  border-radius: 99px;\n  background: var(--accent);\n}\n.pin-bar-body {\n  flex: 1;\n  min-width: 0;\n}\n.pin-bar-lbl {\n  font-size: 0.72rem;\n  font-weight: 700;\n  color: var(--accent);\n  display: flex;\n  align-items: center;\n  gap: 4px;\n}\n.pin-bar-txt {\n  font-size: 0.84rem;\n  color: var(--text);\n  white-space: nowrap;\n  overflow: hidden;\n  text-overflow: ellipsis;\n}\n\n/* \u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550 MESSAGES SCROLL & CRISP WALLPAPERS (#msgs) \u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550 */\n#msgs {\n  flex: 1;\n  overflow-y: auto;\n  padding: calc(var(--ST) + 92px) 16px calc(var(--SB) + 84px);\n  display: flex;\n  flex-direction: column;\n  gap: 4px;\n  background-color: var(--chat-bg);\n  background-size: cover;\n  background-position: center center;\n  background-repeat: no-repeat;\n  image-rendering: -webkit-optimize-contrast;\n  image-rendering: high-quality;\n  -webkit-overflow-scrolling: touch;\n}\n\n#msgs[data-chat-bg=\"default\"] {\n  background-image: none;\n  background-color: var(--chat-bg);\n}\n\n#msgs[data-chat-bg=\"aurora-light\"] {\n  background-color: #e8e4f3;\n  background-image: var(--wp-aurora-light);\n  --out: linear-gradient(135deg, #8b5cf6 0%, #6366f1 52%, #14b8a6 100%);\n  --in: rgba(255, 255, 255, 0.92);\n  --in-text: #1e1b4b;\n  --in-border: rgba(139, 92, 246, 0.22);\n}\n\n#msgs[data-chat-bg=\"aurora-dark\"] {\n  background-color: #090418;\n  background-image: var(--wp-aurora-dark);\n  --out: linear-gradient(135deg, #7c3aed 0%, #4f46e5 54%, #06b6d4 100%);\n  --in: rgba(24, 15, 48, 0.90);\n  --in-text: #f3e8ff;\n  --in-border: rgba(167, 139, 250, 0.25);\n}\n\n/* Desktop / Laptop Widescreen Native 16:9 Wallpaper Overrides (Crisp, Zero Blur) */\n@media (min-width: 860px) {\n  #msgs[data-chat-bg=\"aurora-light\"] {\n    background-image: var(--wp-aurora-light-wide);\n    background-size: 100% 100%;\n  }\n  #msgs[data-chat-bg=\"aurora-dark\"] {\n    background-image: var(--wp-aurora-dark-wide);\n    background-size: 100% 100%;\n  }\n}\n\n#msgs[data-chat-bg=\"halloween-light\"] {\n  background-color: #fff3e2;\n  background-image: var(--wp-halloween-light);\n  --out: linear-gradient(135deg, #ea580c 0%, #f97316 55%, #9333ea 100%);\n  --in: rgba(255, 248, 238, 0.94);\n  --in-text: #2e1065;\n  --in-border: rgba(234, 88, 12, 0.24);\n}\n\n#msgs[data-chat-bg=\"halloween-dark\"] {\n  background-color: #0b0414;\n  background-image: var(--wp-halloween-dark);\n  --out: linear-gradient(135deg, #f97316 0%, #c2410c 52%, #7e22ce 100%);\n  --in: rgba(31, 14, 51, 0.90);\n  --in-text: #ffedd5;\n  --in-border: rgba(249, 115, 22, 0.28);\n}\n\n#msgs[data-chat-bg=\"cyberpunk\"] {\n  background-color: #070216;\n  background-image: var(--wp-cyberpunk);\n  --out: linear-gradient(135deg, #f43f5e 0%, #a855f7 52%, #06b6d4 100%);\n  --in: rgba(24, 9, 48, 0.90);\n  --in-text: #fae8ff;\n  --in-border: rgba(244, 63, 94, 0.28);\n}\n\n#msgs[data-chat-bg=\"ocean\"] {\n  background-color: #021024;\n  background-image: var(--wp-ocean);\n  --out: linear-gradient(135deg, #0284c7 0%, #06b6d4 54%, #10b981 100%);\n  --in: rgba(7, 30, 56, 0.90);\n  --in-text: #e0f2fe;\n  --in-border: rgba(34, 211, 238, 0.25);\n}\n\n#msgs[data-chat-bg=\"sunset\"] {\n  background-color: #1e1b4b;\n  background-image: var(--wp-sunset);\n  --out: linear-gradient(135deg, #e11d48 0%, #f97316 60%, #f59e0b 100%);\n  --in: rgba(45, 16, 44, 0.90);\n  --in-text: #ffe4e6;\n  --in-border: rgba(251, 146, 60, 0.26);\n}\n\n#msgs[data-chat-bg=\"forest\"] {\n  background-color: #021c15;\n  background-image: var(--wp-forest);\n  --out: linear-gradient(135deg, #059669 0%, #10b981 55%, #0d9488 100%);\n  --in: rgba(6, 40, 32, 0.90);\n  --in-text: #d1fae5;\n  --in-border: rgba(52, 211, 153, 0.25);\n}\n\n.day {\n  text-align: center;\n  margin: 10px 0 6px;\n}\n.day span {\n  display: inline-block;\n  font-size: 0.72rem;\n  font-weight: 600;\n  color: var(--muted);\n  background: rgba(128, 128, 128, 0.18);\n  padding: 3px 11px;\n  border-radius: 99px;\n}\n\n.m {\n  display: flex;\n  flex-direction: column;\n  max-width: 76%;\n  position: relative;\n  animation: msgIn 0.2s var(--ease);\n}\n@keyframes msgIn {\n  from { opacity: 0; transform: translateY(4px); }\n  to { opacity: 1; transform: none; }\n}\n.m.me { align-self: flex-end; align-items: flex-end; }\n.m.them { align-self: flex-start; align-items: flex-start; }\n\n/* Message Receive Ring Animation on Newly Arrived Bubble */\n.m.them.msg-just-arrived .bub {\n  animation: msgReceiveBubbleRing 1.35s cubic-bezier(0.16, 1, 0.3, 1);\n}\n@keyframes msgReceiveBubbleRing {\n  0% {\n    box-shadow: 0 0 0 0 rgba(10, 132, 255, 0.65), 0 0 18px rgba(10, 132, 255, 0.45);\n    transform: scale(0.96);\n  }\n  50% {\n    box-shadow: 0 0 0 8px rgba(10, 132, 255, 0), 0 4px 16px rgba(10, 132, 255, 0.22);\n    transform: scale(1.01);\n  }\n  100% {\n    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);\n    transform: scale(1);\n  }\n}\n\n.bub {\n  padding: 9px 14px;\n  border-radius: 20px;\n  font-size: 0.95rem;\n  line-height: 1.38;\n  word-break: break-word;\n  position: relative;\n  cursor: pointer;\n}\n.m.me .bub {\n  background: var(--out);\n  color: #ffffff;\n  border-bottom-right-radius: 6px;\n  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.12);\n}\n.m.them .bub {\n  background: var(--in);\n  color: var(--in-text, var(--text));\n  border: 0.5px solid var(--in-border, transparent);\n  border-bottom-left-radius: 6px;\n  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);\n}\n\n.m.heart-only .bub {\n  background: transparent !important;\n  border: none !important;\n  box-shadow: none !important;\n  padding: 2px 4px;\n}\n.m-txt.big-heart-anim {\n  font-size: 2.7rem;\n  line-height: 1.1;\n  display: inline-block;\n  animation: bigHeartBeat 0.8s var(--spring);\n}\n@keyframes bigHeartBeat {\n  0% { transform: scale(0.5); }\n  50% { transform: scale(1.25); }\n  100% { transform: scale(1); }\n}\n\n.m-sender {\n  font-size: 0.72rem;\n  font-weight: 700;\n  color: var(--accent);\n  margin-bottom: 2px;\n}\n.m-reply-quote {\n  border-left: 2.5px solid rgba(255, 255, 255, 0.65);\n  padding-left: 8px;\n  margin-bottom: 5px;\n  font-size: 0.78rem;\n  opacity: 0.9;\n  display: flex;\n  flex-direction: column;\n}\n.m.them .m-reply-quote {\n  border-left-color: var(--accent);\n}\n\n.imsg-media-card {\n  margin-bottom: 4px;\n  border-radius: 16px;\n  overflow: hidden;\n}\n.m-img {\n  display: block;\n  max-width: 240px;\n  max-height: 290px;\n  width: auto;\n  height: auto;\n  border-radius: 16px;\n  object-fit: cover;\n  cursor: zoom-in;\n}\n\n.m-meta {\n  display: inline-flex;\n  align-items: center;\n  gap: 4px;\n  float: right;\n  margin: 4px -2px -2px 10px;\n  font-size: 0.66rem;\n  opacity: 0.82;\n}\n.m-delivery-status.seen {\n  font-weight: 700;\n}\n\n.m-reactions-pill {\n  display: inline-flex;\n  flex-wrap: wrap;\n  gap: 4px;\n  margin-top: 4px;\n  background: var(--surface);\n  border: 0.5px solid var(--border2);\n  border-radius: 99px;\n  padding: 2px 8px;\n  font-size: 0.75rem;\n  color: var(--text);\n}\n\n/* Call & Video Call History Cards inside Chat (Aligned to Original Left/Right DM Positions, NOT Centered!) */\n.call-log-row {\n  max-width: 78%;\n  margin: 4px 0;\n}\n.m.me.call-log-row {\n  align-self: flex-end;\n  align-items: flex-end;\n}\n.m.them.call-log-row {\n  align-self: flex-start;\n  align-items: flex-start;\n}\n.ios-call-chat-card {\n  display: inline-flex;\n  align-items: center;\n  gap: 10px;\n  padding: 10px 14px;\n  border-radius: 18px;\n  background: var(--surface);\n  border: 0.5px solid var(--border2);\n  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.14);\n  cursor: pointer;\n}\n.m.me.call-log-row .ios-call-chat-card {\n  border-bottom-right-radius: 6px;\n}\n.m.them.call-log-row .ios-call-chat-card {\n  border-bottom-left-radius: 6px;\n}\n.ios-call-ic-badge {\n  width: 34px;\n  height: 34px;\n  border-radius: 50%;\n  background: rgba(10, 132, 255, 0.16);\n  color: var(--accent);\n  display: flex;\n  align-items: center;\n  justify-content: center;\n  flex-shrink: 0;\n}\n.ios-call-ic-badge.missed {\n  background: rgba(255, 69, 58, 0.16);\n  color: var(--danger);\n}\n.ios-call-card-body {\n  display: flex;\n  flex-direction: column;\n  font-size: 0.84rem;\n}\n.ios-call-card-body small {\n  color: var(--muted);\n  font-size: 0.73rem;\n}\n\n/* Typing Bubble */\n.imsg-typing-row {\n  align-self: flex-start;\n  margin: 4px 0;\n}\n.imsg-typing-bubble {\n  display: inline-flex;\n  align-items: center;\n  gap: 4px;\n  background: var(--in);\n  padding: 10px 14px;\n  border-radius: 18px;\n}\n.imsg-typing-bubble span {\n  width: 6px;\n  height: 6px;\n  border-radius: 50%;\n  background: var(--muted);\n  animation: tdot 1.2s infinite ease-in-out;\n}\n.imsg-typing-bubble span:nth-child(2) { animation-delay: 0.15s; }\n.imsg-typing-bubble span:nth-child(3) { animation-delay: 0.3s; }\n@keyframes tdot {\n  0%, 60%, 100% { transform: translateY(0); opacity: 0.5; }\n  30% { transform: translateY(-4px); opacity: 1; }\n}\n\n/* \u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550 FLOATING TRANSPARENT COMPOSER BAR, CTX BAR & EMOJI POPOVER \u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550 */\n#notice, #ctx-bar {\n  position: absolute;\n  left: 14px;\n  right: 14px;\n  bottom: calc(var(--SB) + 64px);\n  z-index: 21;\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 10px;\n  padding: 8px 14px;\n  background: rgba(28, 28, 32, 0.82);\n  backdrop-filter: blur(20px);\n  -webkit-backdrop-filter: blur(20px);\n  border: 0.5px solid var(--border2);\n  border-radius: 16px;\n  font-size: 0.84rem;\n}\n[data-theme=\"light\"] #notice,\n[data-theme=\"light\"] #ctx-bar {\n  background: rgba(255, 255, 255, 0.86);\n}\n.ctx-accent {\n  width: 3px;\n  height: 28px;\n  border-radius: 99px;\n  background: var(--accent);\n}\n.ctx-body {\n  flex: 1;\n  min-width: 0;\n}\n#ctx-title {\n  font-size: 0.74rem;\n  font-weight: 700;\n  color: var(--accent);\n}\n#ctx-text {\n  font-size: 0.82rem;\n  color: var(--muted);\n  white-space: nowrap;\n  overflow: hidden;\n  text-overflow: ellipsis;\n}\n\n/* Restored Floating Transparent Background Effect for the Text Composer! */\n.composer.imsg-composer,\n.composer.imsg-composer.hover-transparent-composer {\n  position: absolute;\n  left: 0;\n  right: 0;\n  bottom: 0;\n  z-index: 20;\n  display: flex;\n  align-items: flex-end;\n  gap: 10px;\n  padding: 10px 14px calc(var(--SB) + 12px);\n  background: linear-gradient(0deg, rgba(0, 0, 0, 0.24) 0%, rgba(0, 0, 0, 0.0) 100%) !important;\n  backdrop-filter: none !important;\n  -webkit-backdrop-filter: none !important;\n  border-top: none !important;\n  pointer-events: none;\n}\n[data-theme=\"light\"] .composer.imsg-composer,\n[data-theme=\"light\"] .composer.imsg-composer.hover-transparent-composer {\n  background: linear-gradient(0deg, rgba(255, 255, 255, 0.22) 0%, rgba(255, 255, 255, 0.0) 100%) !important;\n}\n.composer.imsg-composer > * {\n  pointer-events: auto;\n}\n\n.imsg-plus-btn {\n  width: 36px;\n  height: 36px;\n  border-radius: 50%;\n  background: rgba(28, 28, 32, 0.68);\n  backdrop-filter: blur(20px) saturate(180%);\n  -webkit-backdrop-filter: blur(20px) saturate(180%);\n  border: 0.5px solid rgba(255, 255, 255, 0.18);\n  color: var(--text);\n  display: flex;\n  align-items: center;\n  justify-content: center;\n  flex-shrink: 0;\n  margin-bottom: 2px;\n  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.22);\n}\n[data-theme=\"light\"] .imsg-plus-btn {\n  background: rgba(255, 255, 255, 0.76);\n  border-color: rgba(0, 0, 0, 0.10);\n  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.08);\n}\n\n.imsg-input-pill {\n  flex: 1;\n  min-width: 0;\n  display: flex;\n  flex-direction: column;\n  background: rgba(28, 28, 32, 0.68);\n  backdrop-filter: blur(22px) saturate(180%);\n  -webkit-backdrop-filter: blur(22px) saturate(180%);\n  border: 0.5px solid rgba(255, 255, 255, 0.20);\n  border-radius: 22px;\n  padding: 6px 10px 6px 15px;\n  overflow: hidden;\n  box-shadow: 0 8px 26px rgba(0, 0, 0, 0.24);\n}\n[data-theme=\"light\"] .imsg-input-pill {\n  background: rgba(255, 255, 255, 0.78);\n  border-color: rgba(0, 0, 0, 0.10);\n  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.08);\n}\n\n.imsg-att-card {\n  padding: 6px 0;\n}\n.imsg-att-thumb-wrap {\n  position: relative;\n  display: inline-block;\n}\n.imsg-att-thumb-wrap img {\n  max-height: 96px;\n  border-radius: 12px;\n  display: block;\n}\n.imsg-att-remove {\n  position: absolute;\n  top: 4px;\n  right: 4px;\n  width: 22px;\n  height: 22px;\n  border-radius: 50%;\n  background: rgba(0, 0, 0, 0.72);\n  color: #fff;\n  font-size: 11px;\n  display: flex;\n  align-items: center;\n  justify-content: center;\n}\n.imsg-input-row {\n  display: flex;\n  align-items: flex-end;\n  gap: 6px;\n}\n#in {\n  flex: 1;\n  min-width: 0;\n  max-width: 100%;\n  background: transparent;\n  border: none;\n  outline: none;\n  resize: none;\n  font-size: 0.95rem;\n  line-height: 1.35;\n  max-height: 96px;\n  overflow-y: auto;\n  overflow-x: hidden;\n  word-break: break-word;\n  overflow-wrap: anywhere;\n  color: var(--text);\n  padding: 2px 0;\n}\n#in::placeholder {\n  color: var(--muted);\n}\n.imsg-emoji-btn {\n  width: 28px;\n  height: 28px;\n  border-radius: 50%;\n  display: flex;\n  align-items: center;\n  justify-content: center;\n  color: var(--muted);\n  flex-shrink: 0;\n}\n.send.imsg-send-btn {\n  width: 36px;\n  height: 36px;\n  border-radius: 50%;\n  background: var(--accent);\n  color: #ffffff;\n  display: flex;\n  align-items: center;\n  justify-content: center;\n  flex-shrink: 0;\n  margin-bottom: 2px;\n  box-shadow: 0 6px 18px var(--accent-glow);\n}\n.send.imsg-send-btn .ic {\n  width: 16px;\n  height: 16px;\n  stroke-width: 2.5;\n}\n\n.imsg-emoji-popover {\n  position: absolute;\n  bottom: calc(var(--SB) + 64px);\n  right: 14px;\n  width: min(330px, calc(100vw - 28px));\n  background: var(--surface);\n  border: 1px solid var(--border2);\n  border-radius: 22px;\n  padding: 12px;\n  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.42);\n  z-index: 35;\n}\n.em-pop-hdr {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  font-size: 0.78rem;\n  font-weight: 700;\n  color: var(--muted);\n  margin-bottom: 8px;\n}\n.em-heart-pulse-chip {\n  padding: 4px 10px;\n  border-radius: 99px;\n  background: rgba(175, 82, 222, 0.16);\n  color: #d982ff;\n  font-size: 0.75rem;\n  font-weight: 700;\n}\n.em-pop-grid {\n  display: grid;\n  grid-template-columns: repeat(8, 1fr);\n  gap: 4px;\n}\n.em-cell {\n  font-size: 1.3rem;\n  padding: 5px;\n  border-radius: 8px;\n  text-align: center;\n}\n.em-cell:hover {\n  background: var(--surface2);\n}\n\n/* \u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550 ENHANCED CHAT SETTINGS & GROUP ADMIN (#v-user-profile) \u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550 */\n#v-user-profile {\n  position: fixed;\n  inset: 0;\n  z-index: 90;\n  background: var(--bg);\n  overflow-y: auto;\n  padding: 0 16px 40px;\n  animation: pageFadeIn 0.22s var(--ease);\n}\n.up-shell {\n  width: 100%;\n  max-width: 540px;\n  margin: 0 auto;\n}\n.up-topbar {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  padding: calc(var(--ST) + 12px) 0 10px;\n  position: sticky;\n  top: 0;\n  z-index: 5;\n  background: var(--bg);\n}\n.up-topbar-title {\n  font-size: 1rem;\n  font-weight: 700;\n  color: var(--text);\n}\n.up-done-pill {\n  padding: 6px 14px;\n  border-radius: 99px;\n  background: var(--surface);\n  border: 0.5px solid var(--border);\n  color: var(--accent);\n  font-size: 0.9rem;\n  font-weight: 600;\n}\n\n.up-hero.hover-hero-card {\n  display: flex;\n  flex-direction: column;\n  align-items: center;\n  text-align: center;\n  padding: 20px 20px 22px;\n  background: var(--surface);\n  border: 0.5px solid var(--border);\n  border-radius: 24px;\n  margin-bottom: 18px;\n  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.14);\n}\n.up-av-wrap {\n  padding: 4px;\n  border-radius: 50%;\n  background: linear-gradient(135deg, rgba(10, 132, 255, 0.28), rgba(175, 82, 222, 0.28));\n  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.22);\n}\n.up-name {\n  font-size: 1.5rem;\n  font-weight: 800;\n  letter-spacing: -0.02em;\n  margin-top: 12px;\n  display: inline-flex;\n  align-items: center;\n  gap: 5px;\n}\n.up-un {\n  font-size: 0.88rem;\n  color: var(--muted);\n  margin-top: 2px;\n}\n\n.ios-contact-tiles {\n  display: grid;\n  grid-template-columns: repeat(3, 1fr);\n  gap: 10px;\n  width: 100%;\n  max-width: 360px;\n  margin-top: 16px;\n}\n.ios-contact-tile {\n  display: flex;\n  flex-direction: column;\n  align-items: center;\n  gap: 6px;\n  padding: 12px 8px;\n  border-radius: 16px;\n  background: var(--surface2);\n  border: 0.5px solid var(--border);\n  font-size: 0.78rem;\n  font-weight: 600;\n  color: var(--text);\n}\n.tile-ic-circle {\n  width: 36px;\n  height: 36px;\n  border-radius: 50%;\n  background: rgba(10, 132, 255, 0.14);\n  color: var(--accent);\n  display: flex;\n  align-items: center;\n  justify-content: center;\n}\n\n.up-sec-hdr {\n  font-size: 0.72rem;\n  font-weight: 700;\n  letter-spacing: 0.05em;\n  color: var(--muted);\n  padding: 0 12px 6px;\n  margin-top: 14px;\n}\n.up-card.cognito-cs-card {\n  background: var(--surface);\n  border: 0.5px solid var(--border);\n  border-radius: 18px;\n  overflow: hidden;\n  margin-bottom: 16px;\n}\n.up-wallpaper-studio {\n  padding: 14px;\n}\n.up-bg-grid {\n  display: grid;\n  grid-template-columns: repeat(4, 1fr);\n  gap: 10px;\n}\n@media (max-width: 480px) {\n  .up-bg-grid {\n    grid-template-columns: repeat(2, 1fr);\n  }\n}\n.up-bg-swatch {\n  display: flex;\n  flex-direction: column;\n  align-items: center;\n  gap: 6px;\n  padding: 6px;\n  border-radius: 16px;\n  background: var(--surface2);\n  border: 2px solid transparent;\n}\n.up-bg-swatch.on {\n  border-color: var(--accent);\n  background: rgba(10, 132, 255, 0.12);\n}\n.up-bg-swatch small {\n  font-size: 0.72rem;\n  font-weight: 600;\n  color: var(--text);\n}\n.sw-preview {\n  width: 100%;\n  height: 68px;\n  border-radius: 11px;\n  background-size: cover;\n  background-position: center;\n  display: flex;\n  align-items: flex-end;\n  justify-content: flex-end;\n  padding: 6px;\n  position: relative;\n  overflow: hidden;\n  border: 0.5px solid var(--border);\n  font-size: 0.85rem;\n  font-weight: 700;\n  color: #fff;\n}\n.sw-aurora-auto { background-image: var(--wp-aurora-dark); }\n.sw-aurora-light { background-image: var(--wp-aurora-light); }\n.sw-aurora-dark { background-image: var(--wp-aurora-dark); }\n.sw-hal-light { background-image: var(--wp-halloween-light); }\n.sw-hal-dark, .sw-hal-auto { background-image: var(--wp-halloween-dark); }\n.sw-cyberpunk { background-image: var(--wp-cyberpunk); }\n.sw-ocean { background-image: var(--wp-ocean); }\n.sw-sunset { background-image: var(--wp-sunset); }\n.sw-forest { background-image: var(--wp-forest); }\n.sw-default { background: linear-gradient(145deg, #1c1c1e, #000000); }\n.sw-custom {\n  background: var(--surface3);\n  align-items: center;\n  justify-content: center;\n  font-size: 0.76rem;\n  color: var(--text);\n}\n.sw-bub-dot {\n  width: 14px;\n  height: 14px;\n  border-radius: 50%;\n  background: var(--accent);\n  border: 1.5px solid #ffffff;\n  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);\n}\n\n/* Group Admin & Member Controls inside #v-user-profile */\n.up-grp-add-bar {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  padding: 12px 14px;\n  border-bottom: 0.5px solid var(--border);\n}\n.up-grp-add-bar input {\n  flex: 1;\n  height: 38px;\n  padding: 0 12px;\n  border-radius: 10px;\n  background: var(--surface2);\n  border: 0.5px solid var(--border);\n  color: var(--text);\n  font-size: 0.88rem;\n  outline: none;\n}\n.role-badge {\n  font-size: 0.68rem;\n  font-weight: 700;\n  padding: 2px 8px;\n  border-radius: 99px;\n  background: rgba(10, 132, 255, 0.16);\n  color: var(--accent);\n  margin-left: 6px;\n}\n.role-badge.creator {\n  background: rgba(175, 82, 222, 0.18);\n  color: #d982ff;\n}\n\n.up-shared-media-grid {\n  display: grid;\n  grid-template-columns: repeat(3, 1fr);\n  gap: 8px;\n}\n.up-shared-thumb {\n  width: 100%;\n  aspect-ratio: 1;\n  object-fit: cover;\n  border-radius: 12px;\n  cursor: pointer;\n}\n\n.up-opt-row {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 12px;\n  padding: 13px 16px;\n  width: 100%;\n  text-align: left;\n  border-bottom: 0.5px solid var(--border);\n}\n.up-card.cognito-cs-card > .up-opt-row:last-child {\n  border-bottom: none;\n}\n.up-opt-body {\n  display: flex;\n  flex-direction: column;\n  gap: 2px;\n}\n.up-opt-title {\n  font-size: 0.94rem;\n  font-weight: 500;\n  color: var(--text);\n}\n.up-opt-body small {\n  font-size: 0.75rem;\n  color: var(--muted);\n}\n\n/* \u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550 FLOATING MESSAGE PICKER (#picker, #picker-backdrop) \u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550 */\n#picker-backdrop {\n  position: fixed;\n  inset: 0;\n  z-index: 95;\n  background: rgba(0, 0, 0, 0.32);\n  backdrop-filter: blur(4px);\n  -webkit-backdrop-filter: blur(4px);\n}\n#picker {\n  position: fixed;\n  z-index: 96;\n  width: 256px;\n  background: var(--surface);\n  border: 1px solid var(--border2);\n  border-radius: 20px;\n  overflow: hidden;\n  box-shadow: 0 20px 56px rgba(0, 0, 0, 0.48);\n}\n.pk-emoji-bar {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  padding: 8px 10px;\n  background: var(--surface2);\n  border-bottom: 0.5px solid var(--border);\n}\n.pk-em-btn {\n  font-size: 1.25rem;\n  padding: 3px;\n  border-radius: 8px;\n}\n.pk-em-btn.on {\n  background: rgba(10, 132, 255, 0.22);\n}\n.pk-menu-list {\n  display: flex;\n  flex-direction: column;\n}\n.pk-item {\n  display: flex;\n  align-items: center;\n  gap: 10px;\n  padding: 11px 16px;\n  font-size: 0.92rem;\n  font-weight: 500;\n  color: var(--text);\n  border-bottom: 0.5px solid var(--border);\n}\n.pk-item:last-child {\n  border-bottom: none;\n}\n.pk-item.danger {\n  color: var(--danger);\n}\n\n/* \u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550 DIALOG MODALS (NFC Radar, Profile Card, Group Create, Call, Admin) \u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550 */\ndialog {\n  border: 1px solid var(--border2);\n  padding: 0;\n  border-radius: 24px;\n  background: var(--surface);\n  color: var(--text);\n  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.55);\n  max-width: min(440px, 94vw);\n  width: 100%;\n  margin: auto;\n  overflow: hidden;\n}\ndialog:not([open]) {\n  display: none !important;\n}\ndialog::backdrop {\n  background: rgba(0, 0, 0, 0.56);\n  backdrop-filter: blur(8px);\n  -webkit-backdrop-filter: blur(8px);\n}\n.dlg-h {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  padding: 16px 18px 12px;\n  border-bottom: 0.5px solid var(--border);\n}\n.dlg-h h2 {\n  font-size: 1.05rem;\n  font-weight: 700;\n  margin: 0;\n}\n.dlg-b {\n  display: flex;\n  flex-direction: column;\n  gap: 12px;\n  padding: 16px 18px 20px;\n}\n.dlg-b input {\n  width: 100%;\n  height: 44px;\n  padding: 0 14px;\n  border-radius: 12px;\n  background: var(--surface2);\n  border: 1px solid var(--border);\n  color: var(--text);\n  font-size: 0.94rem;\n  outline: none;\n}\n.dlg-act {\n  display: flex;\n  justify-content: flex-end;\n  gap: 8px;\n  margin-top: 6px;\n}\n\n/* Profile Card Modal (#dlg-card \u2014 128px Photo & No \"Orbia Member\") */\n.pcard-av-wrap {\n  padding: 4px;\n  border-radius: 50%;\n  background: linear-gradient(135deg, rgba(10, 132, 255, 0.28), rgba(175, 82, 222, 0.28));\n  display: inline-flex;\n}\n.pcard-act-row {\n  display: flex;\n  gap: 10px;\n  width: 100%;\n  margin-top: 8px;\n}\n\n/* Nearby NFC Radar Modal (#dlg-namedrop) */\n#dlg-namedrop {\n  background: radial-gradient(circle at 50% 35%, #1e1b4b 0%, #090d16 70%, #000000 100%);\n  color: #ffffff;\n  border-color: rgba(255, 255, 255, 0.16);\n}\n.namedrop-box {\n  display: flex;\n  flex-direction: column;\n  align-items: center;\n  gap: 14px;\n  padding: 18px;\n}\n.nfc-live-badge {\n  width: 30px;\n  height: 30px;\n  border-radius: 50%;\n  background: rgba(10, 132, 255, 0.24);\n  color: #5ac8fa;\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n}\n.connect-orbit-stage {\n  position: relative;\n  width: 280px;\n  height: 280px;\n  display: flex;\n  align-items: center;\n  justify-content: center;\n}\n.nfc-radar-sweep {\n  position: absolute;\n  inset: 20px;\n  border-radius: 50%;\n  background: conic-gradient(from 0deg, transparent 0deg, rgba(10, 132, 255, 0.28) 60deg, transparent 120deg);\n  animation: radarSpin 2.6s linear infinite;\n  pointer-events: none;\n}\n@keyframes radarSpin {\n  from { transform: rotate(0deg); }\n  to { transform: rotate(360deg); }\n}\n.airdrop-rings-wrap .ring {\n  position: absolute;\n  inset: 20px;\n  border-radius: 50%;\n  border: 1.5px solid rgba(90, 200, 250, 0.35);\n  animation: radarPulse 2.8s infinite ease-out;\n}\n.airdrop-rings-wrap .ring:nth-child(2) { animation-delay: 0.7s; }\n.airdrop-rings-wrap .ring:nth-child(3) { animation-delay: 1.4s; }\n.airdrop-rings-wrap .ring:nth-child(4) { animation-delay: 2.1s; }\n@keyframes radarPulse {\n  0% { transform: scale(0.35); opacity: 0.9; }\n  100% { transform: scale(1.15); opacity: 0; }\n}\n.connect-center-me {\n  position: relative;\n  z-index: 4;\n  display: flex;\n  flex-direction: column;\n  align-items: center;\n  gap: 4px;\n  cursor: pointer;\n}\n.connect-center-ring {\n  padding: 4px;\n  border-radius: 50%;\n  background: linear-gradient(135deg, #0a84ff, #8b5cf6);\n  box-shadow: 0 8px 24px rgba(10, 132, 255, 0.4);\n  display: inline-flex;\n}\n.orbit-peer-node {\n  position: absolute;\n  left: 50%;\n  top: 50%;\n  z-index: 5;\n  display: flex;\n  flex-direction: column;\n  align-items: center;\n  gap: 3px;\n}\n.orbit-peer-name {\n  font-size: 0.75rem;\n  font-weight: 700;\n  color: #ffffff;\n}\n.orbit-peer-add-pill {\n  font-size: 0.65rem;\n  font-weight: 700;\n  background: var(--accent);\n  color: #ffffff;\n  padding: 2px 7px;\n  border-radius: 99px;\n}\n\n/* Group Creation Sheet (#dlg-grp-create) */\n.ios-sheet-hdr {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  padding: 14px 18px;\n  border-bottom: 0.5px solid var(--border);\n}\n.ios-sheet-hdr h2 {\n  font-size: 1rem;\n  font-weight: 700;\n}\n.ios-to-bar {\n  display: flex;\n  align-items: center;\n  flex-wrap: wrap;\n  gap: 6px;\n  padding: 10px 16px;\n  border-bottom: 0.5px solid var(--border);\n  background: var(--surface2);\n}\n.ios-to-lbl {\n  font-size: 0.86rem;\n  font-weight: 600;\n  color: var(--muted);\n}\n.ios-to-chips {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 6px;\n}\n.ios-to-token {\n  display: inline-flex;\n  align-items: center;\n  gap: 4px;\n  padding: 3px 9px;\n  border-radius: 99px;\n  background: var(--accent);\n  color: #ffffff;\n  font-size: 0.78rem;\n  font-weight: 600;\n}\n.ios-to-bar input {\n  flex: 1;\n  min-width: 120px;\n  border: none;\n  outline: none;\n  background: transparent;\n  color: var(--text);\n  font-size: 0.9rem;\n}\n.ios-grp-identity-card {\n  display: flex;\n  align-items: center;\n  gap: 12px;\n  background: var(--surface2);\n  padding: 12px;\n  border-radius: 16px;\n}\n.ios-grp-id-inputs {\n  flex: 1;\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n}\n.gc-members-box {\n  max-height: 240px;\n  display: flex;\n  flex-direction: column;\n}\n.gc-member-row {\n  display: flex;\n  align-items: center;\n  gap: 10px;\n  padding: 8px 6px;\n  border-bottom: 0.5px solid var(--border);\n  cursor: pointer;\n}\n.gc-member-row input {\n  display: none;\n}\n.gc-ios-check {\n  width: 22px;\n  height: 22px;\n  border-radius: 50%;\n  border: 1.5px solid var(--muted);\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  font-size: 0.74rem;\n  color: transparent;\n}\n.gc-member-row.checked .gc-ios-check {\n  background: var(--accent);\n  border-color: var(--accent);\n  color: #ffffff;\n}\n\n/* Full-Page Call & Video Call Screen (#dlg-call) */\n#dlg-call {\n  max-width: 100vw;\n  width: 100vw;\n  height: 100dvh;\n  max-height: 100dvh;\n  margin: 0;\n  border-radius: 0;\n  border: none;\n  background: #000000;\n  color: #ffffff;\n}\n.call-stage {\n  position: relative;\n  width: 100%;\n  height: 100dvh;\n  display: flex;\n  flex-direction: column;\n  justify-content: space-between;\n  align-items: center;\n  padding: calc(var(--ST) + 32px) 24px calc(var(--SB) + 40px);\n  background: radial-gradient(circle at 50% 25%, #1e293b 0%, #090d16 70%, #000000 100%);\n  overflow: hidden;\n}\n.call-ambient-bg {\n  position: absolute;\n  inset: 0;\n  background: radial-gradient(circle at 50% 30%, rgba(10, 132, 255, 0.22), transparent 65%);\n  background-size: cover;\n  background-position: center;\n  filter: blur(36px) brightness(0.45);\n  pointer-events: none;\n  z-index: 0;\n}\n#call-remote-video {\n  position: absolute;\n  inset: 0;\n  width: 100%;\n  height: 100%;\n  object-fit: cover;\n  z-index: 1;\n}\n.call-local-pip {\n  position: absolute;\n  top: calc(var(--ST) + 20px);\n  right: 20px;\n  width: 112px;\n  height: 164px;\n  border-radius: 18px;\n  overflow: hidden;\n  z-index: 4;\n  border: 1.5px solid rgba(255, 255, 255, 0.28);\n  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);\n  background: #111;\n}\n#call-local-video {\n  width: 100%;\n  height: 100%;\n  object-fit: cover;\n}\n.call-top-info {\n  position: relative;\n  z-index: 3;\n  display: flex;\n  flex-direction: column;\n  align-items: center;\n  text-align: center;\n  gap: 6px;\n}\n.call-e2e-pill {\n  font-size: 0.74rem;\n  color: rgba(255, 255, 255, 0.72);\n  background: rgba(255, 255, 255, 0.10);\n  padding: 4px 12px;\n  border-radius: 99px;\n}\n.call-peer-name {\n  font-size: 1.85rem;\n  font-weight: 800;\n}\n.call-state-txt {\n  font-size: 0.95rem;\n  color: rgba(255, 255, 255, 0.78);\n}\n.call-center-avatar {\n  position: relative;\n  z-index: 3;\n  display: flex;\n  align-items: center;\n  justify-content: center;\n}\n.call-pulse-ring {\n  position: absolute;\n  width: 138px;\n  height: 138px;\n  border-radius: 50%;\n  border: 2px solid rgba(255, 255, 255, 0.25);\n  animation: radarPulse 2.4s infinite ease-out;\n  pointer-events: none;\n}\n.call-pulse-ring.delay {\n  animation-delay: 1.2s;\n}\n.call-bottom-bar {\n  position: relative;\n  z-index: 3;\n  width: 100%;\n  display: flex;\n  justify-content: center;\n}\n.call-incoming-row {\n  display: flex;\n  gap: 56px;\n}\n.call-inc-action {\n  display: flex;\n  flex-direction: column;\n  align-items: center;\n  gap: 8px;\n  font-size: 0.84rem;\n}\n.call-big-circle {\n  width: 68px;\n  height: 68px;\n  border-radius: 50%;\n  display: flex;\n  align-items: center;\n  justify-content: center;\n  color: #ffffff;\n}\n.call-big-circle.decline { background: #ff3b30; }\n.call-big-circle.accept { background: #30d158; }\n\n.call-controls-pill {\n  display: flex;\n  align-items: center;\n  gap: 16px;\n  background: rgba(28, 28, 32, 0.76);\n  backdrop-filter: blur(24px);\n  -webkit-backdrop-filter: blur(24px);\n  padding: 14px 22px;\n  border-radius: 99px;\n  border: 0.5px solid rgba(255, 255, 255, 0.16);\n}\n.call-ctrl-btn {\n  display: flex;\n  flex-direction: column;\n  align-items: center;\n  gap: 4px;\n  font-size: 0.7rem;\n  color: rgba(255, 255, 255, 0.86);\n}\n.call-ctrl-circle {\n  width: 52px;\n  height: 52px;\n  border-radius: 50%;\n  background: rgba(255, 255, 255, 0.16);\n  display: flex;\n  align-items: center;\n  justify-content: center;\n  color: #ffffff;\n}\n.call-ctrl-btn.on .call-ctrl-circle {\n  background: #ffffff;\n  color: #000000;\n}\n.call-ctrl-circle.end-red {\n  background: #ff3b30 !important;\n  color: #ffffff !important;\n}\n\n/* \u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550 HEART FLOAT PARTICLES & TOAST \u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550 */\n.heart-float-particle {\n  position: absolute;\n  bottom: 72px;\n  font-size: 1.8rem;\n  pointer-events: none;\n  z-index: 45;\n  animation: heartFloatUp 1.45s var(--ease) forwards;\n}\n@keyframes heartFloatUp {\n  0% { transform: translate(0, 0) scale(0.5); opacity: 1; }\n  100% { transform: translate(var(--dx, 0px), -220px) scale(var(--sc, 1.2)); opacity: 0; }\n}\n.mutual-heart-stage-burst {\n  position: absolute;\n  left: 50%;\n  top: 50%;\n  transform: translate(-50%, -50%);\n  z-index: 50;\n  pointer-events: none;\n}\n.mutual-heart-core {\n  font-size: 4.8rem;\n  animation: bigHeartBeat 1.2s var(--ease) forwards;\n}\n.mutual-heart-ring {\n  position: absolute;\n  inset: -24px;\n  border-radius: 50%;\n  border: 3px solid #af52de;\n  animation: radarPulse 1.1s ease-out forwards;\n  pointer-events: none;\n}\n\n#toast {\n  position: fixed;\n  top: calc(var(--ST) + 16px);\n  left: 50%;\n  transform: translateX(-50%) translateY(-20px);\n  background: var(--surface);\n  color: var(--text);\n  border: 1px solid var(--border2);\n  padding: 10px 18px;\n  border-radius: 99px;\n  font-size: 0.85rem;\n  font-weight: 600;\n  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);\n  z-index: 600;\n  opacity: 0;\n  pointer-events: none;\n  transition: opacity 0.2s var(--ease), transform 0.2s var(--ease);\n}\n#toast.show {\n  opacity: 1;\n  transform: translateX(-50%) translateY(0);\n}\n#toast.show.bad {\n  background: var(--danger);\n  color: #ffffff;\n  border-color: transparent;\n}\n\n/* \u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550 DESKTOP / LAPTOP SPLIT-PANE LAYOUT (@media min-width: 860px) \u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550 */\n@media (min-width: 860px) {\n  #app {\n    display: grid;\n    grid-template-columns: 380px 1fr;\n    grid-template-rows: 1fr 62px;\n  }\n  #side {\n    grid-column: 1;\n    grid-row: 1;\n    border-right: 0.5px solid var(--border);\n    padding-bottom: 0;\n  }\n  #nav {\n    grid-column: 1;\n    grid-row: 2;\n    position: relative;\n    height: 62px;\n    padding-bottom: 0;\n    border-right: 0.5px solid var(--border);\n  }\n  #chat {\n    grid-column: 2;\n    grid-row: 1 / span 2;\n    display: flex !important;\n  }\n  #c-back {\n    display: none !important;\n  }\n}\n";
 function ensureOrbiaStylesInjected() {
   if (typeof document === "undefined") return;
-  if (!document.getElementById("orbia-core-inline-styles")) {
-    const st = document.createElement("style");
+  let st = document.getElementById("orbia-core-inline-styles");
+  if (!st) {
+    st = document.createElement("style");
     st.id = "orbia-core-inline-styles";
-    st.textContent = ORBIA_INLINE_CSS;
     document.head.appendChild(st);
   }
+  st.textContent = ORBIA_INLINE_CSS;
 }
 ensureOrbiaStylesInjected();
 
@@ -84,9 +86,221 @@ function bootOrbiaEngine() {
   document.title = APP_NAME;
 
   const store = {
-    get(k) { try { return localStorage.getItem(k); } catch { return null; } },
-    set(k, v) { try { if (v == null || v === '') localStorage.removeItem(k); else localStorage.setItem(k, String(v)); } catch {} }
+    get(k) {
+      try {
+        if (window.CognitoAndroid && typeof window.CognitoAndroid.readLocalCache === 'function') {
+          const nativeVal = window.CognitoAndroid.readLocalCache(k);
+          if (nativeVal != null && nativeVal !== '') return String(nativeVal);
+        }
+        return localStorage.getItem(k);
+      } catch { return null; }
+    },
+    set(k, v) {
+      try {
+        if (v == null || v === '') {
+          localStorage.removeItem(k);
+          if (window.CognitoAndroid && typeof window.CognitoAndroid.writeLocalCache === 'function') {
+            window.CognitoAndroid.writeLocalCache(k, '');
+          }
+        } else {
+          const s = String(v);
+          localStorage.setItem(k, s);
+          if (window.CognitoAndroid && typeof window.CognitoAndroid.writeLocalCache === 'function') {
+            window.CognitoAndroid.writeLocalCache(k, s);
+          }
+        }
+      } catch {}
+    }
   };
+
+  /* ═══ WhatsApp-Style Persistent Local Message & Metadata Cache (L1 Sync + L2 IndexedDB) ═══ */
+  const OrbiaWhatsAppCache = (() => {
+    const DB_NAME = 'orbia_whatsapp_store_v2';
+    const DB_VER = 1;
+    let idbPromise = null;
+    const memChatMsgs = new Map(); // cid -> Map(key -> msg)
+    const saveTimers = new Map();
+
+    function openIdb() {
+      if (idbPromise) return idbPromise;
+      if (typeof indexedDB === 'undefined') return Promise.resolve(null);
+      idbPromise = new Promise(resolve => {
+        try {
+          const req = indexedDB.open(DB_NAME, DB_VER);
+          req.onupgradeneeded = e => {
+            const db = e.target.result;
+            if (!db.objectStoreNames.contains('chat_messages')) db.createObjectStore('chat_messages');
+            if (!db.objectStoreNames.contains('kv_meta')) db.createObjectStore('kv_meta');
+          };
+          req.onsuccess = e => resolve(e.target.result);
+          req.onerror = () => resolve(null);
+        } catch {
+          resolve(null);
+        }
+      });
+      return idbPromise;
+    }
+
+    function idbPut(storeName, key, val) {
+      openIdb().then(db => {
+        if (!db) return;
+        try {
+          const tx = db.transaction(storeName, 'readwrite');
+          tx.objectStore(storeName).put(val, key);
+        } catch {}
+      });
+    }
+
+    function idbGet(storeName, key) {
+      return openIdb().then(db => {
+        if (!db) return null;
+        return new Promise(resolve => {
+          try {
+            const tx = db.transaction(storeName, 'readonly');
+            const req = tx.objectStore(storeName).get(key);
+            req.onsuccess = () => resolve(req.result || null);
+            req.onerror = () => resolve(null);
+          } catch {
+            resolve(null);
+          }
+        });
+      });
+    }
+
+    function getChatMessagesSync(cid) {
+      if (!cid) return new Map();
+      if (memChatMsgs.has(cid)) {
+        return new Map(memChatMsgs.get(cid));
+      }
+      const m = new Map();
+      try {
+        const raw = store.get('orbia.wa.msgs.' + cid);
+        if (raw) {
+          const arr = JSON.parse(raw);
+          if (Array.isArray(arr)) {
+            arr.forEach(([k, v]) => {
+              if (k && v && !String(k).startsWith('callsig_') && v.sigType !== 'webrtc') {
+                m.set(k, v);
+              }
+            });
+          }
+        }
+      } catch {}
+      if (m.size > 0) memChatMsgs.set(cid, new Map(m));
+      // Also trigger async IndexedDB hydration in case full media messages exist
+      idbGet('chat_messages', cid).then(arr => {
+        if (Array.isArray(arr) && arr.length > 0) {
+          const cur = memChatMsgs.get(cid) || new Map();
+          let changed = false;
+          arr.forEach(([k, v]) => {
+            if (k && v && !String(k).startsWith('callsig_') && v.sigType !== 'webrtc') {
+              if (!cur.has(k) || (v.th && !cur.get(k).th)) {
+                cur.set(k, v);
+                changed = true;
+              }
+            }
+          });
+          memChatMsgs.set(cid, cur);
+          if (changed && S.cur && S.cur.cid === cid) {
+            cur.forEach((val, key) => {
+              if (!S.cur.msgs.has(key)) S.cur.msgs.set(key, val);
+            });
+            if (S.cur.renderChatMessages) S.cur.renderChatMessages();
+          }
+        }
+      });
+      return m;
+    }
+
+    function saveChatMessages(cid, msgsMap) {
+      if (!cid || !msgsMap) return;
+      const cleanEntries = [];
+      msgsMap.forEach((v, k) => {
+        if (!k || !v || String(k).startsWith('callsig_') || v.sigType === 'webrtc' || v.del) return;
+        const tsNum = typeof v.timestamp === 'number' ? v.timestamp : (typeof v.ts === 'number' ? v.ts : Date.now());
+        cleanEntries.push([k, { ...v, timestamp: tsNum, ts: tsNum }]);
+      });
+      cleanEntries.sort((a, b) => (a[1].timestamp || 0) - (b[1].timestamp || 0));
+      const latestFull = cleanEntries.slice(-200);
+      memChatMsgs.set(cid, new Map(latestFull));
+
+      clearTimeout(saveTimers.get(cid));
+      saveTimers.set(cid, setTimeout(() => {
+        // Save full history (with images) to IndexedDB
+        idbPut('chat_messages', cid, latestFull);
+        // Save fast synchronous history (last 80 messages) to localStorage / Kotlin bridge
+        try {
+          const compact = latestFull.slice(-80).map(([k, v]) => {
+            if (v.th && v.th.length > 32000) {
+              return [k, { ...v }];
+            }
+            return [k, v];
+          });
+          store.set('orbia.wa.msgs.' + cid, JSON.stringify(compact));
+        } catch {}
+      }, 60));
+    }
+
+    function saveMetadataSnapshot(myUid) {
+      if (!myUid) return;
+      try {
+        store.set('orbia.wa.index.' + myUid, JSON.stringify([...S.index.entries()]));
+        store.set('orbia.wa.contacts.' + myUid, JSON.stringify([...S.contacts.entries()]));
+        store.set('orbia.wa.groups.' + myUid, JSON.stringify([...S.groups.entries()]));
+        const uArr = [...S.users.entries()].slice(-300);
+        store.set('orbia.wa.users', JSON.stringify(uArr));
+        idbPut('kv_meta', 'photos', [...S.photos.entries()]);
+      } catch {}
+    }
+
+    function hydrateMetadataSnapshot(myUid) {
+      if (!myUid) return;
+      try {
+        const uRaw = store.get('orbia.wa.users');
+        if (uRaw) {
+          JSON.parse(uRaw).forEach(([k, v]) => { if (k && v && !S.users.has(k)) S.users.set(k, v); });
+        }
+        const cRaw = store.get('orbia.wa.contacts.' + myUid);
+        if (cRaw) {
+          JSON.parse(cRaw).forEach(([k, v]) => { if (k && !S.contacts.has(k)) S.contacts.set(k, v); });
+        }
+        const gRaw = store.get('orbia.wa.groups.' + myUid);
+        if (gRaw) {
+          JSON.parse(gRaw).forEach(([k, v]) => {
+            if (k && v && v.members && v.members[myUid]) S.groups.set(k, v);
+          });
+        }
+        const iRaw = store.get('orbia.wa.index.' + myUid);
+        if (iRaw) {
+          JSON.parse(iRaw).forEach(([k, v]) => {
+            if (!k || !v) return;
+            if (isGroup(k)) {
+              const g = S.groups.get(k);
+              if (!g || !g.members || !g.members[myUid]) return;
+            }
+            if (!S.index.has(k)) S.index.set(k, v);
+          });
+        }
+      } catch {}
+      idbGet('kv_meta', 'photos').then(arr => {
+        if (Array.isArray(arr)) {
+          arr.forEach(([uid, ph]) => {
+            if (uid && ph && !S.photos.has(uid)) {
+              S.photos.set(uid, ph);
+              refreshAvatarsForUid(uid);
+            }
+          });
+        }
+      });
+    }
+
+    return {
+      getChatMessagesSync,
+      saveChatMessages,
+      saveMetadataSnapshot,
+      hydrateMetadataSnapshot
+    };
+  })();
 
   /* ═══ Core State & Hoisted Variables ═══ */
   const UN_RE = /^[a-z0-9_.]{3,20}$/;
@@ -1005,9 +1219,13 @@ function bootOrbiaEngine() {
       name: user.displayName || (user.email || 'Me').split('@')[0]
     };
     loadDeletedAndClearedChats();
+    OrbiaWhatsAppCache.hydrateMetadataSnapshot(S.me.uid);
     $('#boot').hidden = true;
     $('#auth').hidden = true;
     $('#app').hidden = false;
+    scheduleListRender();
+    paintPeople();
+    paintProfile();
 
     listen(db.ref('.info/serverTimeOffset'), 'value', s => { serverOffset = Number(s.val() || 0); });
     db.ref('users/' + S.me.uid + '/name').set(S.me.name).catch(() => {});
@@ -1090,6 +1308,7 @@ function bootOrbiaEngine() {
         }
       }
       S.index.set(peerId, val);
+      OrbiaWhatsAppCache.saveMetadataSnapshot(S.me.uid);
       scheduleListRender();
       paintBadges();
     };
@@ -1105,6 +1324,7 @@ function bootOrbiaEngine() {
     const onContact = s => {
       const peerId = s.key;
       S.contacts.set(peerId, s.val());
+      OrbiaWhatsAppCache.saveMetadataSnapshot(S.me.uid);
       S.incoming.delete(peerId);
       S.sent.delete(peerId);
       watchUser(peerId);
@@ -1377,6 +1597,10 @@ function bootOrbiaEngine() {
 
       const meta = ix || { ts: S.contacts.get(uid) || 0, last: '', unread: 0 };
       const grp = isGroup(uid);
+      if (grp) {
+        const gObj = S.groups.get(uid);
+        if (!gObj || !gObj.members || !gObj.members[S.me.uid]) return;
+      }
       const unread = Number(meta.unread || 0);
       if (S.msgFilter === 'unread' && unread <= 0) return;
       if (S.msgFilter === 'groups' && !grp) return;
@@ -2026,12 +2250,13 @@ function bootOrbiaEngine() {
 
     const grp = isGroup(uid);
     const cid = grp ? uid : chatId(S.me.uid, uid);
+    const cachedMsgs = OrbiaWhatsAppCache.getChatMessagesSync(cid);
     const c = {
       uid,
       cid,
       grp,
       offs: [],
-      msgs: new Map(),
+      msgs: cachedMsgs,
       freshKeys: new Set(),
       partnerInChat: false,
       peerUnread: 0,
@@ -2137,8 +2362,9 @@ function bootOrbiaEngine() {
 
       const clrAt = S.clearedChats.get(uid) || 0;
       const sq = (S.inChatSearchQ || '').trim().toLowerCase();
-      const visibleEntries = [...c.msgs.entries()].filter(([, m]) => {
+      const visibleEntries = [...c.msgs.entries()].filter(([k, m]) => {
         if (!m || m.del) return false;
+        if (String(k).startsWith('callsig_') || m.sigType === 'webrtc') return false;
         const mTs = Number(m.timestamp || m.ts || 0);
         if (clrAt && mTs <= clrAt + 1200) return false;
         if (sq && !String(m.text || '').toLowerCase().includes(sq)) return false;
@@ -2174,12 +2400,20 @@ function bootOrbiaEngine() {
     const onAdd = s => {
       const v = s.val();
       if (!v) return;
+      if (String(s.key).startsWith('callsig_') || v.sigType === 'webrtc') {
+        const sigCallId = v.callId || String(s.key).replace(/^callsig_/, '');
+        if (v.status === 'ringing' && v.calleeUid === S.me.uid) {
+          handleIncomingCallSnapshot(v.callerUid || uid, sigCallId, v);
+        }
+        return;
+      }
       const clrAt = S.clearedChats.get(uid) || 0;
       const mTs = Number(v.timestamp || v.ts || 0);
       if (clrAt && mTs <= clrAt + 1200) return;
 
       const isNewMsg = !c.msgs.has(s.key);
       c.msgs.set(s.key, v);
+      OrbiaWhatsAppCache.saveChatMessages(cid, c.msgs);
       if (v.uid !== S.me.uid) {
         c.typing = false;
         db.ref('userChats/' + S.me.uid + '/' + uid + '/unread').set(0).catch(() => {});
@@ -2206,14 +2440,23 @@ function bootOrbiaEngine() {
     const onChange = s => {
       const v = s.val();
       if (!v) return;
+      if (String(s.key).startsWith('callsig_') || v.sigType === 'webrtc') {
+        const sigCallId = v.callId || String(s.key).replace(/^callsig_/, '');
+        if (v.status === 'ringing' && v.calleeUid === S.me.uid) {
+          handleIncomingCallSnapshot(v.callerUid || uid, sigCallId, v);
+        }
+        return;
+      }
       const clrAt = S.clearedChats.get(uid) || 0;
       const mTs = Number(v.timestamp || v.ts || 0);
       if (clrAt && mTs <= clrAt + 1200) return;
       c.msgs.set(s.key, v);
+      OrbiaWhatsAppCache.saveChatMessages(cid, c.msgs);
       renderChatMessages();
     };
     const onRem = s => {
       c.msgs.delete(s.key);
+      OrbiaWhatsAppCache.saveChatMessages(cid, c.msgs);
       renderChatMessages();
     };
     mRef.on('child_added', onAdd, () => {});
@@ -2366,6 +2609,7 @@ function bootOrbiaEngine() {
 
     const optimisticMsg = { uid: me, timestamp: nowMs(), ts: nowMs(), text, th, replyToObj: replyInfo };
     S.cur.msgs.set(key, optimisticMsg);
+    OrbiaWhatsAppCache.saveChatMessages(cid, S.cur.msgs);
     if (S.cur.renderChatMessages) S.cur.renderChatMessages();
 
     const lastPreview = text || '📷 Photo';
@@ -2769,14 +3013,18 @@ function bootOrbiaEngine() {
       playRemoteMedia();
     };
 
-    const myCandPath = 'chats/' + cid + '/calls/' + callId + '/' + (isCaller ? 'callerCandidates' : 'calleeCandidates');
+    const candField = isCaller ? 'callerCandidates' : 'calleeCandidates';
+    const myCandPath = 'chats/' + cid + '/calls/' + callId + '/' + candField;
+    const myMsgCandPath = 'chats/' + cid + '/messages/callsig_' + callId + '/' + candField;
     webPeerConnection.onicecandidate = event => {
       if (event.candidate && event.candidate.candidate) {
-        db.ref(myCandPath).push({
+        const candObj = {
           candidate: event.candidate.candidate,
           sdpMid: event.candidate.sdpMid || '0',
           sdpMLineIndex: event.candidate.sdpMLineIndex != null ? event.candidate.sdpMLineIndex : 0
-        }).catch(() => {});
+        };
+        db.ref(myMsgCandPath).push(candObj).catch(() => {});
+        db.ref(myCandPath).push(candObj).catch(() => {});
       }
     };
 
@@ -2841,17 +3089,17 @@ function bootOrbiaEngine() {
   function attachCallSignalingListeners(cid, callId, isCaller) {
     if (callSignalingCleanup) { try { callSignalingCleanup(); } catch {} callSignalingCleanup = null; }
     const callRef = db.ref('chats/' + cid + '/calls/' + callId);
-    const remoteCandRef = callRef.child(isCaller ? 'calleeCandidates' : 'callerCandidates');
+    const sigMsgRef = db.ref('chats/' + cid + '/messages/callsig_' + callId);
+    const candField = isCaller ? 'calleeCandidates' : 'callerCandidates';
+    const remoteCandRef = callRef.child(candField);
+    const remoteMsgCandRef = sigMsgRef.child(candField);
     let seenNode = false;
     let appliedRemoteAnswer = false;
+    const addedCandidateStrings = new Set();
 
-    const onCallVal = async snap => {
-      const val = snap.val();
+    const processCallStateVal = async val => {
       if (!activeWebCall || activeWebCall.callId !== callId) return;
-      if (!val) {
-        if (seenNode) endWebCall(true, false);
-        return;
-      }
+      if (!val) return;
       seenNode = true;
       if (val.status === 'ended' || val.status === 'declined') {
         endWebCall(true, val.status === 'declined');
@@ -2870,14 +3118,28 @@ function bootOrbiaEngine() {
           appliedRemoteAnswer = false;
         }
       }
+      if (val[candField] && typeof val[candField] === 'object') {
+        Object.values(val[candField]).forEach(c => {
+          if (c && c.candidate && !addedCandidateStrings.has(c.candidate)) {
+            addedCandidateStrings.add(c.candidate);
+            if (webPeerConnection && webPeerConnection.remoteDescription && webPeerConnection.remoteDescription.type) {
+              webPeerConnection.addIceCandidate(new RTCIceCandidate(c)).catch(() => {});
+            } else {
+              pendingRemoteIceCandidates.push(c);
+            }
+          }
+        });
+      }
       if (val.status === 'connected' && activeWebCall.state !== 'connected') {
         onWebCallConnected();
       }
     };
 
+    const onCallVal = snap => processCallStateVal(snap && snap.val());
     const onRemoteCand = snap => {
-      const c = snap.val();
-      if (!c || !c.candidate) return;
+      const c = snap && snap.val();
+      if (!c || !c.candidate || addedCandidateStrings.has(c.candidate)) return;
+      addedCandidateStrings.add(c.candidate);
       if (webPeerConnection && webPeerConnection.remoteDescription && webPeerConnection.remoteDescription.type) {
         webPeerConnection.addIceCandidate(new RTCIceCandidate(c)).catch(() => {});
       } else {
@@ -2885,9 +3147,14 @@ function bootOrbiaEngine() {
       }
     };
 
-    callRef.on('value', onCallVal);
-    remoteCandRef.on('child_added', onRemoteCand);
+    sigMsgRef.on('value', onCallVal, () => {});
+    remoteMsgCandRef.on('child_added', onRemoteCand, () => {});
+    callRef.on('value', onCallVal, () => {});
+    remoteCandRef.on('child_added', onRemoteCand, () => {});
+
     callSignalingCleanup = () => {
+      sigMsgRef.off('value', onCallVal);
+      remoteMsgCandRef.off('child_added', onRemoteCand);
       callRef.off('value', onCallVal);
       remoteCandRef.off('child_added', onRemoteCand);
     };
@@ -2897,11 +3164,16 @@ function bootOrbiaEngine() {
     if (!activeWebCall || !S.me) return;
     const { peerUid, callId, isVideo } = activeWebCall;
     const cid = chatId(S.me.uid, peerUid);
+    const sigMsgRef = db.ref('chats/' + cid + '/messages/callsig_' + callId);
     const callRef = db.ref('chats/' + cid + '/calls/' + callId);
     stopCallRingTone();
     try {
-      const snap = await callRef.once('value');
-      const val = snap.val();
+      let snap = await sigMsgRef.once('value').catch(() => null);
+      let val = snap && snap.val();
+      if (!val || !val.offer || !val.offer.sdp) {
+        const snap2 = await callRef.once('value').catch(() => null);
+        val = snap2 && snap2.val();
+      }
       if (!val || !val.offer || !val.offer.sdp) {
         toast('Call offer expired.', true);
         endWebCall(false, false);
@@ -2909,6 +3181,11 @@ function bootOrbiaEngine() {
       }
       const stream = await acquireLocalMediaResilient(isVideo);
       await setupWebRtcPeerConnection(cid, callId, false, isVideo, stream);
+      if (val.callerCandidates && typeof val.callerCandidates === 'object') {
+        Object.values(val.callerCandidates).forEach(c => {
+          if (c && c.candidate) pendingRemoteIceCandidates.push(c);
+        });
+      }
       await webPeerConnection.setRemoteDescription(new RTCSessionDescription({
         type: val.offer.type || 'offer',
         sdp: val.offer.sdp
@@ -2916,10 +3193,14 @@ function bootOrbiaEngine() {
       await flushPendingIceCandidates();
       const answer = await webPeerConnection.createAnswer();
       await webPeerConnection.setLocalDescription(answer);
-      await callRef.update({
+      const ansPayload = {
         status: 'connected',
         answer: { type: answer.type || 'answer', sdp: answer.sdp }
-      });
+      };
+      await Promise.all([
+        sigMsgRef.update(ansPayload).catch(() => {}),
+        callRef.update(ansPayload).catch(() => {})
+      ]);
       await db.ref('userChats/' + peerUid + '/' + S.me.uid).update({
         last: 'Call connected',
         ts: TS,
@@ -2944,10 +3225,16 @@ function bootOrbiaEngine() {
     syncCallModalUI();
     if (c && S.me && !fromRemote) {
       const cid = chatId(S.me.uid, c.peerUid);
-      db.ref('chats/' + cid + '/calls/' + c.callId).update({
+      const endPayload = {
         status: wasDeclined ? 'declined' : 'ended',
         endedAt: TS
-      }).catch(() => {});
+      };
+      db.ref('chats/' + cid + '/messages/callsig_' + c.callId).update(endPayload).catch(() => {});
+      db.ref('chats/' + cid + '/calls/' + c.callId).update(endPayload).catch(() => {});
+      if (wasDeclined) {
+        const encoded = CALL_PREFIX + JSON.stringify({ type: c.isVideo ? 'video' : 'audio', caller: c.isOutgoing ? S.me.uid : c.peerUid, state: 'declined', dur: 0 });
+        db.ref('chats/' + cid + '/messages/' + c.callId).update({ text: encoded }).catch(() => {});
+      }
     }
   }
 
@@ -2955,7 +3242,7 @@ function bootOrbiaEngine() {
     if (!callId || !S.me || !val) return;
     if (val.calleeUid !== S.me.uid || val.status !== 'ringing') return;
     if (handledCallIds.has(callId) || activeWebCall) return;
-    if (val.createdAt && Math.abs(nowMs() - Number(val.createdAt)) > 300000) return;
+    if (val.createdAt && typeof val.createdAt === 'number' && Math.abs(nowMs() - Number(val.createdAt)) > 120000) return;
     handledCallIds.add(callId);
     const cid = chatId(S.me.uid, peerUid);
     activeWebCall = {
@@ -2977,8 +3264,14 @@ function bootOrbiaEngine() {
   window.__orbiaTriggerIncomingCallCheck = (peerUid, callId) => {
     if (!S.me || !peerUid || !callId || handledCallIds.has(callId) || activeWebCall) return;
     const cid = chatId(S.me.uid, peerUid);
-    db.ref('chats/' + cid + '/calls/' + callId).once('value').then(snap => {
-      if (snap && snap.val()) handleIncomingCallSnapshot(peerUid, callId, snap.val());
+    db.ref('chats/' + cid + '/messages/callsig_' + callId).once('value').then(snap => {
+      if (snap && snap.val()) {
+        handleIncomingCallSnapshot(peerUid, callId, snap.val());
+      } else {
+        db.ref('chats/' + cid + '/calls/' + callId).once('value').then(s2 => {
+          if (s2 && s2.val()) handleIncomingCallSnapshot(peerUid, callId, s2.val());
+        }).catch(() => {});
+      }
     }).catch(() => {});
   };
 
@@ -2986,21 +3279,36 @@ function bootOrbiaEngine() {
     if (!S.me || !peerUid || isGroup(peerUid) || watchedContactCallPeers.has(peerUid)) return;
     watchedContactCallPeers.add(peerUid);
     const cid = chatId(S.me.uid, peerUid);
-    const callsRef = db.ref('chats/' + cid + '/calls').limitToLast(5);
-    const onCallChild = snap => {
-      handleIncomingCallSnapshot(peerUid, snap.key, snap.val() || {});
+    const msgsRef = db.ref('chats/' + cid + '/messages').limitToLast(6);
+    const onSigChild = snap => {
+      const v = snap && snap.val();
+      if (!v) return;
+      if (String(snap.key).startsWith('callsig_') || v.sigType === 'webrtc') {
+        const cId = v.callId || String(snap.key).replace(/^callsig_/, '');
+        handleIncomingCallSnapshot(peerUid, cId, v);
+      }
     };
-    listen(callsRef, 'child_added', onCallChild);
-    listen(callsRef, 'child_changed', onCallChild);
+    listen(msgsRef, 'child_added', onSigChild);
+    listen(msgsRef, 'child_changed', onSigChild);
   };
 
-  window.__cognitoStartCall = async (peerUid, callType = 'audio') => {
-    if (!S.me || !peerUid || isGroup(peerUid) || activeWebCall) return;
+  window.__cognitoStartCall = async (targetUid, callType = 'audio') => {
+    if (!S.me || !targetUid || activeWebCall) return;
+    let peerUid = targetUid;
+    if (isGroup(targetUid)) {
+      const g = S.groups.get(targetUid) || {};
+      const otherMembers = Object.keys(g.members || {}).filter(u => u && u !== S.me.uid);
+      if (!otherMembers.length) {
+        toast('Add members to this group first to start a call.');
+        return;
+      }
+      peerUid = otherMembers[0];
+    }
     triggerSingleTouchHaptic(18);
     const isVideo = callType === 'video';
     const cid = chatId(S.me.uid, peerUid);
     const base = 'chats/' + cid;
-    const callId = db.ref(base + '/calls').push().key || ('call_' + Date.now());
+    const callId = db.ref(base + '/messages').push().key || ('call_' + Date.now());
     handledCallIds.add(callId);
 
     activeWebCall = {
@@ -3028,19 +3336,35 @@ function bootOrbiaEngine() {
       });
       await webPeerConnection.setLocalDescription(offer);
 
-      await db.ref(base + '/calls/' + callId).set({
+      const sigPayload = {
+        uid: S.me.uid,
+        timestamp: TS,
+        sigType: 'webrtc',
+        callId,
         callerUid: S.me.uid,
         calleeUid: peerUid,
         isVideo,
         status: 'ringing',
-        createdAt: TS,
+        createdAt: nowMs(),
         offer: { type: offer.type || 'offer', sdp: offer.sdp }
-      });
+      };
+
+      // Write signaling to messages/callsig_<callId> (always permitted) and calls/<callId> (fallback)
+      await db.ref(base + '/messages/callsig_' + callId).set(sigPayload);
+      db.ref(base + '/calls/' + callId).set(sigPayload).catch(() => {});
 
       const encoded = CALL_PREFIX + JSON.stringify({ type: isVideo ? 'video' : 'audio', caller: S.me.uid, state: 'ringing', dur: 0 });
       const preview = (isVideo ? 'Incoming video call|' : 'Incoming voice call|') + callId;
+      const callLogMsg = { uid: S.me.uid, timestamp: TS, text: encoded };
+
+      if (S.cur && S.cur.cid === cid) {
+        S.cur.msgs.set(callId, { uid: S.me.uid, timestamp: nowMs(), ts: nowMs(), text: encoded });
+        OrbiaWhatsAppCache.saveChatMessages(cid, S.cur.msgs);
+        if (S.cur.renderChatMessages) S.cur.renderChatMessages();
+      }
+
       await db.ref().update({
-        [base + '/messages/' + callId]: { uid: S.me.uid, timestamp: TS, text: encoded },
+        [base + '/messages/' + callId]: callLogMsg,
         ['userChats/' + S.me.uid + '/' + peerUid + '/last']: preview,
         ['userChats/' + S.me.uid + '/' + peerUid + '/ts']: TS,
         ['userChats/' + S.me.uid + '/' + peerUid + '/from']: S.me.uid,
@@ -3049,10 +3373,18 @@ function bootOrbiaEngine() {
         ['userChats/' + peerUid + '/' + S.me.uid + '/ts']: TS,
         ['userChats/' + peerUid + '/' + S.me.uid + '/from']: S.me.uid,
         ['userChats/' + peerUid + '/' + S.me.uid + '/unread']: firebase.database.ServerValue.increment(1)
-      }).catch(() => {});
+      }).catch(async () => {
+        await db.ref(base + '/messages/' + callId).set(callLogMsg).catch(() => {});
+        await db.ref('userChats/' + peerUid + '/' + S.me.uid).update({
+          last: preview,
+          ts: TS,
+          from: S.me.uid,
+          unread: firebase.database.ServerValue.increment(1)
+        }).catch(() => {});
+      });
     } catch (err) {
       console.warn('Start call error:', err);
-      toast('Could not initiate call.', true);
+      toast('Could not initiate call: ' + (err && err.message ? err.message : 'check permissions'), true);
       endWebCall(false, false);
     }
   };
@@ -3111,8 +3443,16 @@ function bootOrbiaEngine() {
     });
   }
 
-  /* ═══ 9. Animated NFC / AirDrop Radar Connect (Triggered from Right Side of Search People Div!) ═══ */
+  /* ═══ 9. Restored Animated NFC / AirDrop Radar Connect (Multi-Source Live Discovery + Native NFC!) ═══ */
   let ndHeartbeatInt = 0;
+  let ndLiveCleanup = null;
+
+  window.__onAndroidNfcPeerDiscovered = peerUid => {
+    if (!peerUid || !S.me || peerUid === S.me.uid) return;
+    vibrate3Times([85, 70, 85, 70, 120]);
+    openNfcUserProfileCard(peerUid);
+  };
+
   function openNameDropModal() {
     if (!S.me) return;
     vibrate3Times([70, 60, 70, 60, 95]);
@@ -3121,7 +3461,7 @@ function bootOrbiaEngine() {
     const u = S.users.get(S.me.uid) || {};
     if ($('#nd-av')) $('#nd-av').replaceChildren(avw(S.me.uid, 76));
     if ($('#nd-un')) $('#nd-un').textContent = u.username ? ('@' + u.username) : S.me.name;
-    if ($('#nd-status')) $('#nd-status').textContent = 'Scanning for nearby users with NFC open…';
+    if ($('#nd-status')) $('#nd-status').textContent = 'Scanning for nearby users…';
     if (!dlg.open) dlg.showModal();
 
     const myNfcRef = db.ref('nfcTap/' + S.me.uid);
@@ -3130,17 +3470,36 @@ function bootOrbiaEngine() {
     const broadcastPresenceOnRadar = () => {
       if (!S.me) return;
       const myRec = S.users.get(S.me.uid) || {};
-      myNfcRef.set({
+      const nfcPayload = {
         uid: S.me.uid,
         name: S.me.name,
         username: myRec.username || '',
         ts: TS
-      }).catch(() => {});
+      };
+      myNfcRef.set(nfcPayload).catch(() => {});
+      db.ref('presencePub/' + S.me.uid).update({ online: true, lastSeen: TS, nfcAt: TS }).catch(() => {});
+      db.ref('presence/' + S.me.uid).update({ online: true, lastSeen: TS, nfcAt: TS }).catch(() => {});
+      db.ref('users/' + S.me.uid + '/nfcAt').set(TS).catch(() => {});
     };
     broadcastPresenceOnRadar();
     clearInterval(ndHeartbeatInt);
-    ndHeartbeatInt = setInterval(broadcastPresenceOnRadar, 6000);
+    ndHeartbeatInt = setInterval(broadcastPresenceOnRadar, 5000);
     renderConnectOrbitNodes();
+
+    if (ndLiveCleanup) { try { ndLiveCleanup(); } catch {} ndLiveCleanup = null; }
+    const nfcRootRef = db.ref('nfcTap');
+    const presPubRootRef = db.ref('presencePub');
+    const onLiveChange = () => renderConnectOrbitNodes();
+    nfcRootRef.on('value', onLiveChange, () => {});
+    presPubRootRef.on('value', onLiveChange, () => {});
+    ndLiveCleanup = () => {
+      nfcRootRef.off('value', onLiveChange);
+      presPubRootRef.off('value', onLiveChange);
+    };
+
+    if (window.CognitoAndroid && typeof window.CognitoAndroid.startNfcScan === 'function') {
+      try { window.CognitoAndroid.startNfcScan(S.me.uid); } catch {}
+    }
 
     if ('NDEFReader' in window) {
       try {
@@ -3170,12 +3529,17 @@ function bootOrbiaEngine() {
 
   function closeNameDropModal() {
     clearInterval(ndHeartbeatInt);
-    if (S.me) db.ref('nfcTap/' + S.me.uid).remove().catch(() => {});
+    if (ndLiveCleanup) { try { ndLiveCleanup(); } catch {} ndLiveCleanup = null; }
+    if (S.me) {
+      db.ref('nfcTap/' + S.me.uid).remove().catch(() => {});
+      db.ref('presencePub/' + S.me.uid + '/nfcAt').remove().catch(() => {});
+      db.ref('presence/' + S.me.uid + '/nfcAt').remove().catch(() => {});
+      db.ref('users/' + S.me.uid + '/nfcAt').remove().catch(() => {});
+    }
     const dlg = $('#dlg-namedrop');
     if (dlg && dlg.open) dlg.close();
   }
 
-  // Profile Card (#dlg-card): Large 128px Photo & Removed "Orbia Member" Label!
   function openNfcUserProfileCard(peerUid) {
     if (!peerUid || !S.me) return;
     triggerSingleTouchHaptic(16);
@@ -3277,35 +3641,72 @@ function bootOrbiaEngine() {
   function renderConnectOrbitNodes() {
     const box = $('#connect-orbit-nodes');
     if (!box || !S.me) return;
-    db.ref('nfcTap').once('value').then(snap => {
+    Promise.all([
+      db.ref('nfcTap').once('value').catch(() => null),
+      db.ref('presencePub').once('value').catch(() => null),
+      db.ref('users').limitToLast(40).once('value').catch(() => null)
+    ]).then(([nfcSnap, presSnap, usersSnap]) => {
       if (!box || !S.me) return;
       box.textContent = '';
-      const val = snap.val() || {};
-      const peers = Object.keys(val).filter(uid => {
-        if (!uid || uid === S.me.uid || S.blocked.has(uid)) return false;
-        if (S.contacts.has(uid)) return false;
-        const entry = val[uid] || {};
-        return Math.abs(nowMs() - Number(entry.ts || 0)) < 35000;
+      const nfcVal = (nfcSnap && nfcSnap.val()) || {};
+      const presVal = (presSnap && presSnap.val()) || {};
+      const usersVal = (usersSnap && usersSnap.val()) || {};
+
+      Object.entries(usersVal).forEach(([uKey, uObj]) => {
+        if (uKey && uObj && !S.users.has(uKey)) S.users.set(uKey, { uid: uKey, ...uObj });
       });
+
+      const candidateMap = new Map(); // uid -> priorityScore
+
+      // 1. Users actively in nfcTap within 90s
+      Object.entries(nfcVal).forEach(([uid, entry]) => {
+        if (!uid || uid === S.me.uid || S.blocked.has(uid) || S.contacts.has(uid)) return;
+        if (entry && (entry.name || entry.username) && !S.users.has(uid)) {
+          S.users.set(uid, { uid, name: entry.name || entry.username, username: entry.username || '' });
+        }
+        const age = Math.abs(nowMs() - Number((entry && entry.ts) || 0));
+        if (age < 90000) candidateMap.set(uid, 100);
+      });
+
+      // 2. Users with recent nfcAt or online in presencePub
+      Object.entries(presVal).forEach(([uid, p]) => {
+        if (!uid || uid === S.me.uid || S.blocked.has(uid) || S.contacts.has(uid)) return;
+        if (!p) return;
+        const nfcAge = p.nfcAt ? Math.abs(nowMs() - Number(p.nfcAt)) : 999999;
+        const seenAge = p.lastSeen ? Math.abs(nowMs() - Number(p.lastSeen)) : 999999;
+        if (nfcAge < 90000) {
+          candidateMap.set(uid, Math.max(candidateMap.get(uid) || 0, 95));
+        } else if (p.online && seenAge < 90000) {
+          candidateMap.set(uid, Math.max(candidateMap.get(uid) || 0, 70));
+        }
+      });
+
+      // 3. Users with nfcAt in users/
+      Object.entries(usersVal).forEach(([uid, uObj]) => {
+        if (!uid || uid === S.me.uid || S.blocked.has(uid) || S.contacts.has(uid)) return;
+        if (uObj && uObj.nfcAt && Math.abs(nowMs() - Number(uObj.nfcAt)) < 90000) {
+          candidateMap.set(uid, Math.max(candidateMap.get(uid) || 0, 90));
+        }
+      });
+
+      const peers = [...candidateMap.entries()]
+        .sort((a, b) => b[1] - a[1])
+        .map(([uid]) => uid);
 
       const statusEl = $('#nd-status');
       if (!peers.length) {
         if (statusEl) {
-          statusEl.textContent = 'Scanning nearby… Ask the person next to you to tap Scan in Search.';
+          statusEl.textContent = 'Scanning nearby… Open NFC Radar on another device to connect!';
         }
         return;
       }
 
       if (statusEl) {
-        statusEl.textContent = `${peers.length} nearby user${peers.length > 1 ? 's' : ''} found! Tap their avatar to open profile & add.`;
+        statusEl.textContent = `${peers.length} nearby user${peers.length > 1 ? 's' : ''} available! Tap avatar to view profile & add.`;
       }
 
       const angles = [270, 35, 145, 210, 325, 90];
       peers.slice(0, 6).forEach((uid, idx) => {
-        const entry = val[uid] || {};
-        if (!S.users.has(uid) && (entry.name || entry.username)) {
-          S.users.set(uid, { uid, name: entry.name || entry.username, username: entry.username || '' });
-        }
         watchUser(uid);
         watchPresence(uid);
         const deg = angles[idx % angles.length] * (Math.PI / 180);
@@ -3331,8 +3732,8 @@ function bootOrbiaEngine() {
     }).catch(() => {});
   }
 
-  // NFC Scan button placed on the right side of the Search People Div!
   if ($('#search-nfc-scan-btn')) $('#search-nfc-scan-btn').addEventListener('click', openNameDropModal);
+  if ($('#people-connect-btn')) $('#people-connect-btn').addEventListener('click', openNameDropModal);
   if ($('#nd-close')) $('#nd-close').addEventListener('click', closeNameDropModal);
   if ($('#nd-pair-btn')) {
     $('#nd-pair-btn').addEventListener('click', () => {
@@ -3799,26 +4200,240 @@ function bootOrbiaEngine() {
     });
   }
 
-  /* ═══ Enhanced Apple Chat Settings / Contact Info Sheet (#v-user-profile — Large 128px Photo & Refined Studio UI!) ═══ */
+  /* ═══ Enhanced Apple Chat Settings & Group Admin Sheet (#v-user-profile) ═══ */
+  function renderGroupAdminSection(gid) {
+    const sec = $('#up-group-admin-sec');
+    if (!sec || !S.me) return;
+    if (!isGroup(gid)) {
+      sec.hidden = true;
+      return;
+    }
+    sec.hidden = false;
+    const g = S.groups.get(gid) || { id: gid, name: 'Group', members: {} };
+    const members = g.members || {};
+    const myRole = members[S.me.uid] || '';
+    const isGrpAdmin = (g.owner === S.me.uid) || (myRole === 'admin') || !!S.isAdmin;
+
+    const editBox = $('#up-grp-edit-box');
+    if (editBox) {
+      editBox.hidden = !isGrpAdmin;
+      if ($('#up-grp-name-inp') && document.activeElement !== $('#up-grp-name-inp')) {
+        $('#up-grp-name-inp').value = g.name || '';
+      }
+      if ($('#up-grp-bio-inp') && document.activeElement !== $('#up-grp-bio-inp')) {
+        $('#up-grp-bio-inp').value = g.bio || '';
+      }
+    }
+
+    // Populate contacts not yet in group for quick 1-tap Add to Group
+    const quickAddBox = $('#up-grp-quick-add');
+    if (quickAddBox) {
+      quickAddBox.textContent = '';
+      const unaddedFriends = [...S.contacts.keys()].filter(u => u && !members[u]);
+      unaddedFriends.forEach(u => {
+        const row = document.createElement('div');
+        row.className = 'row imsg-row';
+        row.style.padding = '8px 14px';
+        row.appendChild(avw(u, 38));
+        const body = document.createElement('div');
+        body.className = 'rbody';
+        const nm = document.createElement('div');
+        nm.className = 'rname';
+        nm.style.fontSize = '14px';
+        paintName(nm, u);
+        body.appendChild(nm);
+        const addBtn = document.createElement('button');
+        addBtn.type = 'button';
+        addBtn.className = 'pbtn';
+        addBtn.textContent = '+ Add';
+        addBtn.addEventListener('click', async () => {
+          await addMemberToGroup(gid, u);
+        });
+        row.append(body, addBtn);
+        quickAddBox.appendChild(row);
+      });
+    }
+
+    // Populate current Group Members with Admin / Kick controls
+    const memList = $('#up-grp-members-list');
+    if (memList) {
+      memList.textContent = '';
+      const memUids = Object.keys(members);
+      if ($('#up-grp-count-lbl')) {
+        $('#up-grp-count-lbl').textContent = `GROUP MEMBERS (${memUids.length})`;
+      }
+      memUids.forEach(mUid => {
+        watchUser(mUid);
+        const role = members[mUid];
+        const isOwner = g.owner === mUid;
+        const isMemAdmin = isOwner || role === 'admin';
+        const row = document.createElement('div');
+        row.className = 'row imsg-row';
+        row.style.padding = '9px 14px';
+        row.appendChild(avw(mUid, 42));
+
+        const body = document.createElement('div');
+        body.className = 'rbody';
+        const nm = document.createElement('div');
+        nm.className = 'rname';
+        nm.style.fontSize = '14.5px';
+        paintName(nm, mUid);
+        const badge = document.createElement('span');
+        badge.className = 'role-badge' + (isOwner ? ' creator' : '');
+        badge.textContent = isOwner ? 'Creator' : (isMemAdmin ? 'Admin' : 'Member');
+        nm.appendChild(badge);
+
+        const uRec = S.users.get(mUid) || {};
+        const sub = document.createElement('div');
+        sub.className = 'rprev';
+        sub.style.fontSize = '12.5px';
+        sub.textContent = uRec.username ? ('@' + uRec.username) : (mUid === S.me.uid ? 'You' : 'Member');
+        body.append(nm, sub);
+
+        const acts = document.createElement('div');
+        acts.style.display = 'inline-flex';
+        acts.style.gap = '6px';
+
+        if (isGrpAdmin && mUid !== S.me.uid && !isOwner) {
+          const admBtn = document.createElement('button');
+          admBtn.type = 'button';
+          admBtn.className = 'pbtn line';
+          admBtn.style.fontSize = '11.5px';
+          admBtn.style.height = '28px';
+          admBtn.style.padding = '0 10px';
+          admBtn.textContent = isMemAdmin ? 'Dismiss Admin' : 'Make Admin';
+          admBtn.addEventListener('click', async e => {
+            e.stopPropagation();
+            const nextRole = isMemAdmin ? 'member' : 'admin';
+            await db.ref('groups/' + gid + '/members/' + mUid).set(nextRole).catch(onDenied);
+            if (g.members) g.members[mUid] = nextRole;
+            S.groups.set(gid, g);
+            renderGroupAdminSection(gid);
+            toast(nextRole === 'admin' ? (nameOf(mUid) + ' is now a Group Admin') : ('Removed admin role from ' + nameOf(mUid)));
+          });
+
+          const kickBtn = document.createElement('button');
+          kickBtn.type = 'button';
+          kickBtn.className = 'pbtn warn-pill';
+          kickBtn.style.fontSize = '11.5px';
+          kickBtn.style.height = '28px';
+          kickBtn.style.padding = '0 10px';
+          kickBtn.textContent = 'Remove';
+          kickBtn.addEventListener('click', async e => {
+            e.stopPropagation();
+            await db.ref('groups/' + gid + '/members/' + mUid).remove().catch(onDenied);
+            await db.ref('userChats/' + mUid + '/' + gid).remove().catch(() => {});
+            if (g.members) delete g.members[mUid];
+            S.groups.set(gid, g);
+            renderGroupAdminSection(gid);
+            toast('Removed ' + nameOf(mUid) + ' from group');
+          });
+          acts.append(admBtn, kickBtn);
+        }
+
+        row.append(body, acts);
+        memList.appendChild(row);
+      });
+    }
+
+    if ($('#up-opt-delete-grp-row')) {
+      $('#up-opt-delete-grp-row').hidden = !isGrpAdmin;
+    }
+    if ($('#up-opt-leave-grp-row')) {
+      $('#up-opt-leave-grp-row').hidden = false;
+    }
+  }
+
+  async function addMemberToGroup(gid, targetUid) {
+    if (!S.me || !gid || !targetUid) return;
+    const g = S.groups.get(gid) || {};
+    await db.ref('groups/' + gid + '/members/' + targetUid).set('member').catch(onDenied);
+    await db.ref('userChats/' + targetUid + '/' + gid).update({
+      last: S.me.name + ' added you to ' + (g.name || 'group'),
+      ts: TS,
+      from: S.me.uid,
+      unread: 1
+    }).catch(() => {});
+    if (!g.members) g.members = {};
+    g.members[targetUid] = 'member';
+    S.groups.set(gid, g);
+    renderGroupAdminSection(gid);
+    toast('Added ' + nameOf(targetUid) + ' to group ✓');
+  }
+
+  async function deleteEntireGroup(gid) {
+    if (!S.me || !gid || !isGroup(gid)) return;
+    const g = S.groups.get(gid) || {};
+    if (!(await ask('Delete Group?', 'This will permanently delete "' + (g.name || 'this group') + '" for all members.', 'Delete Group'))) return;
+    const members = Object.keys(g.members || {});
+    const up = {
+      ['groups/' + gid]: null,
+      ['chats/' + gid]: null,
+      ['userChats/' + S.me.uid + '/' + gid]: null
+    };
+    members.forEach(mUid => {
+      up['userChats/' + mUid + '/' + gid] = null;
+    });
+    await db.ref().update(up).catch(async () => {
+      await db.ref('groups/' + gid).remove().catch(() => {});
+      await db.ref('userChats/' + S.me.uid + '/' + gid).remove().catch(() => {});
+    });
+    S.groups.delete(gid);
+    S.index.delete(gid);
+    S.deletedChats.set(gid, nowMs());
+    saveDeletedChats();
+    OrbiaWhatsAppCache.saveMetadataSnapshot(S.me.uid);
+    closeUserProfileScreen();
+    if (S.cur && S.cur.uid === gid) backToList();
+    scheduleListRender();
+    toast('Group deleted permanently');
+  }
+
+  async function leaveGroupChat(gid) {
+    if (!S.me || !gid || !isGroup(gid)) return;
+    if (!(await ask('Leave Group?', 'You will no longer receive messages from this group.', 'Leave'))) return;
+    await db.ref('groups/' + gid + '/members/' + S.me.uid).remove().catch(() => {});
+    await db.ref('userChats/' + S.me.uid + '/' + gid).remove().catch(() => {});
+    const g = S.groups.get(gid);
+    if (g && g.members) delete g.members[S.me.uid];
+    S.index.delete(gid);
+    S.deletedChats.set(gid, nowMs());
+    saveDeletedChats();
+    OrbiaWhatsAppCache.saveMetadataSnapshot(S.me.uid);
+    closeUserProfileScreen();
+    if (S.cur && S.cur.uid === gid) backToList();
+    scheduleListRender();
+    toast('You left the group');
+  }
+
   function openUserProfile(uid) {
     if (!uid || !S.me) return;
     activeProfileUid = uid;
     const screen = $('#v-user-profile');
     if (!screen) return;
     screen.hidden = false;
+    const grp = isGroup(uid);
     const u = S.users.get(uid) || {};
+    const g = grp ? (S.groups.get(uid) || {}) : null;
     const avWrap = $('#up-av-wrap');
     if (avWrap) {
       avWrap.replaceChildren(avw(uid, 128));
     }
-    if ($('#up-name')) paintName($('#up-name'), uid);
-    if ($('#up-un')) $('#up-un').textContent = isGroup(uid) ? 'Group Conversation' : ('@' + (u.username || 'user'));
+    if ($('#up-name')) paintName($('#up-name'), uid, grp ? (g.name || 'Group Chat') : undefined);
+    if ($('#up-un')) {
+      const memCount = grp && g && g.members ? Object.keys(g.members).length : 0;
+      $('#up-un').textContent = grp
+        ? (`Group · ${memCount} member${memCount === 1 ? '' : 's'}${g && g.bio ? ' · ' + g.bio : ''}`)
+        : ('@' + (u.username || 'user'));
+    }
     const ix = S.index.get(uid) || {};
     if ($('#up-opt-pin-cb')) $('#up-opt-pin-cb').checked = !!ix.pinned;
     if ($('#up-opt-mute-cb')) $('#up-opt-mute-cb').checked = !!ix.muted;
-    if ($('#up-opt-rm-friend-row')) $('#up-opt-rm-friend-row').hidden = isGroup(uid) || !S.contacts.has(uid);
+    if ($('#up-opt-rm-friend-row')) $('#up-opt-rm-friend-row').hidden = grp || !S.contacts.has(uid);
+    if ($('#up-opt-block-row')) $('#up-opt-block-row').hidden = grp;
     if ($('#up-opt-block-lbl')) $('#up-opt-block-lbl').textContent = S.blocked.has(uid) ? 'Unblock Contact' : 'Block Contact';
     syncWallpaperSwatchesUI(uid);
+    renderGroupAdminSection(uid);
 
     const mediaGrid = $('#up-shared-media-grid');
     const mediaSec = $('#up-shared-media-sec');
@@ -3860,6 +4475,64 @@ function bootOrbiaEngine() {
         $('#inchat-search-bar').hidden = false;
         if ($('#inchat-q')) $('#inchat-q').focus();
       }
+    });
+  }
+
+  if ($('#up-grp-save-btn')) {
+    $('#up-grp-save-btn').addEventListener('click', async () => {
+      const gid = activeProfileUid;
+      if (!gid || !isGroup(gid) || !S.me) return;
+      const name = ($('#up-grp-name-inp') ? $('#up-grp-name-inp').value.trim() : '');
+      const bio = ($('#up-grp-bio-inp') ? $('#up-grp-bio-inp').value.trim() : '');
+      if (name.length < 2) {
+        toast('Group name must be at least 2 characters.', true);
+        return;
+      }
+      await db.ref('groups/' + gid).update({ name, bio }).catch(onDenied);
+      const g = S.groups.get(gid) || { id: gid };
+      g.name = name;
+      g.bio = bio;
+      S.groups.set(gid, g);
+      openUserProfile(gid);
+      paintChatHeader();
+      scheduleListRender();
+      toast('Group info updated ✓');
+    });
+  }
+
+  if ($('#up-grp-add-btn')) {
+    $('#up-grp-add-btn').addEventListener('click', async () => {
+      const gid = activeProfileUid;
+      if (!gid || !isGroup(gid) || !S.me) return;
+      const raw = ($('#up-grp-add-inp') ? $('#up-grp-add-inp').value.trim().replace(/^@/, '').toLowerCase() : '');
+      if (!raw) return;
+      let targetUid = null;
+      S.users.forEach((u, k) => {
+        if (String(u.username || '').toLowerCase() === raw || String(u.name || '').toLowerCase() === raw) {
+          targetUid = k;
+        }
+      });
+      if (!targetUid) {
+        const snap = await db.ref('usernames/' + raw).once('value').catch(() => null);
+        targetUid = snap && snap.val();
+      }
+      if (!targetUid) {
+        toast('User @' + raw + ' not found.', true);
+        return;
+      }
+      if ($('#up-grp-add-inp')) $('#up-grp-add-inp').value = '';
+      await addMemberToGroup(gid, targetUid);
+    });
+  }
+
+  if ($('#up-opt-delete-grp-row')) {
+    $('#up-opt-delete-grp-row').addEventListener('click', () => {
+      if (activeProfileUid && isGroup(activeProfileUid)) deleteEntireGroup(activeProfileUid);
+    });
+  }
+  if ($('#up-opt-leave-grp-row')) {
+    $('#up-opt-leave-grp-row').addEventListener('click', () => {
+      if (activeProfileUid && isGroup(activeProfileUid)) leaveGroupChat(activeProfileUid);
     });
   }
 
@@ -3923,7 +4596,16 @@ function bootOrbiaEngine() {
     $('#up-opt-del-row').addEventListener('click', () => {
       const u = activeProfileUid;
       closeUserProfileScreen();
-      if (u) deleteConversation(u);
+      if (u) {
+        if (isGroup(u)) {
+          const g = S.groups.get(u) || {};
+          if (g.owner === S.me.uid || (g.members && g.members[S.me.uid] === 'admin')) {
+            deleteEntireGroup(u);
+            return;
+          }
+        }
+        deleteConversation(u);
+      }
     });
   }
   async function unblockUser(uid) {
@@ -4511,7 +5193,10 @@ export default function App() {
           {/* ── PAGE 2: PEOPLE TAB (NFC Removed from People Page!) ── */}
           <section id="v-people" className="page" hidden>
             <div className="imsg-top-utility" style={{ justifyContent: 'flex-end' }}>
-              <button type="button" className="imsg-edit-link" id="people-grp-btn">+ New Group</button>
+              <button type="button" className="imsg-edit-link" id="people-connect-btn">
+                <svg className="ic" style={{ width: '16px', height: '16px' }}><use href="#i-nfc"/></svg>
+                <span>NFC Radar</span>
+              </button>
             </div>
             <header className="imsg-large-title-bar">
               <h1>People</h1>
@@ -4765,6 +5450,32 @@ export default function App() {
               </div>
             </div>
 
+            <div id="up-group-admin-sec" hidden>
+              <div className="up-sec-hdr">GROUP ADMIN &amp; ADD MEMBERS</div>
+              <div className="up-card cognito-cs-card">
+                <div id="up-grp-edit-box" style={{ padding: '12px 14px', borderBottom: '0.5px solid var(--border)', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                  <input id="up-grp-name-inp" maxLength="50" placeholder="Group Name" style={{ height: '38px', padding: '0 12px', borderRadius: '10px', background: 'var(--surface2)', border: '0.5px solid var(--border)', color: 'var(--text)' }} />
+                  <div style={{ display: 'flex', gap: '8px' }}>
+                    <input id="up-grp-bio-inp" maxLength="160" placeholder="Group description / topic" style={{ flex: 1, height: '38px', padding: '0 12px', borderRadius: '10px', background: 'var(--surface2)', border: '0.5px solid var(--border)', color: 'var(--text)' }} />
+                    <button type="button" className="pbtn" id="up-grp-save-btn" style={{ height: '38px' }}>Save</button>
+                  </div>
+                </div>
+                <div className="up-grp-add-bar">
+                  <input id="up-grp-add-inp" placeholder="Add member by @username or name…" autoComplete="off" />
+                  <button type="button" className="pbtn" id="up-grp-add-btn">+ Add</button>
+                </div>
+                <div id="up-grp-quick-add"></div>
+                <div className="up-sec-hdr" id="up-grp-count-lbl" style={{ padding: '10px 14px 4px', margin: 0 }}>GROUP MEMBERS</div>
+                <div id="up-grp-members-list"></div>
+                <button type="button" className="up-opt-row" id="up-opt-leave-grp-row">
+                  <span className="up-opt-title" style={{ color: 'var(--warn)', fontWeight: '600' }}>Leave Group</span>
+                </button>
+                <button type="button" className="up-opt-row" id="up-opt-delete-grp-row">
+                  <span className="up-opt-title" style={{ color: 'var(--danger)', fontWeight: '700' }}>Delete Group You Created</span>
+                </button>
+              </div>
+            </div>
+
             <div className="up-sec-hdr">WALLPAPER &amp; MATCHED BUBBLE THEME</div>
             <div className="up-card cognito-cs-card up-wallpaper-studio">
               <div className="up-bg-grid" id="up-bg-grid">
@@ -4780,17 +5491,33 @@ export default function App() {
                   <span className="sw-preview sw-aurora-dark"><i className="sw-bub-dot"></i></span>
                   <small>Aurora Dark</small>
                 </button>
-                <button type="button" className="up-bg-swatch" data-bg="halloween-light">
-                  <span className="sw-preview sw-hal-light">🎃</span>
-                  <small>Halloween Light</small>
-                </button>
                 <button type="button" className="up-bg-swatch" data-bg="halloween-dark">
                   <span className="sw-preview sw-hal-dark">🎃</span>
-                  <small>Halloween Dark</small>
+                  <small>Haunted Moon</small>
+                </button>
+                <button type="button" className="up-bg-swatch" data-bg="halloween-light">
+                  <span className="sw-preview sw-hal-light">🎃</span>
+                  <small>Pumpkin Light</small>
                 </button>
                 <button type="button" className="up-bg-swatch" data-bg="halloween-auto">
                   <span className="sw-preview sw-hal-auto">👻</span>
                   <small>Halloween Auto</small>
+                </button>
+                <button type="button" className="up-bg-swatch" data-bg="cyberpunk">
+                  <span className="sw-preview sw-cyberpunk"><i className="sw-bub-dot" style={{ background: '#f43f5e' }}></i></span>
+                  <small>Cyberpunk</small>
+                </button>
+                <button type="button" className="up-bg-swatch" data-bg="ocean">
+                  <span className="sw-preview sw-ocean"><i className="sw-bub-dot" style={{ background: '#06b6d4' }}></i></span>
+                  <small>Ocean Abyss</small>
+                </button>
+                <button type="button" className="up-bg-swatch" data-bg="sunset">
+                  <span className="sw-preview sw-sunset"><i className="sw-bub-dot" style={{ background: '#f97316' }}></i></span>
+                  <small>Sunset Dunes</small>
+                </button>
+                <button type="button" className="up-bg-swatch" data-bg="forest">
+                  <span className="sw-preview sw-forest"><i className="sw-bub-dot" style={{ background: '#10b981' }}></i></span>
+                  <small>Emerald Woods</small>
                 </button>
                 <button type="button" className="up-bg-swatch" data-bg="default">
                   <span className="sw-preview sw-default"><i className="sw-bub-dot"></i></span>
