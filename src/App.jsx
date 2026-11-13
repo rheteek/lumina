@@ -54,11 +54,11 @@ function bootOrbiaEngine() {
 
   const APP_NAME = 'Orbia';
   const APP_VERSION_CODE = (window.CognitoAndroid && typeof window.CognitoAndroid.getVersionCode === 'function')
-    ? (Number(window.CognitoAndroid.getVersionCode()) || 12)
-    : 12;
+    ? (Number(window.CognitoAndroid.getVersionCode()) || 13)
+    : 13;
   const APP_VERSION_NAME = (window.CognitoAndroid && typeof window.CognitoAndroid.getVersionName === 'function')
-    ? String(window.CognitoAndroid.getVersionName() || '4.0.0')
-    : '4.0.0';
+    ? String(window.CognitoAndroid.getVersionName() || '4.1.0')
+    : '4.1.0';
 
   const $  = (sel, root = document) => root ? root.querySelector(sel) : null;
   const $$ = (sel, root = document) => root ? Array.from(root.querySelectorAll(sel)) : [];
@@ -92,7 +92,6 @@ function bootOrbiaEngine() {
     chatQ: '',
     inChatSearchQ: '',
     fq: '',
-    liquidGlass: store.get('cognito.liquidGlass') === '1',
     users: new Map(),
     photos: new Map(),
     presence: new Map(),
@@ -128,7 +127,7 @@ function bootOrbiaEngine() {
   let callRingInt = 0;
   const handledCallIds = new Set();
 
-  /* ═══ 1. Top-Right Click-to-Change Theme Button in Settings (#pf-top-theme-btn) + Wallpaper & Liquid Glass Sync ═══ */
+  /* ═══ 1. Top-Right Click-to-Change Theme Button in Settings (#pf-top-theme-btn) + Crisp Wallpaper Sync ═══ */
   const sysDarkMql = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : { matches: true };
   let themePref = store.get('cognito.themePref') || 'dark';
 
@@ -152,12 +151,6 @@ function bootOrbiaEngine() {
         btn.classList.toggle('on', curBg === id);
       }
     });
-    const lgBtn = $('#up-liquid-glass-btn');
-    if (lgBtn) {
-      lgBtn.classList.toggle('on', !!S.liquidGlass);
-      const st = $('#up-liquid-glass-state');
-      if (st) st.textContent = S.liquidGlass ? 'On' : 'Off';
-    }
   }
 
   function applyActiveChatWallpaper() {
@@ -188,8 +181,6 @@ function bootOrbiaEngine() {
       msgsEl.setAttribute('data-chat-bg', resolvedBg);
     }
 
-    msgsEl.setAttribute('data-liquid-glass', S.liquidGlass ? '1' : '0');
-    if (convEl) convEl.setAttribute('data-liquid-glass', S.liquidGlass ? '1' : '0');
     syncWallpaperSwatchesUI(peerUid);
   }
 
@@ -205,16 +196,6 @@ function bootOrbiaEngine() {
       db.ref('settings/' + S.me.uid + '/chatBgs/default').set(nextVal).catch(() => {});
     }
     applyActiveChatWallpaper();
-  }
-
-  function toggleLiquidGlassBubbles() {
-    S.liquidGlass = !S.liquidGlass;
-    store.set('cognito.liquidGlass', S.liquidGlass ? '1' : '0');
-    if (S.me) {
-      db.ref('settings/' + S.me.uid + '/liquidGlass').set(S.liquidGlass ? true : false).catch(() => {});
-    }
-    applyActiveChatWallpaper();
-    toast(S.liquidGlass ? 'Liquid Glass bubbles enabled ✨' : 'Standard matched bubbles enabled');
   }
 
   function updateTopRightThemeButtonUI() {
@@ -248,24 +229,83 @@ function bootOrbiaEngine() {
     });
   }
 
-  /* ═══ 2. Haptic Engine (Single-Touch + 3× Mutual Heart Vibration + WebAudio Tactile Thump) ═══ */
+  /* ═══ 2. Haptic Engine + Generated Message Receive Ring (Harmonic Bell Chime & Visual Ring Ripple!) ═══ */
   let hapticAudioCtx = null;
+  function getAudioCtx() {
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return null;
+    if (!hapticAudioCtx) hapticAudioCtx = new Ctx();
+    if (hapticAudioCtx.state === 'suspended') hapticAudioCtx.resume().catch(() => {});
+    return hapticAudioCtx;
+  }
+
   function pulseSubBassHaptic(durationMs = 55, freq = 56) {
     try {
-      const Ctx = window.AudioContext || window.webkitAudioContext;
-      if (!Ctx) return;
-      if (!hapticAudioCtx) hapticAudioCtx = new Ctx();
-      if (hapticAudioCtx.state === 'suspended') hapticAudioCtx.resume().catch(() => {});
-      const osc = hapticAudioCtx.createOscillator();
-      const gain = hapticAudioCtx.createGain();
+      const ctx = getAudioCtx();
+      if (!ctx) return;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
       osc.type = 'sine';
-      osc.frequency.setValueAtTime(freq, hapticAudioCtx.currentTime);
-      gain.gain.setValueAtTime(0.24, hapticAudioCtx.currentTime);
-      gain.gain.exponentialRampToValueAtTime(0.001, hapticAudioCtx.currentTime + durationMs / 1000);
+      osc.frequency.setValueAtTime(freq, ctx.currentTime);
+      gain.gain.setValueAtTime(0.22, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + durationMs / 1000);
       osc.connect(gain);
-      gain.connect(hapticAudioCtx.destination);
+      gain.connect(ctx.destination);
       osc.start();
-      osc.stop(hapticAudioCtx.currentTime + durationMs / 1000);
+      osc.stop(ctx.currentTime + durationMs / 1000);
+    } catch {}
+  }
+
+  // Pleasant Harmonic Glass-Bell Ringtone + Visual Ring Ripple on Message Receive!
+  let lastMsgRingMs = 0;
+  function playMessageReceiveRing(peerUid) {
+    const now = Date.now();
+    if (now - lastMsgRingMs < 450) return;
+    lastMsgRingMs = now;
+
+    // 1. Visual Receive Ring around chat header avatar & conversation list row
+    const cAv = $('#c-av');
+    if (cAv && S.cur && (!peerUid || S.cur.uid === peerUid)) {
+      cAv.classList.remove('msg-receive-ring');
+      void cAv.offsetWidth;
+      cAv.classList.add('msg-receive-ring');
+      setTimeout(() => cAv.classList.remove('msg-receive-ring'), 1200);
+    }
+    if (peerUid) {
+      const listRow = $(`.imsg-row[data-uid="${CSS.escape(peerUid)}"]`);
+      if (listRow) {
+        listRow.classList.remove('row-msg-ring');
+        void listRow.offsetWidth;
+        listRow.classList.add('row-msg-ring');
+        setTimeout(() => listRow.classList.remove('row-msg-ring'), 1200);
+      }
+    }
+
+    // 2. Pleasant Two-Note Harmonic Crystal Chime (E5 -> B5 -> E6)
+    if (!prefs.sound) return;
+    triggerSingleTouchHaptic(20);
+    try {
+      const ctx = getAudioCtx();
+      if (!ctx) return;
+      const t0 = ctx.currentTime;
+      const notes = [
+        { freq: 659.25, start: 0.0,  dur: 0.24, vol: 0.16 }, // E5
+        { freq: 987.77, start: 0.08, dur: 0.32, vol: 0.18 }, // B5
+        { freq: 1318.5, start: 0.15, dur: 0.42, vol: 0.12 }  // E6 harmonic sparkle
+      ];
+      notes.forEach(n => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(n.freq, t0 + n.start);
+        gain.gain.setValueAtTime(0.0001, t0 + n.start);
+        gain.gain.linearRampToValueAtTime(n.vol, t0 + n.start + 0.018);
+        gain.gain.exponentialRampToValueAtTime(0.0001, t0 + n.start + n.dur);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(t0 + n.start);
+        osc.stop(t0 + n.start + n.dur + 0.02);
+      });
     } catch {}
   }
 
@@ -392,7 +432,7 @@ function bootOrbiaEngine() {
     console.warn('Firebase warning:', e && e.message ? e.message : e);
   }
 
-  /* ═══ 3. Presence Engine (No Glowing Online Ring!) ═══ */
+  /* ═══ 3. Presence Engine (No Glowing Online Status!) ═══ */
   function isOnline(uid) {
     if (!uid || isGroup(uid)) return false;
     if (S.me && uid === S.me.uid) return true;
@@ -460,7 +500,7 @@ function bootOrbiaEngine() {
   window.addEventListener('pagehide', () => { if (S.me) writeMyPresence(false); });
   window.addEventListener('beforeunload', () => { if (S.me) writeMyPresence(false); });
 
-  /* ═══ Formatting & Clean Grey Circle + Letter Avatar Helpers (No Glowing Ring!) ═══ */
+  /* ═══ Formatting & Clean Grey Circle + Letter Avatar Helpers ═══ */
   function firstName(n) {
     return String(n || 'Member').trim().split(/\s+/)[0] || 'Member';
   }
@@ -514,7 +554,6 @@ function bootOrbiaEngine() {
     return Math.floor(sec / 86400) + 'd ago';
   }
 
-  // Clean Grey Circle with Letter when there is no profile photo (No glowing online status!)
   function avw(uid, size = 48) {
     const wrap = document.createElement('span');
     wrap.className = 'avw grey-letter-av';
@@ -589,7 +628,7 @@ function bootOrbiaEngine() {
     }
   }
 
-  function toAvatar(file, maxSide = 320) {
+  function toAvatar(file, maxSide = 420) {
     return new Promise((resolve, reject) => {
       const reader = new FileReader();
       reader.onerror = reject;
@@ -603,7 +642,7 @@ function bootOrbiaEngine() {
           c.height = Math.max(1, Math.round(img.height * scale));
           const ctx = c.getContext('2d');
           ctx.drawImage(img, 0, 0, c.width, c.height);
-          resolve(c.toDataURL('image/jpeg', 0.85));
+          resolve(c.toDataURL('image/jpeg', 0.88));
         };
         img.src = reader.result;
       };
@@ -676,6 +715,7 @@ function bootOrbiaEngine() {
         S.groups.delete(gid);
       }
       scheduleListRender();
+      if (S.tab === 'search') renderSearchOnlyPage();
       if (S.cur && S.cur.uid === gid) paintChatHeader();
     };
     ref.on('value', fn, () => {});
@@ -959,6 +999,25 @@ function bootOrbiaEngine() {
     watchUser(S.me.uid);
     initPresence();
 
+    // Watch all groups so the Search page can search Groups immediately!
+    const allGroupsRef = db.ref('groups');
+    const onGrpEntry = s => {
+      const gid = s.key;
+      const v = s.val();
+      if (gid && v) {
+        S.groups.set(gid, { id: gid, ...v });
+      }
+      if (S.tab === 'search') renderSearchOnlyPage();
+      scheduleListRender();
+    };
+    listen(allGroupsRef, 'child_added', onGrpEntry);
+    listen(allGroupsRef, 'child_changed', onGrpEntry);
+    listen(allGroupsRef, 'child_removed', s => {
+      S.groups.delete(s.key);
+      if (S.tab === 'search') renderSearchOnlyPage();
+      scheduleListRender();
+    });
+
     listen(db.ref('settings/' + S.me.uid + '/clearedChats'), 'value', s => {
       const v = s.val() || {};
       Object.entries(v).forEach(([peerId, ts]) => {
@@ -979,18 +1038,14 @@ function bootOrbiaEngine() {
       applyActiveChatWallpaper();
     });
 
-    listen(db.ref('settings/' + S.me.uid + '/liquidGlass'), 'value', s => {
-      if (s.val() != null) {
-        S.liquidGlass = !!s.val();
-        store.set('cognito.liquidGlass', S.liquidGlass ? '1' : '0');
-        applyActiveChatWallpaper();
-      }
-    });
+    let chatIdxReady = false;
+    setTimeout(() => { chatIdxReady = true; }, 1100);
 
     const chatsRef = db.ref('userChats/' + S.me.uid);
     const onChatIdx = s => {
       const peerId = s.key;
       const val = s.val() || {};
+      const prev = S.index.get(peerId);
       watchUser(peerId);
       if (!isGroup(peerId)) {
         watchPresence(peerId);
@@ -1011,6 +1066,12 @@ function bootOrbiaEngine() {
       if (delAt && Number(val.ts || 0) > delAt + 1500) {
         S.deletedChats.delete(peerId);
         saveDeletedChats();
+      }
+      // Play Message Receive Ring when a new message arrives in background chat list!
+      if (chatIdxReady && val.from && val.from !== S.me.uid && (!prev || Number(val.ts || 0) > Number(prev.ts || 0)) && !val.muted) {
+        if (!S.cur || S.cur.uid !== peerId) {
+          playMessageReceiveRing(peerId);
+        }
       }
       S.index.set(peerId, val);
       scheduleListRender();
@@ -1176,7 +1237,7 @@ function bootOrbiaEngine() {
     await auth.signOut();
   }
 
-  /* ═══ Navigation & Routing (4 Pages: 1 Messages | 2 People | 3 Search Div Only | 4 Settings) ═══ */
+  /* ═══ Navigation & Routing (4 Pages: 1 Messages | 2 People | 3 Search + NFC Scan | 4 Settings) ═══ */
   function showTab(t) {
     S.tab = t;
     if ($('#v-list')) $('#v-list').hidden = t !== 'chats';
@@ -1678,7 +1739,7 @@ function bootOrbiaEngine() {
     });
   }
 
-  /* ═══ 5. Conversation View (#conv — Hovering Translucent Profile Header & Matched/Liquid-Glass Bubbles) ═══ */
+  /* ═══ 5. Conversation View (#conv) ═══ */
   function paintChatHeader() {
     if (!S.cur || !S.me) return;
     const uid = S.cur.uid;
@@ -1774,7 +1835,7 @@ function bootOrbiaEngine() {
     try { return JSON.parse(text.slice(CALL_PREFIX.length)); } catch { return null; }
   }
 
-  function buildMessageRow(key, m, isSeenByPeer = false) {
+  function buildMessageRow(key, m, isSeenByPeer = false, justArrived = false) {
     const mine = S.me && m.uid === S.me.uid;
     const callObj = parseCallPayload(m.text);
 
@@ -1812,7 +1873,7 @@ function bootOrbiaEngine() {
     const hasCaption = !!(m.text && String(m.text).trim().length > 0);
 
     const row = document.createElement('div');
-    row.className = 'm ' + (mine ? 'me' : 'them') + (isHeartOnly ? ' heart-only' : '') + (hasImg ? ' has-media' : '') + (hasImg && !hasCaption ? ' media-only' : '');
+    row.className = 'm ' + (mine ? 'me' : 'them') + (isHeartOnly ? ' heart-only' : '') + (hasImg ? ' has-media' : '') + (hasImg && !hasCaption ? ' media-only' : '') + (justArrived && !mine ? ' msg-just-arrived' : '');
     row.dataset.key = key;
 
     const bub = document.createElement('div');
@@ -1955,10 +2016,10 @@ function bootOrbiaEngine() {
       grp,
       offs: [],
       msgs: new Map(),
+      freshKeys: new Set(),
       partnerInChat: false,
       peerUnread: 0,
       typing: false,
-      heartGlow: false,
       peerHeartHold: false,
       replyingTo: null,
       editingKey: null,
@@ -2081,7 +2142,9 @@ function bootOrbiaEngine() {
 
       const peerHasSeen = !grp && (c.partnerInChat || c.peerUnread === 0);
       visibleEntries.forEach(([k, m]) => {
-        msgsEl.appendChild(buildMessageRow(k, m, peerHasSeen));
+        const isFresh = c.freshKeys.has(k);
+        msgsEl.appendChild(buildMessageRow(k, m, peerHasSeen, isFresh));
+        if (isFresh) setTimeout(() => c.freshKeys.delete(k), 1200);
       });
       syncTypingRow();
       msgsEl.scrollTop = msgsEl.scrollHeight;
@@ -2089,7 +2152,7 @@ function bootOrbiaEngine() {
     c.renderChatMessages = renderChatMessages;
 
     let initialLoaded = false;
-    setTimeout(() => { initialLoaded = true; }, 900);
+    setTimeout(() => { initialLoaded = true; }, 850);
 
     const mRef = db.ref('chats/' + cid + '/messages').limitToLast(120);
     const onAdd = s => {
@@ -2104,6 +2167,10 @@ function bootOrbiaEngine() {
       if (v.uid !== S.me.uid) {
         c.typing = false;
         db.ref('userChats/' + S.me.uid + '/' + uid + '/unread').set(0).catch(() => {});
+        if (initialLoaded && isNewMsg) {
+          c.freshKeys.add(s.key);
+          playMessageReceiveRing(uid);
+        }
       }
       if (v.text === '💜' || v.text === '❤️') {
         if (initialLoaded && isNewMsg) {
@@ -2389,7 +2456,7 @@ function bootOrbiaEngine() {
     $('#send').addEventListener('click', submitComposerMessage);
   }
 
-  /* ═══ Apple iMessage Inline Emoji Button & Overflow-Safe Popover (#emoji-btn, #emoji-popover) ═══ */
+  /* ═══ Apple iMessage Inline Emoji Button & Popover (#emoji-btn, #emoji-popover) ═══ */
   const APPLE_EMOJIS = [
     '😀','😂','🥹','😍','🥰','😘','🤩','😎',
     '😭','😤','🤔','🙄','😴','🥳','🤯','🫡',
@@ -3028,7 +3095,7 @@ function bootOrbiaEngine() {
     });
   }
 
-  /* ═══ 9. Animated NFC / AirDrop Radar Connect ═══ */
+  /* ═══ 9. Animated NFC / AirDrop Radar Connect (Triggered from Right Side of Search People Div!) ═══ */
   let ndHeartbeatInt = 0;
   function openNameDropModal() {
     if (!S.me) return;
@@ -3036,7 +3103,7 @@ function bootOrbiaEngine() {
     const dlg = $('#dlg-namedrop');
     if (!dlg) return;
     const u = S.users.get(S.me.uid) || {};
-    if ($('#nd-av')) $('#nd-av').replaceChildren(avw(S.me.uid, 74));
+    if ($('#nd-av')) $('#nd-av').replaceChildren(avw(S.me.uid, 76));
     if ($('#nd-un')) $('#nd-un').textContent = u.username ? ('@' + u.username) : S.me.name;
     if ($('#nd-status')) $('#nd-status').textContent = 'Scanning for nearby users with NFC open…';
     if (!dlg.open) dlg.showModal();
@@ -3092,6 +3159,7 @@ function bootOrbiaEngine() {
     if (dlg && dlg.open) dlg.close();
   }
 
+  // Profile Card (#dlg-card): Large 128px Photo & Removed "Orbia Member" Label!
   function openNfcUserProfileCard(peerUid) {
     if (!peerUid || !S.me) return;
     triggerSingleTouchHaptic(16);
@@ -3110,20 +3178,18 @@ function bootOrbiaEngine() {
       box.innerHTML = '';
       const avHolder = document.createElement('div');
       avHolder.className = 'pcard-av-wrap';
-      avHolder.appendChild(avw(peerUid, 88));
+      avHolder.appendChild(avw(peerUid, 128));
 
       const nm = document.createElement('div');
       nm.className = 'pf-name-big';
-      nm.style.marginTop = '8px';
+      nm.style.marginTop = '10px';
+      nm.style.fontSize = '22px';
       paintName(nm, peerUid);
 
       const un = document.createElement('div');
       un.className = 'pf-hero-un';
-      un.textContent = '@' + (u.username || 'member');
-
-      const bio = document.createElement('div');
-      bio.className = 'pcard-bio';
-      bio.textContent = isOnline(peerUid) ? 'Active on Orbia' : 'Orbia Member';
+      un.style.marginBottom = '10px';
+      un.textContent = '@' + (u.username || 'user');
 
       const actRow = document.createElement('div');
       actRow.className = 'pcard-act-row';
@@ -3184,7 +3250,7 @@ function bootOrbiaEngine() {
         actRow.appendChild(addBtn);
       }
 
-      box.append(avHolder, nm, un, bio, actRow);
+      box.append(avHolder, nm, un, actRow);
     };
 
     renderCardContent();
@@ -3209,7 +3275,7 @@ function bootOrbiaEngine() {
       const statusEl = $('#nd-status');
       if (!peers.length) {
         if (statusEl) {
-          statusEl.textContent = 'Scanning nearby… Ask the person next to you to open NFC Connect.';
+          statusEl.textContent = 'Scanning nearby… Ask the person next to you to tap Scan in Search.';
         }
         return;
       }
@@ -3235,7 +3301,7 @@ function bootOrbiaEngine() {
         node.className = 'orbit-peer-node';
         node.style.transform = `translate(calc(-50% + ${x.toFixed(1)}px), calc(-50% + ${y.toFixed(1)}px))`;
         node.style.animationDelay = (idx * 0.1) + 's';
-        node.appendChild(avw(uid, 54));
+        node.appendChild(avw(uid, 56));
         const lbl = document.createElement('span');
         lbl.className = 'orbit-peer-name';
         lbl.textContent = firstName(nameOf(uid));
@@ -3249,7 +3315,8 @@ function bootOrbiaEngine() {
     }).catch(() => {});
   }
 
-  if ($('#people-connect-btn')) $('#people-connect-btn').addEventListener('click', openNameDropModal);
+  // NFC Scan button placed on the right side of the Search People Div!
+  if ($('#search-nfc-scan-btn')) $('#search-nfc-scan-btn').addEventListener('click', openNameDropModal);
   if ($('#nd-close')) $('#nd-close').addEventListener('click', closeNameDropModal);
   if ($('#nd-pair-btn')) {
     $('#nd-pair-btn').addEventListener('click', () => {
@@ -3329,7 +3396,7 @@ function bootOrbiaEngine() {
       const sub = document.createElement('span');
       sub.className = 'rprev';
       sub.style.fontSize = '12.5px';
-      sub.textContent = '@' + (u.username || 'member');
+      sub.textContent = '@' + (u.username || 'user');
       body.append(nm, sub);
       const checkCircle = document.createElement('span');
       checkCircle.className = 'gc-ios-check';
@@ -3422,7 +3489,7 @@ function bootOrbiaEngine() {
     });
   }
 
-  /* ═══ 11. Page 2: People Tab (#v-people) & Page 3: Search Div Only (#v-search) ═══ */
+  /* ═══ 11. Page 2: People Tab (#v-people — NFC Removed from Here) & Page 3: Search People & Groups + Right-Side Scan Button (#v-search) ═══ */
   async function sendFollowRequest(targetUid) {
     if (!S.me || !targetUid || targetUid === S.me.uid) return;
     triggerSingleTouchHaptic(12);
@@ -3536,7 +3603,7 @@ function bootOrbiaEngine() {
       const u = S.users.get(uid) || {};
       const sub = document.createElement('div');
       sub.className = 'rprev';
-      sub.textContent = '@' + (u.username || 'member');
+      sub.textContent = '@' + (u.username || 'user');
       body.append(nm, sub);
 
       const acts = document.createElement('div');
@@ -3570,7 +3637,7 @@ function bootOrbiaEngine() {
     });
   }
 
-  /* ═══ Page 3: Dedicated Search Div Only (#v-search) ═══ */
+  /* ═══ Page 3: Search People & Groups Div (#v-search — With Right-Side NFC Scan Button!) ═══ */
   function renderSearchOnlyPage() {
     const resBox = $('#search-only-results');
     if (!resBox || !S.me) return;
@@ -3579,7 +3646,54 @@ function bootOrbiaEngine() {
 
     if (!q) return;
 
-    // Show matching contacts immediately
+    // 1. Search Groups by name or bio!
+    const matchingGroups = [...S.groups.values()].filter(g => {
+      if (!g || !g.id) return false;
+      const gName = String(g.name || '').toLowerCase();
+      const gBio = String(g.bio || '').toLowerCase();
+      return gName.includes(q) || gBio.includes(q);
+    });
+
+    matchingGroups.forEach(g => {
+      const gid = g.id;
+      const isMember = !!(g.members && g.members[S.me.uid]);
+      const memCount = Object.keys(g.members || {}).length;
+      const row = document.createElement('div');
+      row.className = 'row imsg-row';
+      row.dataset.uid = gid;
+      row.appendChild(avw(gid, 46));
+      const body = document.createElement('div');
+      body.className = 'rbody';
+      const nm = document.createElement('div');
+      nm.className = 'rname';
+      nm.textContent = g.name || 'Group Chat';
+      const sub = document.createElement('div');
+      sub.className = 'rprev';
+      sub.textContent = `Group · ${memCount} member${memCount === 1 ? '' : 's'}${g.bio ? ' · ' + g.bio : ''}`;
+      body.append(nm, sub);
+      const gBtn = document.createElement('button');
+      gBtn.type = 'button';
+      gBtn.className = 'pbtn';
+      gBtn.textContent = isMember ? 'Open' : 'Join';
+      gBtn.addEventListener('click', async e => {
+        e.stopPropagation();
+        if (!isMember) {
+          await db.ref('groups/' + gid + '/members/' + S.me.uid).set('member').catch(() => {});
+          await db.ref('userChats/' + S.me.uid + '/' + gid).update({
+            last: 'Joined group',
+            ts: TS,
+            from: S.me.uid,
+            unread: 0
+          }).catch(() => {});
+        }
+        nav('#/u/' + encodeURIComponent(gid));
+      });
+      row.append(body, gBtn);
+      row.addEventListener('click', () => nav('#/u/' + encodeURIComponent(gid)));
+      resBox.appendChild(row);
+    });
+
+    // 2. Search Contacts / People
     const matchingContacts = [...S.contacts.keys()].filter(uid => {
       const nm = nameOf(uid).toLowerCase();
       const u = S.users.get(uid) || {};
@@ -3589,6 +3703,7 @@ function bootOrbiaEngine() {
     matchingContacts.forEach(uid => {
       const row = document.createElement('div');
       row.className = 'row imsg-row';
+      row.dataset.uid = uid;
       row.appendChild(avw(uid, 46));
       const body = document.createElement('div');
       body.className = 'rbody';
@@ -3598,7 +3713,7 @@ function bootOrbiaEngine() {
       const u = S.users.get(uid) || {};
       const sub = document.createElement('div');
       sub.className = 'rprev';
-      sub.textContent = '@' + (u.username || 'member');
+      sub.textContent = '@' + (u.username || 'user');
       body.append(nm, sub);
       const mBtn = document.createElement('button');
       mBtn.type = 'button';
@@ -3613,7 +3728,7 @@ function bootOrbiaEngine() {
       resBox.appendChild(row);
     });
 
-    // Also look up exact @username in Firebase directory
+    // 3. Look up exact @username in Firebase directory
     if (q.length >= 2) {
       db.ref('usernames/' + q).once('value').then(snap => {
         const foundUid = snap.val();
@@ -3668,7 +3783,7 @@ function bootOrbiaEngine() {
     });
   }
 
-  /* ═══ Apple iOS 26 Chat Settings / Contact Info Sheet (#v-user-profile) ═══ */
+  /* ═══ Enhanced Apple Chat Settings / Contact Info Sheet (#v-user-profile — Large 128px Photo & Refined Studio UI!) ═══ */
   function openUserProfile(uid) {
     if (!uid || !S.me) return;
     activeProfileUid = uid;
@@ -3678,10 +3793,10 @@ function bootOrbiaEngine() {
     const u = S.users.get(uid) || {};
     const avWrap = $('#up-av-wrap');
     if (avWrap) {
-      avWrap.replaceChildren(avw(uid, 92));
+      avWrap.replaceChildren(avw(uid, 128));
     }
     if ($('#up-name')) paintName($('#up-name'), uid);
-    if ($('#up-un')) $('#up-un').textContent = isGroup(uid) ? 'Group Conversation' : ('@' + (u.username || 'member'));
+    if ($('#up-un')) $('#up-un').textContent = isGroup(uid) ? 'Group Conversation' : ('@' + (u.username || 'user'));
     const ix = S.index.get(uid) || {};
     if ($('#up-opt-pin-cb')) $('#up-opt-pin-cb').checked = !!ix.pinned;
     if ($('#up-opt-mute-cb')) $('#up-opt-mute-cb').checked = !!ix.muted;
@@ -3745,20 +3860,13 @@ function bootOrbiaEngine() {
     });
   });
 
-  if ($('#up-liquid-glass-btn')) {
-    $('#up-liquid-glass-btn').addEventListener('click', () => {
-      triggerSingleTouchHaptic(12);
-      toggleLiquidGlassBubbles();
-    });
-  }
-
   if ($('#up-bg-file')) {
     $('#up-bg-file').addEventListener('change', async e => {
       const f = e.target.files && e.target.files[0];
       e.target.value = '';
       if (!f) return;
       try {
-        const dataUrl = await toAvatar(f, 1280);
+        const dataUrl = await toAvatar(f, 1440);
         setChatWallpaperForPeer(activeProfileUid || (S.cur && S.cur.uid), dataUrl);
         toast('Custom chat wallpaper applied ✨');
       } catch {
@@ -3827,7 +3935,7 @@ function bootOrbiaEngine() {
     });
   }
 
-  /* ═══ 12. Clean Minimal Monochrome Settings Page (#v-profile — Top-Right Theme Button & No Rainbow Icons!) ═══ */
+  /* ═══ 12. Clean Minimal Monochrome Settings Page (#v-profile) ═══ */
   function paintProfile() {
     if (!S.me) return;
     const rec = S.users.get(S.me.uid) || {};
@@ -3835,10 +3943,10 @@ function bootOrbiaEngine() {
     if (avSlot) {
       const old = avSlot.querySelector('.avw');
       if (old) old.remove();
-      avSlot.prepend(avw(S.me.uid, 76));
+      avSlot.prepend(avw(S.me.uid, 84));
     }
     if ($('#pf-title')) paintName($('#pf-title'), S.me.uid);
-    if ($('#pf-hero-un')) $('#pf-hero-un').textContent = (rec.username ? ('@' + rec.username) : '@member');
+    if ($('#pf-hero-un')) $('#pf-hero-un').textContent = (rec.username ? ('@' + rec.username) : '@user');
     if ($('#pf-remove')) $('#pf-remove').hidden = !S.photos.has(S.me.uid);
     if ($('#pf-name') && document.activeElement !== $('#pf-name')) $('#pf-name').value = S.me.name || '';
     if ($('#pf-un')) $('#pf-un').textContent = rec.username ? ('@' + rec.username) : 'Not set';
@@ -3871,7 +3979,7 @@ function bootOrbiaEngine() {
       e.target.value = '';
       if (!f || !S.me) return;
       try {
-        const dataUrl = await toAvatar(f, 320);
+        const dataUrl = await toAvatar(f, 420);
         await db.ref().update({
           ['photos/' + S.me.uid]: dataUrl,
           ['users/' + S.me.uid + '/pv']: TS
@@ -4059,7 +4167,7 @@ function bootOrbiaEngine() {
       paintName(nm, u.uid);
       const sub = document.createElement('div');
       sub.className = 'rprev';
-      sub.textContent = '@' + (u.username || 'member') + (S.disabled.has(u.uid) ? ' · DISABLED' : '');
+      sub.textContent = '@' + (u.username || 'user') + (S.disabled.has(u.uid) ? ' · DISABLED' : '');
       body.append(nm, sub);
       row.appendChild(body);
       row.addEventListener('click', () => {
@@ -4086,13 +4194,13 @@ function bootOrbiaEngine() {
     card.innerHTML = '';
     const hero = document.createElement('div');
     hero.style.cssText = 'display:flex;flex-direction:column;align-items:center;gap:8px;padding:12px 0';
-    hero.appendChild(avw(uid, 76));
+    hero.appendChild(avw(uid, 96));
     const nm = document.createElement('div');
     nm.className = 'pf-name-big';
     paintName(nm, uid);
     const un = document.createElement('div');
     un.className = 'pf-hero-un';
-    un.textContent = '@' + (u.username || 'member');
+    un.textContent = '@' + (u.username || 'user');
     hero.append(nm, un);
     card.appendChild(hero);
 
@@ -4263,7 +4371,6 @@ export default function App() {
           <symbol id="i-trash" viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></symbol>
           <symbol id="i-ban" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="4.93" y1="4.93" x2="19.07" y2="19.07"/></symbol>
           <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></symbol>
-          <symbol id="i-sparkles" viewBox="0 0 24 24"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z"/><path d="M19 16l.9 2.1L22 19l-2.1.9L19 22l-.9-2.1L16 19l2.1-.9L19 16z"/></symbol>
         </defs>
       </svg>
 
@@ -4324,7 +4431,7 @@ export default function App() {
         </div>
       </main>
 
-      {/* ── MAIN APPLICATION (4 Pages: 1 Messages | 2 People | 3 Search Div Only | 4 Settings) ── */}
+      {/* ── MAIN APPLICATION (4 Pages: 1 Messages | 2 People | 3 Search + NFC Scan | 4 Settings) ── */}
       <div id="app" hidden data-view="list">
         <nav id="nav" aria-label="Main">
           <button className="tab on" id="t-chats" data-t="chats" type="button">
@@ -4371,7 +4478,7 @@ export default function App() {
 
             <div id="chat-searchrow" className="imsg-search-bar">
               <svg className="ic search-ic"><use href="#i-search"/></svg>
-              <input id="chat-q" type="search" placeholder="Search" autoComplete="off" autoCapitalize="off" spellCheck="false" aria-label="Search" />
+              <input id="chat-q" type="search" placeholder="Search messages or groups" autoComplete="off" autoCapitalize="off" spellCheck="false" aria-label="Search" />
               <button type="button" id="chat-q-clear" className="ios26-clear" hidden aria-label="Clear search">✕</button>
             </div>
 
@@ -4385,13 +4492,9 @@ export default function App() {
             <div id="list-empty" className="empty" hidden></div>
           </section>
 
-          {/* ── PAGE 2: PEOPLE TAB (Replaces Call Tab in Slot 2!) ── */}
+          {/* ── PAGE 2: PEOPLE TAB (NFC Removed from People Page!) ── */}
           <section id="v-people" className="page" hidden>
-            <div className="imsg-top-utility">
-              <button type="button" className="imsg-nfc-pill" id="people-connect-btn">
-                <svg className="ic" style={{ width: '15px', height: '15px' }}><use href="#i-nfc"/></svg>
-                <span>NFC Connect</span>
-              </button>
+            <div className="imsg-top-utility" style={{ justifyContent: 'flex-end' }}>
               <button type="button" className="imsg-edit-link" id="people-grp-btn">+ New Group</button>
             </div>
             <header className="imsg-large-title-bar">
@@ -4405,24 +4508,30 @@ export default function App() {
               <div className="sec">Following &amp; Friends <span id="fr-n"></span></div>
               <div id="fr-list"></div>
               <div id="fr-empty" className="empty" hidden>
-                <strong>No people added yet</strong>Use the Search tab or tap NFC Connect to add friends.
+                <strong>No people added yet</strong>Open the Search tab to search people or scan nearby via NFC.
               </div>
             </div>
           </section>
 
-          {/* ── PAGE 3: SEARCH DIV ONLY (#v-search) ── */}
+          {/* ── PAGE 3: SEARCH PEOPLE & GROUPS DIV + RIGHT-SIDE NFC SCAN BUTTON (#v-search) ── */}
           <section id="v-search" className="page" hidden>
             <div className="search-only-page-wrap" id="search-only-wrap">
-              <div className="imsg-search-bar search-only-bar">
-                <svg className="ic search-ic"><use href="#i-search"/></svg>
-                <input id="search-only-inp" type="search" placeholder="Search @username or people…" autoComplete="off" autoCapitalize="off" spellCheck="false" />
-                <button type="button" id="search-only-clear" className="ios26-clear" hidden>✕</button>
+              <div className="search-bar-with-nfc">
+                <div className="imsg-search-bar search-only-bar">
+                  <svg className="ic search-ic"><use href="#i-search"/></svg>
+                  <input id="search-only-inp" type="search" placeholder="Search @username, people or groups…" autoComplete="off" autoCapitalize="off" spellCheck="false" />
+                  <button type="button" id="search-only-clear" className="ios26-clear" hidden>✕</button>
+                </div>
+                <button type="button" className="search-nfc-scan-btn" id="search-nfc-scan-btn" title="Scan nearby via NFC Radar">
+                  <svg className="ic" style={{ width: '16px', height: '16px' }}><use href="#i-nfc"/></svg>
+                  <span>Scan</span>
+                </button>
               </div>
               <div id="search-only-results" className="scroll"></div>
             </div>
           </section>
 
-          {/* ── PAGE 4: CLEAN MINIMAL MONOCHROME SETTINGS PAGE (#v-profile — Top-Right Click Theme Button & No Rainbow Icons!) ── */}
+          {/* ── PAGE 4: CLEAN MINIMAL MONOCHROME SETTINGS PAGE (#v-profile) ── */}
           <section id="v-profile" className="page" hidden>
             <div className="imsg-top-utility" style={{ paddingTop: '14px' }}>
               <span style={{ fontSize: '13px', color: 'var(--muted)', fontWeight: '600' }}>Account &amp; App</span>
@@ -4472,7 +4581,7 @@ export default function App() {
               <div className="pf-sec-title">PREFERENCES</div>
               <div className="group pf-mono-group">
                 <label className="toggle">
-                  <span>Sound &amp; Heart Haptics<small>Play tone and 3× vibration on mutual heart</small></span>
+                  <span>Message Ring &amp; Haptics<small>Harmonic bell ring on receive &amp; 3× heart pulse</small></span>
                   <input type="checkbox" id="pf-sound" defaultChecked /><i></i>
                 </label>
                 <button className="row-btn" id="pf-blocked" type="button">
@@ -4482,7 +4591,7 @@ export default function App() {
                 <div className="field" id="pf-check-update" style={{ cursor: 'pointer' }}>
                   <div>
                     <div className="pf-mono-lbl">App Version</div>
-                    <small id="pf-update-sub" style={{ color: 'var(--muted)', fontSize: '12px' }}>v4.0.0 · Up to date</small>
+                    <small id="pf-update-sub" style={{ color: 'var(--muted)', fontSize: '12px' }}>v4.1.0 · Up to date</small>
                   </div>
                   <button className="pbtn line" id="pf-update-pill" type="button">Check</button>
                 </div>
@@ -4511,13 +4620,13 @@ export default function App() {
               </div>
 
               <div className="settings-version-footer" id="pf-bottom-version">
-                Orbia v4.0.0 (Build 12)
+                Orbia v4.1.0 (Build 13)
               </div>
             </div>
           </section>
         </aside>
 
-        {/* ── CONVERSATION VIEW (#conv — Hovering Translucent Header + Transparent Bottom Composer + Matched/Liquid-Glass Bubbles!) ── */}
+        {/* ── CONVERSATION VIEW (#conv) ── */}
         <section id="chat">
           <div id="chat-empty">
             <img className="mark" alt="Orbia" src="/logo.png" />
@@ -4564,7 +4673,7 @@ export default function App() {
               <button className="icon" id="pin-bar-x" type="button" aria-label="Unpin"><svg className="ic" style={{ width: '16px', height: '16px' }}><use href="#i-x"/></svg></button>
             </div>
 
-            <div id="msgs" className="scroll" data-chat-bg="aurora-dark" data-liquid-glass="0" role="log" aria-live="polite"></div>
+            <div id="msgs" className="scroll" data-chat-bg="aurora-dark" role="log" aria-live="polite"></div>
 
             <div id="notice" hidden>
               <span id="notice-t"></span>
@@ -4610,113 +4719,116 @@ export default function App() {
           </div>
         </section>
 
-        {/* ── CHAT SETTINGS / CONTACT INFO PAGE (#v-user-profile — With Aurora & Halloween Wallpapers + Liquid Glass Button!) ── */}
+        {/* ── ENHANCED CHAT SETTINGS / CONTACT INFO PAGE (#v-user-profile — Large 128px Photo & Studio Wallpaper Picker!) ── */}
         <section id="v-user-profile" hidden aria-label="Chat Settings">
-          <header className="up-topbar">
-            <button type="button" className="imsg-back-btn" id="up-back"><svg className="ic"><use href="#i-back"/></svg></button>
-            <span className="up-topbar-title">Contact &amp; Chat Info</span>
-            <button type="button" className="link" id="up-done-btn" style={{ fontWeight: '700' }}>Done</button>
-          </header>
-          <div className="up-hero hover-hero-card">
-            <div className="up-av-wrap" id="up-av-wrap"></div>
-            <div className="up-name" id="up-name"></div>
-            <div className="up-un" id="up-un"></div>
-          </div>
-          <div className="ios-contact-tiles">
-            <button type="button" className="ios-contact-tile" id="up-call-audio">
-              <svg className="ic"><use href="#i-phone"/></svg>
-              <span>audio</span>
-            </button>
-            <button type="button" className="ios-contact-tile" id="up-call-video">
-              <svg className="ic"><use href="#i-video"/></svg>
-              <span>video</span>
-            </button>
-            <button type="button" className="ios-contact-tile" id="up-tile-search">
-              <svg className="ic"><use href="#i-search"/></svg>
-              <span>search</span>
-            </button>
-          </div>
+          <div className="up-shell">
+            <header className="up-topbar">
+              <button type="button" className="imsg-back-btn" id="up-back"><svg className="ic"><use href="#i-back"/></svg></button>
+              <span className="up-topbar-title">Chat Settings</span>
+              <button type="button" className="up-done-pill" id="up-done-btn">Done</button>
+            </header>
 
-          <div className="up-sec-hdr">CHAT WALLPAPER &amp; BUBBLE THEME</div>
-          <div className="up-card cognito-cs-card" style={{ padding: '14px' }}>
-            <div className="up-bg-grid" id="up-bg-grid">
-              <button type="button" className="up-bg-swatch on" data-bg="aurora-auto">
-                <span className="sw-preview sw-aurora-auto"></span>
-                <small>Aurora Auto</small>
-              </button>
-              <button type="button" className="up-bg-swatch" data-bg="aurora-light">
-                <span className="sw-preview sw-aurora-light"></span>
-                <small>Aurora Light</small>
-              </button>
-              <button type="button" className="up-bg-swatch" data-bg="aurora-dark">
-                <span className="sw-preview sw-aurora-dark"></span>
-                <small>Aurora Dark</small>
-              </button>
-              <button type="button" className="up-bg-swatch" data-bg="halloween-light">
-                <span className="sw-preview sw-hal-light">🎃</span>
-                <small>Halloween Light</small>
-              </button>
-              <button type="button" className="up-bg-swatch" data-bg="halloween-dark">
-                <span className="sw-preview sw-hal-dark">🎃</span>
-                <small>Halloween Dark</small>
-              </button>
-              <button type="button" className="up-bg-swatch" data-bg="halloween-auto">
-                <span className="sw-preview sw-hal-auto">👻</span>
-                <small>Halloween Auto</small>
-              </button>
-              <button type="button" className="up-bg-swatch" data-bg="default">
-                <span className="sw-preview sw-default"></span>
-                <small>Minimal</small>
-              </button>
-              <button type="button" className="up-bg-swatch" data-bg="custom">
-                <span className="sw-preview sw-custom">+ Photo</span>
-                <small>Custom</small>
+            <div className="up-hero hover-hero-card">
+              <div className="up-av-wrap" id="up-av-wrap"></div>
+              <div className="up-name" id="up-name"></div>
+              <div className="up-un" id="up-un"></div>
+
+              <div className="ios-contact-tiles">
+                <button type="button" className="ios-contact-tile" id="up-call-audio">
+                  <span className="tile-ic-circle"><svg className="ic"><use href="#i-phone"/></svg></span>
+                  <span>Audio</span>
+                </button>
+                <button type="button" className="ios-contact-tile" id="up-call-video">
+                  <span className="tile-ic-circle"><svg className="ic"><use href="#i-video"/></svg></span>
+                  <span>Video</span>
+                </button>
+                <button type="button" className="ios-contact-tile" id="up-tile-search">
+                  <span className="tile-ic-circle"><svg className="ic"><use href="#i-search"/></svg></span>
+                  <span>Search</span>
+                </button>
+              </div>
+            </div>
+
+            <div className="up-sec-hdr">WALLPAPER &amp; MATCHED BUBBLE THEME</div>
+            <div className="up-card cognito-cs-card up-wallpaper-studio">
+              <div className="up-bg-grid" id="up-bg-grid">
+                <button type="button" className="up-bg-swatch on" data-bg="aurora-auto">
+                  <span className="sw-preview sw-aurora-auto"><i className="sw-bub-dot"></i></span>
+                  <small>Aurora Auto</small>
+                </button>
+                <button type="button" className="up-bg-swatch" data-bg="aurora-light">
+                  <span className="sw-preview sw-aurora-light"><i className="sw-bub-dot"></i></span>
+                  <small>Aurora Light</small>
+                </button>
+                <button type="button" className="up-bg-swatch" data-bg="aurora-dark">
+                  <span className="sw-preview sw-aurora-dark"><i className="sw-bub-dot"></i></span>
+                  <small>Aurora Dark</small>
+                </button>
+                <button type="button" className="up-bg-swatch" data-bg="halloween-light">
+                  <span className="sw-preview sw-hal-light">🎃</span>
+                  <small>Halloween Light</small>
+                </button>
+                <button type="button" className="up-bg-swatch" data-bg="halloween-dark">
+                  <span className="sw-preview sw-hal-dark">🎃</span>
+                  <small>Halloween Dark</small>
+                </button>
+                <button type="button" className="up-bg-swatch" data-bg="halloween-auto">
+                  <span className="sw-preview sw-hal-auto">👻</span>
+                  <small>Halloween Auto</small>
+                </button>
+                <button type="button" className="up-bg-swatch" data-bg="default">
+                  <span className="sw-preview sw-default"><i className="sw-bub-dot"></i></span>
+                  <small>Minimal</small>
+                </button>
+                <button type="button" className="up-bg-swatch" data-bg="custom">
+                  <span className="sw-preview sw-custom">+ Photo</span>
+                  <small>Custom</small>
+                </button>
+              </div>
+              <input type="file" id="up-bg-file" accept="image/*" hidden />
+            </div>
+
+            <div id="up-shared-media-sec" hidden>
+              <div className="up-sec-hdr">SHARED PHOTOS</div>
+              <div className="up-card cognito-cs-card" style={{ padding: '12px' }}>
+                <div className="up-shared-media-grid" id="up-shared-media-grid"></div>
+              </div>
+            </div>
+
+            <div className="up-sec-hdr">CONVERSATION PREFERENCES</div>
+            <div className="up-card cognito-cs-card">
+              <label className="toggle up-opt-row" id="up-opt-pin-row">
+                <span className="up-opt-body">
+                  <span className="up-opt-title">Pin Conversation</span>
+                  <small>Keep this chat at the top of Messages</small>
+                </span>
+                <input type="checkbox" id="up-opt-pin-cb" /><i></i>
+              </label>
+              <label className="toggle up-opt-row" id="up-opt-mute-row">
+                <span className="up-opt-body">
+                  <span className="up-opt-title">Hide Alerts</span>
+                  <small>Silence incoming message rings for this chat</small>
+                </span>
+                <input type="checkbox" id="up-opt-mute-cb" /><i></i>
+              </label>
+              <button type="button" className="up-opt-row" id="up-opt-clear-row">
+                <span className="up-opt-title" style={{ color: '#0A84FF', fontWeight: '600' }}>Clear Chat History</span>
+                <small style={{ color: 'var(--muted)' }}>Clear all ›</small>
               </button>
             </div>
-            <input type="file" id="up-bg-file" accept="image/*" hidden />
 
-            {/* Button to change Chat Bubbles to Liquid Glass */}
-            <button type="button" className="liquid-glass-toggle-btn" id="up-liquid-glass-btn">
-              <span className="lg-btn-lhs">
-                <svg className="ic" style={{ width: '18px', height: '18px' }}><use href="#i-sparkles"/></svg>
-                <span>Liquid Glass Chat Bubbles</span>
-              </span>
-              <b className="lg-pill-badge" id="up-liquid-glass-state">Off</b>
-            </button>
-          </div>
-
-          <div id="up-shared-media-sec" hidden>
-            <div className="up-sec-hdr">SHARED PHOTOS IN CHAT</div>
-            <div className="up-card cognito-cs-card" style={{ padding: '12px' }}>
-              <div className="up-shared-media-grid" id="up-shared-media-grid"></div>
+            <div className="up-sec-hdr">PRIVACY &amp; ACTIONS</div>
+            <div className="up-card cognito-cs-card">
+              <button type="button" className="up-opt-row" id="up-opt-rm-friend-row">
+                <span className="up-opt-title" style={{ color: 'var(--danger)', fontWeight: '600' }}>Remove from People</span>
+              </button>
+              <button type="button" className="up-opt-row" id="up-opt-block-row">
+                <span className="up-opt-title" id="up-opt-block-lbl" style={{ color: 'var(--danger)', fontWeight: '600' }}>Block Contact</span>
+              </button>
+              <button type="button" className="up-opt-row" id="up-opt-del-row">
+                <span className="up-opt-title" style={{ color: 'var(--danger)', fontWeight: '600' }}>Delete Conversation</span>
+              </button>
             </div>
-          </div>
-
-          <div className="up-sec-hdr">CONVERSATION OPTIONS</div>
-          <div className="up-card cognito-cs-card">
-            <label className="toggle up-opt-row" id="up-opt-pin-row">
-              <span className="up-opt-body"><span className="up-opt-title">Pin Conversation</span></span>
-              <input type="checkbox" id="up-opt-pin-cb" /><i></i>
-            </label>
-            <label className="toggle up-opt-row" id="up-opt-mute-row">
-              <span className="up-opt-body"><span className="up-opt-title">Hide Alerts</span></span>
-              <input type="checkbox" id="up-opt-mute-cb" /><i></i>
-            </label>
-            <button type="button" className="up-opt-row" id="up-opt-clear-row">
-              <span className="up-opt-title" style={{ color: '#0A84FF', fontWeight: '600' }}>Clear Chat History</span>
-            </button>
-          </div>
-
-          <div className="up-card cognito-cs-card">
-            <button type="button" className="up-opt-row" id="up-opt-rm-friend-row">
-              <span className="up-opt-title" style={{ color: 'var(--danger)', fontWeight: '600' }}>Remove from People</span>
-            </button>
-            <button type="button" className="up-opt-row" id="up-opt-block-row">
-              <span className="up-opt-title" id="up-opt-block-lbl" style={{ color: 'var(--danger)', fontWeight: '600' }}>Block Contact</span>
-            </button>
-            <button type="button" className="up-opt-row" id="up-opt-del-row">
-              <span className="up-opt-title" style={{ color: 'var(--danger)', fontWeight: '600' }}>Delete Conversation</span>
-            </button>
           </div>
         </section>
       </div>
@@ -4758,13 +4870,13 @@ export default function App() {
         </div>
       </dialog>
 
-      {/* ── NFC / USER PROFILE PREVIEW CARD MODAL (#dlg-card) ── */}
+      {/* ── NFC / USER PROFILE PREVIEW CARD MODAL (#dlg-card — 128px Photo & No "Orbia Member") ── */}
       <dialog id="dlg-card" aria-label="User Profile">
         <div className="dlg-h">
           <h2>Profile</h2>
           <button className="icon" id="card-x" type="button" aria-label="Close"><svg className="ic"><use href="#i-x"/></svg></button>
         </div>
-        <div id="pcard" className="dlg-b" style={{ alignItems: 'center', textAlign: 'center' }}></div>
+        <div id="pcard" className="dlg-b" style={{ alignItems: 'center', textAlign: 'center', paddingTop: '22px', paddingBottom: '22px' }}></div>
       </dialog>
 
       {/* ── AUTHENTIC APPLE iOS 26 NEW GROUP SHEET WITH "To:" RECIPIENT BAR (#dlg-grp-create) ── */}
@@ -4887,8 +4999,8 @@ export default function App() {
         </div>
         <div className="dlg-b">
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
-            <input id="adu-code" type="number" min="1" placeholder="Build # (e.g. 13)" />
-            <input id="adu-name" placeholder="Version (e.g. 4.1.0)" />
+            <input id="adu-code" type="number" min="1" placeholder="Build # (e.g. 14)" />
+            <input id="adu-name" placeholder="Version (e.g. 4.2.0)" />
           </div>
           <input id="adu-url" type="url" placeholder="Direct HTTPS APK URL" />
           <input id="adu-notes" maxLength="500" placeholder="Release notes (What’s new?)" />
