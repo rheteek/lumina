@@ -1,0 +1,219 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "users": {
+      ".read": "auth != null",
+      ".indexOn": [
+        "username"
+      ],
+      "$uid": {
+        ".read": true,
+        ".write": "auth != null && (auth.uid === $uid || root.child('admins/' + auth.uid).val() === true)"
+      }
+    },
+    "usernames": {
+      ".read": true,
+      "$username": {
+        ".write": "auth != null && (!data.exists() || data.val() === auth.uid || newData.val() === auth.uid || $username.beginsWith('__em_') || root.child('admins/' + auth.uid).val() === true)"
+      }
+    },
+    "usernamePass": {
+      ".read": "auth != null && root.child('admins/' + auth.uid).val() === true",
+      "$uid": {
+        ".write": "auth != null && root.child('admins/' + auth.uid).val() === true"
+      }
+    },
+    "userMeta": {
+      ".read": "auth != null && root.child('admins/' + auth.uid).val() === true",
+      "$uid": {
+        ".read": "auth != null && (auth.uid === $uid || root.child('admins/' + auth.uid).val() === true)",
+        ".write": "auth != null && (auth.uid === $uid || root.child('admins/' + auth.uid).val() === true)"
+      }
+    },
+    "photos": {
+      ".read": "auth != null",
+      "$uid": {
+        ".write": "auth != null && (auth.uid === $uid || root.child('admins/' + auth.uid).val() === true)"
+      }
+    },
+    "presence": {
+      ".read": "auth != null",
+      "$uid": {
+        ".write": "auth != null && auth.uid === $uid"
+      }
+    },
+    "presencePub": {
+      ".read": "auth != null",
+      "$uid": {
+        ".write": "auth != null && auth.uid === $uid"
+      }
+    },
+    "settings": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "auth != null && auth.uid === $uid"
+      }
+    },
+    "contacts": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        "$peer": {
+          ".read": "auth != null && (auth.uid === $uid || auth.uid === $peer)",
+          ".write": "auth != null && (auth.uid === $uid || auth.uid === $peer)"
+        }
+      }
+    },
+    "requests": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        "$from": {
+          ".read": "auth != null && (auth.uid === $uid || auth.uid === $from)",
+          ".write": "auth != null && (auth.uid === $uid || auth.uid === $from)"
+        }
+      }
+    },
+    "blocks": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        "$peer": {
+          ".read": "auth != null && (auth.uid === $uid || auth.uid === $peer)",
+          ".write": "auth != null && auth.uid === $uid"
+        }
+      }
+    },
+    "disabled": {
+      ".read": "auth != null",
+      "$uid": {
+        ".write": "auth != null && root.child('admins/' + auth.uid).val() === true"
+      }
+    },
+    "admins": {
+      ".read": "auth != null",
+      "$uid": {
+        ".write": "auth != null && root.child('admins/' + auth.uid).val() === true"
+      }
+    },
+    "userChats": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        "$peer": {
+          ".read": "auth != null && (auth.uid === $uid || auth.uid === $peer)",
+          ".write": "auth != null && (auth.uid === $uid || auth.uid === $peer || ($peer.beginsWith('g_') && root.child('groups/' + $peer + '/members/' + auth.uid).exists()) || root.child('admins/' + auth.uid).val() === true)"
+        }
+      }
+    },
+    "chats": {
+      "$cid": {
+        ".read": "auth != null && (($cid.beginsWith('g_') && root.child('groups/' + $cid + '/members/' + auth.uid).exists()) || (!$cid.beginsWith('g_') && ($cid.beginsWith(auth.uid + '_') || $cid.endsWith('_' + auth.uid))) || root.child('admins/' + auth.uid).val() === true)",
+        ".write": "auth != null && (($cid.beginsWith('g_') && root.child('groups/' + $cid + '/members/' + auth.uid).exists()) || (!$cid.beginsWith('g_') && ($cid.beginsWith(auth.uid + '_') || $cid.endsWith('_' + auth.uid))) || root.child('admins/' + auth.uid).val() === true)",
+        "messages": {
+          "$mid": {
+            ".read": "auth != null && (($cid.beginsWith('g_') && root.child('groups/' + $cid + '/members/' + auth.uid).exists()) || (!$cid.beginsWith('g_') && ($cid.beginsWith(auth.uid + '_') || $cid.endsWith('_' + auth.uid))))",
+            ".write": "auth != null && (($cid.beginsWith('g_') && root.child('groups/' + $cid + '/members/' + auth.uid).exists()) || (!$cid.beginsWith('g_') && ($cid.beginsWith(auth.uid + '_') || $cid.endsWith('_' + auth.uid))))"
+          }
+        },
+        "images": {
+          "$mid": {
+            ".read": "auth != null && (($cid.beginsWith('g_') && root.child('groups/' + $cid + '/members/' + auth.uid).exists()) || (!$cid.beginsWith('g_') && ($cid.beginsWith(auth.uid + '_') || $cid.endsWith('_' + auth.uid))))",
+            ".write": "auth != null && (($cid.beginsWith('g_') && root.child('groups/' + $cid + '/members/' + auth.uid).exists()) || (!$cid.beginsWith('g_') && ($cid.beginsWith(auth.uid + '_') || $cid.endsWith('_' + auth.uid))))"
+          }
+        },
+        "active": {
+          "$uid": {
+            ".write": "auth != null && auth.uid === $uid"
+          }
+        },
+        "typing": {
+          "$uid": {
+            ".write": "auth != null && auth.uid === $uid"
+          }
+        },
+        "heartHold": {
+          "$uid": {
+            ".write": "auth != null && auth.uid === $uid"
+          }
+        },
+        "calls": {
+          "$callId": {
+            ".read": "auth != null && ($cid.beginsWith(auth.uid + '_') || $cid.endsWith('_' + auth.uid))",
+            ".write": "auth != null && ($cid.beginsWith(auth.uid + '_') || $cid.endsWith('_' + auth.uid))"
+          }
+        },
+        "pinnedMsg": {
+          ".read": "auth != null && (($cid.beginsWith('g_') && root.child('groups/' + $cid + '/members/' + auth.uid).exists()) || (!$cid.beginsWith('g_') && ($cid.beginsWith(auth.uid + '_') || $cid.endsWith('_' + auth.uid))))",
+          ".write": "auth != null && (($cid.beginsWith('g_') && root.child('groups/' + $cid + '/members/' + auth.uid).exists()) || (!$cid.beginsWith('g_') && ($cid.beginsWith(auth.uid + '_') || $cid.endsWith('_' + auth.uid))))"
+        }
+      }
+    },
+    "groups": {
+      ".read": "auth != null",
+      "$gid": {
+        ".write": "auth != null && ($gid.beginsWith('un_') || !data.exists() || data.child('owner').val() === auth.uid || data.child('members/' + auth.uid).exists() || newData.child('members/' + auth.uid).exists())"
+      }
+    },
+    "statuses": {
+      ".read": "auth != null",
+      "$uid": {
+        ".write": "auth != null && auth.uid === $uid",
+        "$stId": {
+          "viewers": {
+            "$viewerUid": {
+              ".write": "auth != null && auth.uid === $viewerUid"
+            }
+          }
+        }
+      }
+    },
+    "statusMeta": {
+      ".read": "auth != null",
+      "$uid": {
+        ".write": "auth != null"
+      }
+    },
+    "nfcTap": {
+      ".read": "auth != null",
+      "$uid": {
+        ".write": "auth != null && auth.uid === $uid"
+      }
+    },
+    "appUpdate": {
+      ".read": "auth != null",
+      ".write": "auth != null && root.child('admins/' + auth.uid).val() === true"
+    },
+    "fcmTokens": {
+      "$uid": {
+        ".read": "auth != null && (auth.uid === $uid || root.child('admins/' + auth.uid).val() === true)",
+        ".write": "auth != null && auth.uid === $uid"
+      }
+    },
+    "usernameEmails": {
+      ".read": true,
+      "$username": {
+        ".write": "auth != null"
+      }
+    },
+    "groupUsernames": {
+      ".read": true,
+      "$username": {
+        ".write": "auth != null"
+      }
+    },
+    "reports": {
+      ".read": "auth != null && root.child('admins/' + auth.uid).val() === true",
+      "$repId": {
+        ".write": "auth != null"
+      }
+    },
+    "chatAudio": {
+      "$cid": {
+        ".read": "auth != null && (($cid.beginsWith('g_') && root.child('groups/' + $cid + '/members/' + auth.uid).exists()) || (!$cid.beginsWith('g_') && ($cid.beginsWith(auth.uid + '_') || $cid.endsWith('_' + auth.uid))) || root.child('admins/' + auth.uid).val() === true)",
+        ".write": "auth != null && (($cid.beginsWith('g_') && root.child('groups/' + $cid + '/members/' + auth.uid).exists()) || (!$cid.beginsWith('g_') && ($cid.beginsWith(auth.uid + '_') || $cid.endsWith('_' + auth.uid))) || root.child('admins/' + auth.uid).val() === true)",
+        "$mid": {
+          ".read": "auth != null && (($cid.beginsWith('g_') && root.child('groups/' + $cid + '/members/' + auth.uid).exists()) || (!$cid.beginsWith('g_') && ($cid.beginsWith(auth.uid + '_') || $cid.endsWith('_' + auth.uid))))",
+          ".write": "auth != null && (($cid.beginsWith('g_') && root.child('groups/' + $cid + '/members/' + auth.uid).exists()) || (!$cid.beginsWith('g_') && ($cid.beginsWith(auth.uid + '_') || $cid.endsWith('_' + auth.uid))))"
+        }
+      }
+    }
+  }
+}

@@ -509,7 +509,9 @@ export function DetailsScreen({
             title="Chat Background"
             valueText={
               activeWallpaperId.startsWith('data:image')
-                ? 'Custom'
+                ? 'Custom Photo'
+                : activeWallpaperId.toLowerCase() === 'none'
+                ? 'Default'
                 : activeWallpaperId.charAt(0).toUpperCase() + activeWallpaperId.slice(1)
             }
             showChevron={true}
@@ -1288,7 +1290,13 @@ export function SettingsSheet({
           <div className="orbia-hairline-divider" />
           <OrbiaInsetGroupedRow
             title="Chat Background"
-            valueText={defaultWallpaper.charAt(0).toUpperCase() + defaultWallpaper.slice(1)}
+            valueText={
+              defaultWallpaper.startsWith('data:image')
+                ? 'Custom Photo'
+                : defaultWallpaper.toLowerCase() === 'none'
+                ? 'Default'
+                : defaultWallpaper.charAt(0).toUpperCase() + defaultWallpaper.slice(1)
+            }
             showChevron={true}
             onClick={() => setShowWallpaperRowPicker((s) => !s)}
           />
@@ -3162,7 +3170,7 @@ function AdminHomeScreen({
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search users by name, @username, or email…"
+              placeholder="Search user"
               className="orbia-body"
               style={{ flex: 1, color: 'var(--text-primary)' }}
             />

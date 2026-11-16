@@ -480,6 +480,54 @@ export function OrbiaIcon({ name, size = 20, color = 'currentColor', style = {},
           />
         </svg>
       );
+    case 'FilterLines':
+      return (
+        <svg {...svgProps}>
+          <path
+            d="M4 7H20M7 12H17M10 17H14"
+            stroke={color}
+            strokeWidth="2.1"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </svg>
+      );
+    case 'Checkmark':
+      return (
+        <svg {...svgProps}>
+          <path
+            d="M5 12.5L10 17.5L19.5 6.5"
+            stroke={color}
+            strokeWidth="2.3"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </svg>
+      );
+    case 'DownloadTray':
+      return (
+        <svg {...svgProps}>
+          <path
+            d="M12 4.5V14.5M8.5 11.2L12 14.8L15.5 11.2M5.5 14V16.8C5.5 18.2 6.6 19.2 8 19.2H16C17.4 19.2 18.5 18.2 18.5 16.8V14"
+            stroke={color}
+            strokeWidth="2.0"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </svg>
+      );
+    case 'AudioWaveform':
+      return (
+        <svg {...svgProps}>
+          <path
+            d="M5 10.8V13.2M8.5 7.8V16.2M12 4.8V19.2M15.5 7.8V16.2M19 10.8V13.2"
+            stroke={color}
+            strokeWidth="2.15"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </svg>
+      );
     default:
       return null;
   }
@@ -566,25 +614,39 @@ export const OrbiaHaptics = {
 let ringtoneTimer = null;
 
 export const OrbiaSounds = {
-  /** 1. Sent Swoosh: 190ms upward pitch sweep (420Hz -> 1180Hz) with soft breathy envelope */
+  /** 1. Apple iMessage Sent Whoosh: 185ms upward pitch sweep (380Hz -> 1480Hz) with airy breath noise layer */
   playSentSwoosh() {
     if (!isSoundEnabled()) return;
     const ctx = getAudioContext();
     if (!ctx) return;
     try {
       const sampleRate = ctx.sampleRate || 44100;
-      const durationSec = 0.19;
+      const durationSec = 0.185;
       const numSamples = Math.floor(sampleRate * durationSec);
       const buffer = ctx.createBuffer(1, numSamples, sampleRate);
       const data = buffer.getChannelData(0);
       let phase = 0;
+      let phase2 = 0;
+      let noiseLP = 0;
+      let noiseHP = 0;
+      let prevNoise = 0;
       for (let i = 0; i < numSamples; i++) {
         const t = i / sampleRate;
         const progress = t / durationSec;
-        const freq = 420.0 + 760.0 * (progress * progress);
+        const curve = progress * progress * (0.65 + 0.35 * progress);
+        const freq = 380.0 + 1100.0 * curve;
         phase += (2.0 * Math.PI * freq) / sampleRate;
-        const env = Math.sin(Math.PI * progress) * Math.exp(-progress * 1.4);
-        data[i] = Math.sin(phase) * env * 0.42;
+        phase2 += (2.0 * Math.PI * (freq * 1.5)) / sampleRate;
+        const white = Math.random() * 2 - 1;
+        noiseLP += 0.24 * (white - noiseLP);
+        noiseHP = 0.88 * (noiseHP + noiseLP - prevNoise);
+        prevNoise = noiseLP;
+        const bellEnv = Math.sin(Math.PI * progress);
+        const tonalEnv = bellEnv * Math.exp(-progress * 0.85);
+        const airEnv = Math.sin(Math.PI * Math.min(1.0, progress * 1.25)) * (1.0 - 0.45 * progress);
+        const tonal = (Math.sin(phase) * 0.40 + Math.sin(phase2) * 0.11) * tonalEnv;
+        const airy = noiseHP * 0.16 * airEnv;
+        data[i] = Math.max(-0.95, Math.min(0.95, tonal + airy));
       }
       const src = ctx.createBufferSource();
       src.buffer = buffer;
@@ -812,8 +874,6 @@ export function OrbiaChatWallpaper({ wallpaperId = 'aurora', isDark = true }) {
         <>
           <rect width="1000" height="1000" fill="url(#wp-emerald-sky)" />
           <rect width="1000" height="1000" fill="url(#wp-emerald-rad1)" />
-          <circle cx="120" cy="90" r="55" fill="#A7F3D0" fillOpacity={isDark ? 0.12 : 0.18} />
-          <circle cx="140" cy="85" r="50" fill={isDark ? '#031512' : '#ECFDF5'} />
           <path
             d="M0 880 Q300 840 600 890 Q820 910 1000 860 L1000 1000 L0 1000 Z"
             fill={isDark ? '#02120F' : '#10B981'}

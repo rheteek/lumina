@@ -109,6 +109,28 @@ export function AuthScreen({ repository }) {
       }}
     >
       <div style={{ width: '100%', maxWidth: '460px', display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+        <img
+          src="/ic_hat_goggles.png"
+          alt="Stealth Logo"
+          style={{
+            width: '108px',
+            height: '80px',
+            objectFit: 'contain'
+          }}
+        />
+        <div style={{ height: '14px' }} />
+        <div
+          className="orbia-large-title"
+          style={{
+            width: '100%',
+            padding: '0 16px',
+            textAlign: 'center',
+            color: 'var(--text-primary)'
+          }}
+        >
+          {isSignUpMode ? 'Sign Up' : 'Sign In'}
+        </div>
+        <div style={{ height: '20px' }} />
         <div style={{ width: '100%', padding: '0 16px' }}>
           <OrbiaSegmentedControl
             options={['Sign In', 'Sign Up']}
@@ -1843,7 +1865,7 @@ export function MessageActionsOverlay({
       className="orbia-overlay-backdrop"
       onClick={onDismiss}
       style={{
-        background: 'radial-gradient(circle, rgba(0,0,0,0.56) 0%, rgba(0,0,0,0.78) 100%)',
+        background: 'radial-gradient(circle, rgba(0,0,0,0.22) 0%, rgba(0,0,0,0.42) 100%)',
         justifyContent: 'center',
         alignItems: isMine ? 'flex-end' : 'flex-start',
         padding: '16px 20px'
@@ -2059,8 +2081,8 @@ export function MessageActionsOverlay({
         <div
           className="orbia-glass-surface"
           style={{
-            width: '246px',
-            borderRadius: '16px',
+            width: '250px',
+            borderRadius: '22px',
             overflow: 'hidden'
           }}
         >
@@ -2202,50 +2224,91 @@ function MessageContextActionRow({ label, icon, isDestructive = false, onClick }
   );
 }
 
-export function TapbackCornerBadge({ reactions = {}, myUid, onClick, style = {} }) {
+export function TapbackCornerBadge({ reactions = {}, myUid, isMine = false, onClick, style = {} }) {
   const entries = Object.entries(reactions);
   if (entries.length === 0) return null;
   const distinctEmojis = Array.from(new Set(Object.values(reactions))).slice(0, 3);
   const totalCount = entries.length;
   const iReacted = Boolean(reactions[myUid]);
+  const pillBg = iReacted && isMine ? 'var(--accent)' : 'var(--tapback-pill-bg)';
 
   return (
-    <button
-      type="button"
+    <div
       onClick={(e) => {
         e.stopPropagation();
         onClick && onClick();
       }}
       style={{
-        height: '26px',
-        borderRadius: '999px',
-        backgroundColor: iReacted ? 'var(--accent)' : 'var(--grouped-surface)',
-        border: '1.5px solid var(--bg)',
-        padding: '2px 7px',
+        position: 'relative',
         display: 'inline-flex',
-        alignItems: 'center',
-        gap: '2px',
+        cursor: 'pointer',
         ...style
       }}
     >
-      {distinctEmojis.map((em) => (
-        <span key={em} style={{ fontSize: '12px', color: iReacted ? '#FFFFFF' : 'var(--text-primary)' }}>
-          {em}
-        </span>
-      ))}
-      {totalCount > 1 && (
-        <span
-          className="orbia-caption-semibold"
-          style={{
-            fontSize: '11px',
-            color: iReacted ? '#FFFFFF' : 'var(--text-secondary)',
-            marginLeft: '2px'
-          }}
-        >
-          {totalCount}
-        </span>
-      )}
-    </button>
+      <div
+        style={{
+          height: '28px',
+          borderRadius: '999px',
+          backgroundColor: pillBg,
+          border: '1.5px solid var(--bg)',
+          boxShadow: 'inset 0 0 0 0.7px var(--tapback-pill-border)',
+          padding: '3px 8px',
+          display: 'inline-flex',
+          alignItems: 'center',
+          gap: '2px'
+        }}
+      >
+        {distinctEmojis.map((em) => (
+          <span
+            key={em}
+            style={{
+              fontSize: '13.5px',
+              color: iReacted && isMine ? '#FFFFFF' : 'var(--text-primary)'
+            }}
+          >
+            {em}
+          </span>
+        ))}
+        {totalCount > distinctEmojis.length && (
+          <span
+            className="orbia-caption-semibold"
+            style={{
+              fontSize: '11px',
+              color: iReacted && isMine ? '#FFFFFF' : 'var(--text-secondary)',
+              marginLeft: '2px'
+            }}
+          >
+            {totalCount}
+          </span>
+        )}
+      </div>
+      {/* Two descending thought-bubble dots on the bottom corner facing the message bubble */}
+      <div
+        style={{
+          position: 'absolute',
+          bottom: '-3px',
+          left: isMine ? '3px' : undefined,
+          right: isMine ? undefined : '3px',
+          width: '5.5px',
+          height: '5.5px',
+          borderRadius: '50%',
+          backgroundColor: pillBg,
+          border: '0.6px solid var(--bg)'
+        }}
+      />
+      <div
+        style={{
+          position: 'absolute',
+          bottom: '-6.5px',
+          left: isMine ? '0px' : undefined,
+          right: isMine ? undefined : '0px',
+          width: '3.2px',
+          height: '3.2px',
+          borderRadius: '50%',
+          backgroundColor: pillBg
+        }}
+      />
+    </div>
   );
 }
 

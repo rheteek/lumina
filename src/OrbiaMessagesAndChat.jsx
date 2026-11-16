@@ -9,7 +9,11 @@ import {
   OrbiaVerifiedBadge,
   OrbiaAvatar,
   OrbiaGlassCircleButton,
+  OrbiaInsetGroupedSection,
+  OrbiaInsetGroupedRow,
   OrbiaSegmentedControl,
+  OrbiaSheetModal,
+  OrbiaActionSheet,
   IosMessageSelectionCheckbox,
   formatClockTimestamp,
   formatListTimestamp,
@@ -70,7 +74,7 @@ function extractDomainFromUrl(url = '') {
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════
-   1. MESSAGES LIST SCREEN (Exact 1:1 port of MessagesListScreen.kt)
+   1. MESSAGES LIST SCREEN (Exact 1:1 port of Stealth MessagesListScreen.kt)
    ═══════════════════════════════════════════════════════════════════════════ */
 
 export function MessagesListScreen({
@@ -92,11 +96,14 @@ export function MessagesListScreen({
   const [filterMode, setFilterMode] = useState('ALL'); // 'ALL' | 'UNREAD'
   const [showFilterMenu, setShowFilterMenu] = useState(false);
   const [showComposeMenu, setShowComposeMenu] = useState(false);
+  const [showPeopleSheet, setShowPeopleSheet] = useState(false);
+  const [selectedSearchProfileUid, setSelectedSearchProfileUid] = useState(null);
   const [isEditMode, setIsEditMode] = useState(false);
   const [selectedPeers, setSelectedPeers] = useState(() => new Set());
   const [isSearchExpanded, setIsSearchExpanded] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [longPressedChat, setLongPressedChat] = useState(null);
+  const [pendingDeletePeerIds, setPendingDeletePeerIds] = useState([]);
   const [pinLimitBanner, setPinLimitBanner] = useState(false);
   const [dismissedUpdateVer, setDismissedUpdateVer] = useState('');
   const [scrollTop, setScrollTop] = useState(0);
@@ -104,7 +111,11 @@ export function MessagesListScreen({
   const isUnreadEntry = (peerId, entry) => {
     if (!entry) return false;
     if (entry.manualUnread) return true;
-    const myRead = Number(state.readReceipts?.[OrbiaConstants.chatId(myUid, peerId)]?.[myUid] || entry.readTs || 0);
+    const myRead = Number(
+      state.readReceipts?.[OrbiaConstants.chatId(myUid, peerId)]?.[myUid] ||
+        entry.readTs ||
+        0
+    );
     return (
       Boolean(entry.lastSender) &&
       entry.lastSender !== myUid &&
@@ -167,6 +178,8 @@ export function MessagesListScreen({
     updateInfo.versionName &&
     !updateInfo.forceUpdate &&
     dismissedUpdateVer !== updateInfo.versionName;
+
+  const incomingRequestCount = Object.keys(state.incomingRequests || {}).length;
 
   const handleTogglePin = (peerId) => {
     const res = repository.togglePinConversation(peerId);
@@ -338,7 +351,6 @@ export function MessagesListScreen({
         {showStatusRow && (
           <div style={{ paddingBottom: '6px' }}>
             <div className="orbia-row-scroll" style={{ padding: '6px 16px', gap: '14px' }}>
-              {/* My Status */}
               <div
                 onClick={() => {
                   OrbiaHaptics.lightTick();
@@ -397,10 +409,9 @@ export function MessagesListScreen({
                 </span>
               </div>
 
-              {/* Contacts' Statuses */}
               {peerStatusBuckets.map(({ uid, stories }) => {
                 const name = repository.displayNameOf(uid);
-                const allSeen = stories.every((s) => Boolean(s.views?.[myUid]));
+                const allSeen = stories.every((s) => Boolean(s.views?.[myUid] || s.viewers?.[myUid]));
                 return (
                   <div
                     key={uid}
@@ -445,27 +456,21 @@ export function MessagesListScreen({
           </div>
         )}
 
-        {/* Conversation List or Empty State */}
+        {/* Minimal Empty State (Fix 3 — Img 2) or Conversation List */}
         {conversationItems.length === 0 ? (
           <div
             style={{
-              height: '300px',
+              width: '100%',
+              padding: '120px 24px',
               display: 'flex',
-              flexDirection: 'column',
               alignItems: 'center',
               justifyContent: 'center',
-              padding: '0 24px',
               textAlign: 'center'
             }}
           >
-            <div className="orbia-headline" style={{ color: 'var(--text-secondary)' }}>
+            <span className="orbia-subhead" style={{ color: 'var(--text-secondary)', opacity: 0.65 }}>
               {filterMode === 'UNREAD' ? 'No Unread Messages' : 'No Messages'}
-            </div>
-            <div className="orbia-subhead" style={{ color: 'var(--text-secondary)', opacity: 0.7, marginTop: '4px' }}>
-              {filterMode === 'UNREAD'
-                ? "You're all caught up."
-                : 'Tap the compose button to start a conversation.'}
-            </div>
+            </span>
           </div>
         ) : (
           conversationItems.map((item) => {
@@ -537,7 +542,7 @@ export function MessagesListScreen({
                 }}
                 onSwipeDelete={() => {
                   OrbiaHaptics.warningDestructive();
-                  repository.deleteConversation(peerId);
+                  setPendingDeletePeerIds([peerId]);
                 }}
               />
             );
@@ -545,9 +550,13 @@ export function MessagesListScreen({
         )}
       </div>
 
+      {/* Top & Bottom Progressive Edge Blur Masks */}
+      <div className="stealth-edge-blur-top" style={{ height: '64px', zIndex: 20 }} />
+      <div className="stealth-edge-blur-bottom" style={{ height: '82px', zIndex: 20 }} />
+
       {/* Top Floating Blurred Glass Bar */}
       <div
-        className={scrollTop > 10 ? 'orbia-glass-surface' : ''}
+        className={collapseProgress > 0.35 ? 'stealth-glass-thin' : ''}
         style={{
           position: 'absolute',
           top: 0,
@@ -572,7 +581,7 @@ export function MessagesListScreen({
               setIsEditMode(false);
               setSelectedPeers(new Set());
             }}
-            className="orbia-glass-surface orbia-headline"
+            className="stealth-glass-thin orbia-headline"
             style={{
               height: '36px',
               padding: '0 16px',
@@ -584,11 +593,11 @@ export function MessagesListScreen({
           </button>
         ) : (
           <OrbiaGlassCircleButton
-            icon="Ellipsis"
+            icon="FilterLines"
             size={38}
             iconSize={18}
             tint={filterMode === 'UNREAD' ? 'var(--accent)' : 'var(--text-primary)'}
-            contentDescription="Filter & Settings"
+            contentDescription="Filter & People Menu"
             onClick={() => {
               setShowComposeMenu(false);
               setShowFilterMenu((v) => !v);
@@ -631,7 +640,7 @@ export function MessagesListScreen({
       {/* Bottom Floating Glass Search Pill OR Edit Mode Action Bar */}
       {isEditMode ? (
         <div
-          className="orbia-glass-surface"
+          className="stealth-glass-thin"
           style={{
             position: 'absolute',
             left: 0,
@@ -664,9 +673,7 @@ export function MessagesListScreen({
             onClick={() => {
               if (selectedPeers.size === 0) return;
               OrbiaHaptics.warningDestructive();
-              selectedPeers.forEach((pId) => repository.deleteConversation(pId));
-              setSelectedPeers(new Set());
-              setIsEditMode(false);
+              setPendingDeletePeerIds(Array.from(selectedPeers));
             }}
             className="orbia-body-semibold"
             style={{
@@ -685,52 +692,36 @@ export function MessagesListScreen({
             right: 0,
             bottom: 0,
             padding: '8px 16px 14px',
-            background: 'linear-gradient(to top, var(--bg) 45%, rgba(0,0,0,0) 100%)',
             zIndex: 25,
             pointerEvents: 'none'
           }}
         >
           <div
-            className="orbia-glass-surface"
+            className="stealth-glass-thin"
             onClick={() => {
               OrbiaHaptics.lightTick();
               setIsSearchExpanded(true);
             }}
             style={{
-              height: '46px',
+              height: '42px',
               borderRadius: '999px',
               padding: '0 16px',
               display: 'flex',
               alignItems: 'center',
-              justifyContent: 'space-between',
+              gap: '8px',
               cursor: 'pointer',
-              pointerEvents: 'auto',
-              boxShadow: '0 8px 28px rgba(0, 0, 0, 0.28)'
+              pointerEvents: 'auto'
             }}
           >
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <OrbiaIcon name="Search" size={17} color="var(--text-secondary)" />
-              <span className="orbia-body" style={{ color: 'var(--text-secondary)' }}>
-                Search People
-              </span>
-            </div>
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                OrbiaHaptics.lightTick();
-                onOpenNameDrop();
-              }}
-              style={{ padding: '4px', display: 'flex' }}
-              title="NameDrop Nearby"
-            >
-              <OrbiaIcon name="NfcWaves" size={18} color="var(--text-secondary)" />
-            </button>
+            <OrbiaIcon name="Search" size={17} color="var(--text-secondary)" />
+            <span className="orbia-body" style={{ color: 'var(--text-secondary)' }}>
+              Search People
+            </span>
           </div>
         </div>
       )}
 
-      {/* Top-Left Filter Popover */}
+      {/* Top-Left Filter & People Menu Popover */}
       {showFilterMenu && (
         <IosPopoverMenuDialog
           alignment="top-left"
@@ -738,7 +729,7 @@ export function MessagesListScreen({
           items={[
             {
               title: 'Select Messages',
-              icon: 'CheckmarkSeal',
+              icon: 'Checkmark',
               onClick: () => {
                 setShowFilterMenu(false);
                 setIsEditMode(true);
@@ -761,6 +752,15 @@ export function MessagesListScreen({
               onClick: () => {
                 setFilterMode('UNREAD');
                 setShowFilterMenu(false);
+              }
+            },
+            {
+              title: 'People',
+              badge: incomingRequestCount > 0 ? String(incomingRequestCount) : null,
+              icon: 'PersonAdd',
+              onClick: () => {
+                setShowFilterMenu(false);
+                setShowPeopleSheet(true);
               }
             },
             {
@@ -788,7 +788,7 @@ export function MessagesListScreen({
         />
       )}
 
-      {/* Top-Right Compose Popover */}
+      {/* Top-Right Compose Menu Popover */}
       {showComposeMenu && (
         <IosPopoverMenuDialog
           alignment="top-right"
@@ -811,7 +811,7 @@ export function MessagesListScreen({
               }
             },
             {
-              title: 'Find Nearby (NFC)',
+              title: 'Scan Nearby People',
               icon: 'NfcWaves',
               onClick: () => {
                 setShowComposeMenu(false);
@@ -830,22 +830,78 @@ export function MessagesListScreen({
         />
       )}
 
-      {/* Expanded Search People & Friend Requests Overlay */}
+      {/* Expanded Search People Overlay */}
       {isSearchExpanded && (
         <ExpandedMessagesSearchOverlay
           query={searchQuery}
           onQueryChange={setSearchQuery}
           repository={repository}
           state={state}
-          onSelectPeer={(peerId) => {
+          onSelectPeer={(peerUid) => {
             setIsSearchExpanded(false);
             setSearchQuery('');
-            onOpenConversation(peerId);
+            setSelectedSearchProfileUid(peerUid);
           }}
           onClose={() => {
             setIsSearchExpanded(false);
             setSearchQuery('');
           }}
+        />
+      )}
+
+      {/* People Directory Sheet (Requests Received + All People Added) */}
+      {showPeopleSheet && (
+        <PeopleDirectorySheet
+          repository={repository}
+          state={state}
+          onOpenChat={(peerId) => {
+            setShowPeopleSheet(false);
+            onOpenConversation(peerId);
+          }}
+          onDismiss={() => setShowPeopleSheet(false)}
+        />
+      )}
+
+      {/* Search Person Quick Profile Sheet */}
+      {selectedSearchProfileUid && (
+        <SearchPersonQuickSheet
+          targetUid={selectedSearchProfileUid}
+          repository={repository}
+          state={state}
+          onOpenChat={(peerId) => {
+            setSelectedSearchProfileUid(null);
+            onOpenConversation(peerId);
+          }}
+          onDismiss={() => setSelectedSearchProfileUid(null)}
+        />
+      )}
+
+      {/* Mandatory Delete Conversation Confirmation Sheet */}
+      {pendingDeletePeerIds.length > 0 && (
+        <OrbiaActionSheet
+          title={
+            pendingDeletePeerIds.length === 1
+              ? `Delete Conversation with ${repository.displayNameOf(pendingDeletePeerIds[0])}?`
+              : `Delete ${pendingDeletePeerIds.length} Conversations?`
+          }
+          message="This conversation will be removed from your messages."
+          actions={[
+            {
+              label:
+                pendingDeletePeerIds.length === 1
+                  ? 'Delete Conversation'
+                  : `Delete ${pendingDeletePeerIds.length} Conversations`,
+              isDestructive: true,
+              onClick: () => {
+                const targets = [...pendingDeletePeerIds];
+                setPendingDeletePeerIds([]);
+                setSelectedPeers(new Set());
+                setIsEditMode(false);
+                targets.forEach((pId) => repository.deleteConversation(pId));
+              }
+            }
+          ]}
+          onDismiss={() => setPendingDeletePeerIds([])}
         />
       )}
 
@@ -877,16 +933,299 @@ export function MessagesListScreen({
           onReport={() => {
             const pId = longPressedChat.peerId;
             setLongPressedChat(null);
-            onOpenReport('chat', pId, pId);
+            onOpenReport(OrbiaConstants.isGroup(pId) ? 'group' : 'user', pId, pId);
           }}
           onDelete={() => {
             const pId = longPressedChat.peerId;
             setLongPressedChat(null);
-            repository.deleteConversation(pId);
+            setPendingDeletePeerIds([pId]);
           }}
         />
       )}
     </div>
+  );
+}
+
+function PeopleDirectorySheet({ repository, state, onOpenChat, onDismiss }) {
+  const incomingUids = Object.keys(state.incomingRequests || {});
+  const sortedContacts = useMemo(() => {
+    return Object.keys(state.contacts || {})
+      .filter((id) => !OrbiaConstants.isGroup(id) && id !== state.currentUser?.uid)
+      .sort((a, b) =>
+        repository.displayNameOf(a).toLowerCase().localeCompare(repository.displayNameOf(b).toLowerCase())
+      );
+  }, [state.contacts, state.users, state.currentUser?.uid, repository]);
+
+  return (
+    <OrbiaSheetModal onDismiss={onDismiss} fullHeight={true}>
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          padding: '12px 18px'
+        }}
+      >
+        <div style={{ width: '48px' }} />
+        <span className="orbia-headline">People</span>
+        <button
+          type="button"
+          onClick={onDismiss}
+          className="orbia-body-semibold"
+          style={{ color: 'var(--accent)' }}
+        >
+          Done
+        </button>
+      </div>
+      <div className="orbia-full-divider" />
+
+      <div className="orbia-scroll" style={{ flex: 1, padding: '12px 0 40px' }}>
+        {/* 1. Requests Received */}
+        <OrbiaInsetGroupedSection
+          headerTitle={`Requests Received (${incomingUids.length})`}
+          style={{ paddingBottom: '18px' }}
+        >
+          {incomingUids.length === 0 ? (
+            <div className="orbia-subhead" style={{ padding: '14px 16px', color: 'var(--text-secondary)' }}>
+              No pending requests
+            </div>
+          ) : (
+            incomingUids.map((fromUid, idx) => {
+              const reqName = repository.displayNameOf(fromUid);
+              const reqHandle = state.users?.[fromUid]?.username
+                ? `@${state.users[fromUid].username}`
+                : '@member';
+              const reqVerified = Boolean(
+                state.users?.[fromUid]?.verified || state.users?.[fromUid]?.badge
+              );
+              return (
+                <React.Fragment key={fromUid}>
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      padding: '10px 16px',
+                      gap: '12px'
+                    }}
+                  >
+                    <OrbiaAvatar
+                      name={reqName}
+                      photoDataUrl={state.photos?.[fromUid]}
+                      size={44}
+                    />
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                        <span
+                          className="orbia-body-semibold"
+                          style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
+                        >
+                          {reqName}
+                        </span>
+                        {reqVerified && <OrbiaVerifiedBadge size={15} />}
+                      </div>
+                      <div className="orbia-caption" style={{ color: 'var(--text-secondary)' }}>
+                        {reqHandle}
+                      </div>
+                    </div>
+                    <div style={{ display: 'flex', gap: '8px' }}>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          OrbiaHaptics.reactionSuccess();
+                          repository.acceptFollowRequest(fromUid);
+                        }}
+                        className="orbia-caption-semibold"
+                        style={{
+                          background: 'var(--accent)',
+                          color: '#FFFFFF',
+                          padding: '6px 12px',
+                          borderRadius: '999px'
+                        }}
+                      >
+                        Accept
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          OrbiaHaptics.lightTick();
+                          repository.declineFollowRequest(fromUid);
+                        }}
+                        className="orbia-caption-semibold"
+                        style={{
+                          background: 'var(--raised-surface)',
+                          color: 'var(--danger)',
+                          padding: '6px 12px',
+                          borderRadius: '999px'
+                        }}
+                      >
+                        Reject
+                      </button>
+                    </div>
+                  </div>
+                  {idx < incomingUids.length - 1 && (
+                    <div className="orbia-hairline-divider" style={{ marginLeft: '72px' }} />
+                  )}
+                </React.Fragment>
+              );
+            })
+          )}
+        </OrbiaInsetGroupedSection>
+
+        {/* 2. All People Added */}
+        <OrbiaInsetGroupedSection
+          headerTitle={`All People Added (${sortedContacts.length})`}
+          style={{ paddingBottom: '18px' }}
+        >
+          {sortedContacts.length === 0 ? (
+            <div className="orbia-subhead" style={{ padding: '14px 16px', color: 'var(--text-secondary)' }}>
+              No people added yet. Use Search People to find and add friends.
+            </div>
+          ) : (
+            sortedContacts.map((uid, idx) => {
+              const pName = repository.displayNameOf(uid);
+              const pHandle = state.users?.[uid]?.username
+                ? `@${state.users[uid].username}`
+                : '@member';
+              const pVerified = Boolean(state.users?.[uid]?.verified || state.users?.[uid]?.badge);
+              return (
+                <React.Fragment key={uid}>
+                  <div
+                    onClick={() => {
+                      OrbiaHaptics.lightTick();
+                      onOpenChat(uid);
+                    }}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      padding: '10px 16px',
+                      gap: '12px',
+                      cursor: 'pointer'
+                    }}
+                  >
+                    <OrbiaAvatar
+                      name={pName}
+                      photoDataUrl={state.photos?.[uid]}
+                      size={44}
+                      isOnline={repository.isUserOnline(uid)}
+                    />
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                        <span
+                          className="orbia-body-semibold"
+                          style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
+                        >
+                          {pName}
+                        </span>
+                        {pVerified && <OrbiaVerifiedBadge size={15} />}
+                      </div>
+                      <div className="orbia-caption" style={{ color: 'var(--text-secondary)' }}>
+                        {pHandle}
+                      </div>
+                    </div>
+                    <OrbiaIcon name="ChevronRight" size={16} color="var(--text-secondary)" />
+                  </div>
+                  {idx < sortedContacts.length - 1 && (
+                    <div className="orbia-hairline-divider" style={{ marginLeft: '72px' }} />
+                  )}
+                </React.Fragment>
+              );
+            })
+          )}
+        </OrbiaInsetGroupedSection>
+      </div>
+    </OrbiaSheetModal>
+  );
+}
+
+function SearchPersonQuickSheet({ targetUid, repository, state, onOpenChat, onDismiss }) {
+  useEffect(() => {
+    repository.watchUser(targetUid);
+  }, [targetUid, repository]);
+
+  const profile = state.users?.[targetUid];
+  const displayName =
+    repository.displayNameOf(targetUid) !== 'User'
+      ? repository.displayNameOf(targetUid)
+      : profile?.name || 'Stealth User';
+  const handle = profile?.username ? `@${profile.username}` : '';
+  const isVerified = Boolean(profile?.verified || profile?.badge);
+  const isContact = Boolean(state.contacts?.[targetUid]);
+  const hasIncoming = Boolean(state.incomingRequests?.[targetUid]);
+  const isRequested = Boolean(state.sentRequests?.[targetUid]);
+
+  return (
+    <OrbiaSheetModal onDismiss={onDismiss}>
+      <div
+        style={{
+          padding: '18px 22px 24px',
+          display: 'flex',
+          flexDirection: 'column',
+          alignItems: 'center'
+        }}
+      >
+        <OrbiaAvatar
+          name={displayName}
+          photoDataUrl={state.photos?.[targetUid]}
+          size={80}
+          isOnline={repository.isUserOnline(targetUid)}
+        />
+        <div style={{ height: '12px' }} />
+        <div style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
+          <span className="orbia-title" style={{ fontSize: '21px' }}>
+            {displayName}
+          </span>
+          {isVerified && <OrbiaVerifiedBadge size={16} />}
+        </div>
+        {handle && (
+          <div className="orbia-subhead" style={{ color: 'var(--text-secondary)', marginTop: '2px' }}>
+            {handle}
+          </div>
+        )}
+        <div style={{ height: '20px' }} />
+
+        <div style={{ display: 'flex', width: '100%', gap: '10px' }}>
+          {!isContact && (
+            <button
+              type="button"
+              disabled={isRequested}
+              onClick={() => {
+                OrbiaHaptics.reactionSuccess();
+                if (hasIncoming) repository.acceptFollowRequest(targetUid);
+                else repository.sendFollowRequest(targetUid);
+              }}
+              className="orbia-body-semibold"
+              style={{
+                flex: 1,
+                height: '46px',
+                borderRadius: '999px',
+                background: 'var(--raised-surface)',
+                color: 'var(--accent)',
+                opacity: isRequested ? 0.6 : 1
+              }}
+            >
+              {hasIncoming ? 'Accept Request' : isRequested ? 'Requested' : 'Add Person'}
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => {
+              OrbiaHaptics.lightTick();
+              onOpenChat(targetUid);
+            }}
+            className="orbia-body-semibold"
+            style={{
+              flex: 1,
+              height: '46px',
+              borderRadius: '999px',
+              background: 'var(--accent)',
+              color: '#FFFFFF'
+            }}
+          >
+            Message
+          </button>
+        </div>
+      </div>
+    </OrbiaSheetModal>
   );
 }
 
@@ -937,14 +1276,14 @@ function AppleMessagesConversationRow({
     }
     if (Math.abs(dx) > Math.abs(dy) && Math.abs(dx) > 12) {
       touchRef.current.swiping = true;
-      setOffsetX(Math.max(-148, Math.min(148, dx)));
+      setOffsetX(Math.max(-164, Math.min(164, dx)));
     }
   };
 
   const handleTouchEnd = () => {
     clearTimeout(touchRef.current.timer);
-    if (offsetX > 64) setOffsetX(148);
-    else if (offsetX < -64) setOffsetX(-148);
+    if (offsetX > 54) setOffsetX(148);
+    else if (offsetX < -54) setOffsetX(-148);
     else setOffsetX(0);
   };
 
@@ -1016,7 +1355,7 @@ function AppleMessagesConversationRow({
             )}
           </div>
 
-          {/* Right Revealed (Swipe Left): Hide Alerts + Delete */}
+          {/* Right Revealed (Swipe Left): Silent + Delete */}
           <div style={{ display: 'flex', alignItems: 'stretch' }}>
             {offsetX < 0 && (
               <>
@@ -1039,7 +1378,7 @@ function AppleMessagesConversationRow({
                 >
                   <OrbiaIcon name="BellSlash" size={18} color="#FFFFFF" />
                   <span style={{ fontSize: '11px', fontWeight: 600 }}>
-                    {entry?.muted ? 'Unmute' : 'Hide Alerts'}
+                    {entry?.muted ? 'Unmute' : 'Silent'}
                   </span>
                 </button>
                 <button
@@ -1175,14 +1514,15 @@ function AppleMessagesConversationRow({
                 }}
               >
                 <span style={{ color: 'var(--danger)', fontWeight: 500 }}>Draft: </span>
-                <span style={{ color: 'var(--text-secondary)' }}>{draftText}</span>
+                <span style={{ color: 'var(--text-secondary)' }}>
+                  {OrbiaPreviewFormatter.cleanPreviewText(draftText)}
+                </span>
               </div>
             ) : (
               <div
                 className="orbia-subhead"
                 style={{
-                  color: isUnread ? 'var(--text-primary)' : 'var(--text-secondary)',
-                  fontWeight: isUnread ? 500 : 400,
+                  color: 'var(--text-secondary)',
                   display: '-webkit-box',
                   WebkitLineClamp: 2,
                   WebkitBoxOrient: 'vertical',
@@ -1195,7 +1535,7 @@ function AppleMessagesConversationRow({
           </div>
         </div>
 
-        {/* Hairline separator starting at 78px (under text column) */}
+        {/* Hairline separator starting at 78px */}
         <div
           style={{
             position: 'absolute',
@@ -1223,16 +1563,15 @@ function IosPopoverMenuDialog({ alignment = 'top-left', items = [], onDismiss })
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="orbia-glass-surface"
+        className="stealth-glass-regular"
         style={{
           position: 'absolute',
           top: '58px',
           left: alignment === 'top-left' ? '16px' : undefined,
           right: alignment === 'top-right' ? '16px' : undefined,
-          width: '250px',
-          borderRadius: '16px',
-          overflow: 'hidden',
-          boxShadow: '0 16px 40px rgba(0, 0, 0, 0.42)'
+          width: '254px',
+          borderRadius: '22px',
+          overflow: 'hidden'
         }}
       >
         {items.map((item, idx) => {
@@ -1269,7 +1608,22 @@ function IosPopoverMenuDialog({ alignment = 'top-left', items = [], onDismiss })
                     )}
                   </div>
                 </div>
-                {item.icon && <OrbiaIcon name={item.icon} size={18} color={tint} />}
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  {item.badge && (
+                    <span
+                      className="orbia-caption-semibold"
+                      style={{
+                        background: 'var(--accent)',
+                        color: '#FFFFFF',
+                        padding: '2px 7px',
+                        borderRadius: '999px'
+                      }}
+                    >
+                      {item.badge}
+                    </span>
+                  )}
+                  {item.icon && <OrbiaIcon name={item.icon} size={18} color={tint} />}
+                </div>
               </button>
               {idx < items.length - 1 && <div className="orbia-full-divider" />}
             </React.Fragment>
@@ -1342,7 +1696,7 @@ function ExpandedMessagesSearchOverlay({
         <div
           style={{
             flex: 1,
-            height: '40px',
+            height: '42px',
             borderRadius: '999px',
             background: 'var(--grouped-surface)',
             padding: '0 14px',
@@ -1378,7 +1732,6 @@ function ExpandedMessagesSearchOverlay({
       </div>
 
       <div className="orbia-scroll" style={{ flex: 1, padding: '12px 16px' }}>
-        {/* Incoming Friend Requests */}
         {incomingRequestUids.length > 0 && (
           <div style={{ marginBottom: '18px' }}>
             <div className="orbia-grouped-header" style={{ paddingLeft: '4px' }}>
@@ -1400,11 +1753,7 @@ function ExpandedMessagesSearchOverlay({
                     gap: '12px'
                   }}
                 >
-                  <OrbiaAvatar
-                    name={name}
-                    photoDataUrl={state.photos?.[reqUid]}
-                    size={42}
-                  />
+                  <OrbiaAvatar name={name} photoDataUrl={state.photos?.[reqUid]} size={42} />
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div className="orbia-headline">{name}</div>
                     {uname && (
@@ -1416,14 +1765,13 @@ function ExpandedMessagesSearchOverlay({
                   <button
                     type="button"
                     onClick={() => {
-                      OrbiaHaptics.mediumPin();
+                      OrbiaHaptics.reactionSuccess();
                       repository.acceptFollowRequest(reqUid);
                     }}
+                    className="orbia-caption-semibold"
                     style={{
                       background: 'var(--accent)',
                       color: '#FFFFFF',
-                      fontSize: '13px',
-                      fontWeight: 600,
                       padding: '6px 12px',
                       borderRadius: '999px'
                     }}
@@ -1433,15 +1781,15 @@ function ExpandedMessagesSearchOverlay({
                   <button
                     type="button"
                     onClick={() => repository.declineFollowRequest(reqUid)}
+                    className="orbia-caption-semibold"
                     style={{
                       background: 'var(--raised-surface)',
-                      color: 'var(--text-secondary)',
-                      fontSize: '13px',
+                      color: 'var(--danger)',
                       padding: '6px 12px',
                       borderRadius: '999px'
                     }}
                   >
-                    Decline
+                    Reject
                   </button>
                 </div>
               );
@@ -1449,7 +1797,6 @@ function ExpandedMessagesSearchOverlay({
           </div>
         )}
 
-        {/* Contacts */}
         {matchingContacts.length > 0 && (
           <div style={{ marginBottom: '18px' }}>
             <div className="orbia-grouped-header" style={{ paddingLeft: '4px' }}>
@@ -1495,11 +1842,10 @@ function ExpandedMessagesSearchOverlay({
           </div>
         )}
 
-        {/* Exact @username Match */}
         {exactMatchUid && !state.contacts?.[exactMatchUid] && (
           <div>
             <div className="orbia-grouped-header" style={{ paddingLeft: '4px' }}>
-              Find on Orbia
+              Find on Stealth
             </div>
             <div
               onClick={() => onSelectPeer(exactMatchUid)}
@@ -1521,9 +1867,8 @@ function ExpandedMessagesSearchOverlay({
               <div style={{ flex: 1 }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
                   <span className="orbia-headline">{repository.displayNameOf(exactMatchUid)}</span>
-                  {(state.users?.[exactMatchUid]?.verified || state.users?.[exactMatchUid]?.badge) && (
-                    <OrbiaVerifiedBadge size={15} />
-                  )}
+                  {(state.users?.[exactMatchUid]?.verified ||
+                    state.users?.[exactMatchUid]?.badge) && <OrbiaVerifiedBadge size={15} />}
                 </div>
                 <div className="orbia-footnote" style={{ color: 'var(--text-secondary)' }}>
                   @{state.users?.[exactMatchUid]?.username || normalized}
@@ -1563,7 +1908,7 @@ function ConversationLongPressMenuOverlay({
       icon: 'BellSlash',
       onClick: onToggleMute
     },
-    { label: 'Report', icon: 'Flag', onClick: onReport },
+    { label: 'Report', icon: 'Flag', destructive: true, onClick: onReport },
     { label: 'Delete', icon: 'Trash', destructive: true, onClick: onDelete }
   ];
 
@@ -1574,56 +1919,57 @@ function ConversationLongPressMenuOverlay({
         position: 'fixed',
         inset: 0,
         zIndex: 95,
-        background: 'rgba(0, 0, 0, 0.58)',
+        background: 'rgba(0, 0, 0, 0.52)',
         backdropFilter: 'blur(24px)',
         WebkitBackdropFilter: 'blur(24px)',
         display: 'flex',
         flexDirection: 'column',
         justifyContent: 'center',
-        padding: '0 16px'
+        padding: '0 20px'
       }}
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        style={{ width: '100%', maxWidth: '420px', margin: '0 auto' }}
+        style={{ width: '100%', maxWidth: '340px', margin: '0 auto' }}
       >
         <div
           onClick={onOpen}
           style={{
             background: 'var(--grouped-surface)',
-            borderRadius: '18px',
-            padding: '16px',
+            borderRadius: '16px',
+            border: '0.5px solid var(--glass-border)',
+            padding: '14px',
             display: 'flex',
             alignItems: 'center',
             gap: '12px',
             cursor: 'pointer',
-            boxShadow: '0 16px 40px rgba(0, 0, 0, 0.45)'
+            transform: 'scale(1.02)'
           }}
         >
           <OrbiaAvatar
             name={title}
             photoDataUrl={photoUrl}
-            size={48}
+            size={50}
             isOnline={isOnline}
             isGroup={isGroup}
           />
           <div style={{ flex: 1, minWidth: 0 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
               <span className="orbia-headline">{title}</span>
-              {isVerified && <OrbiaVerifiedBadge size={15} />}
+              {isVerified && <OrbiaVerifiedBadge size={16} />}
             </div>
             <div className="orbia-subhead" style={{ color: 'var(--text-secondary)', marginTop: '2px' }}>
-              {preview || 'Tap to open conversation'}
+              {preview || 'Conversation'}
             </div>
           </div>
         </div>
 
         <div
-          className="orbia-glass-surface"
+          className="stealth-glass-regular"
           style={{
             marginTop: '12px',
-            width: '250px',
-            borderRadius: '16px',
+            width: '100%',
+            borderRadius: '22px',
             overflow: 'hidden'
           }}
         >
@@ -1658,7 +2004,7 @@ function ConversationLongPressMenuOverlay({
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════
-   2. CONVERSATION SCREEN (Exact 1:1 port of ConversationScreen.kt)
+   2. CONVERSATION SCREEN (Exact 1:1 port of Stealth ConversationScreen.kt)
    ═══════════════════════════════════════════════════════════════════════════ */
 
 export function ConversationScreen({
@@ -1687,11 +2033,15 @@ export function ConversationScreen({
   const [reactorsSheetMsg, setReactorsSheetMsg] = useState(null);
   const [editHistoryMsg, setEditHistoryMsg] = useState(null);
   const [forwardMessagesList, setForwardMessagesList] = useState(null);
+  const [pendingSingleDeleteMsg, setPendingSingleDeleteMsg] = useState(null);
+  const [showMultiSelectDeleteConfirm, setShowMultiSelectDeleteConfirm] = useState(false);
   const [showPlusDrawer, setShowPlusDrawer] = useState(false);
   const [showSendEffectsSheet, setShowSendEffectsSheet] = useState(false);
   const [showCallChooserSheet, setShowCallChooserSheet] = useState(false);
   const [showPollCreator, setShowPollCreator] = useState(false);
   const [activeScreenEffect, setActiveScreenEffect] = useState(null);
+  const [flashedMsgKey, setFlashedMsgKey] = useState(null);
+  const [unsentNotices, setUnsentNotices] = useState([]);
 
   // Multi-select mode ("More...")
   const [isMultiSelectMode, setIsMultiSelectMode] = useState(false);
@@ -1727,6 +2077,7 @@ export function ConversationScreen({
     setPendingPhotoDataUrl(null);
     setIsMultiSelectMode(false);
     setSelectedMsgKeys(new Set());
+    setUnsentNotices([]);
   }, [peerId]);
 
   const groupInfo = isGroup ? state.groups?.[peerId] : null;
@@ -1768,7 +2119,7 @@ export function ConversationScreen({
   const otherUnreadCount = useMemo(() => {
     let count = 0;
     for (const [pId, entry] of Object.entries(state.userChats || {})) {
-      if (pId === peerId || !entry) continue;
+      if (pId === peerId || !entry || state.blocked?.[pId]) continue;
       const myRead = Number(
         state.readReceipts?.[OrbiaConstants.chatId(myUid, pId)]?.[myUid] ||
           entry.readTs ||
@@ -1782,7 +2133,7 @@ export function ConversationScreen({
       }
     }
     return count;
-  }, [state.userChats, state.readReceipts, peerId, myUid]);
+  }, [state.userChats, state.readReceipts, state.blocked, peerId, myUid]);
 
   // Auto-scroll on new messages & trigger incoming screen effects
   useEffect(() => {
@@ -1829,9 +2180,9 @@ export function ConversationScreen({
       .filter((u) => {
         const uname = (state.users?.[u]?.username || '').toLowerCase();
         const dname = repository.displayNameOf(u).toLowerCase();
-        return uname.startsWith(q) || dname.startsWith(q);
+        return !q || uname.includes(q) || dname.includes(q);
       })
-      .slice(0, 4);
+      .slice(0, 5);
   }, [isGroup, groupInfo, inputText, myUid, state.users, repository]);
 
   // Voice Note Live Recording
@@ -1866,7 +2217,7 @@ export function ConversationScreen({
   };
 
   const cancelVoiceRecording = () => {
-    OrbiaHaptics.lightTick();
+    OrbiaHaptics.warningDestructive();
     clearInterval(recordingTimerRef.current);
     try {
       if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
@@ -2059,6 +2410,15 @@ export function ConversationScreen({
     }
   };
 
+  const lastSeenTs = Number(state.presence?.[peerId]?.lastSeen || 0);
+  const canShowLastSeen =
+    !isGroup && state.privacySettings?.lastSeen !== 'only_me' && lastSeenTs > 0;
+  const headerSubtitle = isPeerTyping
+    ? 'typing…'
+    : canShowLastSeen && !isOnline
+    ? `Last seen ${formatLastSeenText(lastSeenTs)}`
+    : '';
+
   return (
     <div
       style={{
@@ -2096,16 +2456,16 @@ export function ConversationScreen({
           position: 'relative',
           zIndex: 2,
           flex: 1,
-          padding: '86px 12px 92px'
+          padding: '132px 12px 92px'
         }}
       >
         {/* Unknown Sender Screening Banner */}
         {isUnknownSender && !dismissedUnknownBanner && (
           <div
+            className="stealth-glass-thin"
             style={{
-              background: 'var(--grouped-surface)',
-              borderRadius: '14px',
-              padding: '12px',
+              borderRadius: '16px',
+              padding: '14px',
               marginBottom: '10px',
               textAlign: 'center'
             }}
@@ -2118,8 +2478,8 @@ export function ConversationScreen({
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                gap: '18px',
-                marginTop: '6px'
+                gap: '12px',
+                marginTop: '10px'
               }}
             >
               <button
@@ -2129,7 +2489,12 @@ export function ConversationScreen({
                   onOpenReport('user', peerId, peerId);
                 }}
                 className="orbia-footnote"
-                style={{ fontWeight: 600, color: 'var(--accent)' }}
+                style={{
+                  background: 'var(--raised-surface)',
+                  color: 'var(--accent)',
+                  padding: '7px 16px',
+                  borderRadius: '999px'
+                }}
               >
                 Report Junk
               </button>
@@ -2137,10 +2502,16 @@ export function ConversationScreen({
                 type="button"
                 onClick={() => {
                   setDismissedUnknownBanner(true);
+                  OrbiaHaptics.warningDestructive();
                   repository.toggleBlockUser(peerId);
                 }}
                 className="orbia-footnote"
-                style={{ fontWeight: 600, color: 'var(--danger)' }}
+                style={{
+                  background: 'rgba(255, 69, 58, 0.16)',
+                  color: 'var(--danger)',
+                  padding: '7px 16px',
+                  borderRadius: '999px'
+                }}
               >
                 Block Contact
               </button>
@@ -2151,8 +2522,8 @@ export function ConversationScreen({
         {/* Pinned Message Banner */}
         {pinnedMessage && (
           <div
+            className="stealth-glass-thin"
             style={{
-              background: 'var(--grouped-surface)',
               borderRadius: '12px',
               padding: '8px 12px',
               marginBottom: '8px',
@@ -2161,7 +2532,7 @@ export function ConversationScreen({
               gap: '8px'
             }}
           >
-            <OrbiaIcon name="Pin" size={14} color="var(--accent)" />
+            <OrbiaIcon name="Pin" size={15} color="var(--accent)" />
             <span
               className="orbia-footnote"
               style={{
@@ -2177,7 +2548,7 @@ export function ConversationScreen({
               type="button"
               onClick={() => repository.togglePinMessage(peerId, pinnedMessage.key, false)}
             >
-              <OrbiaIcon name="Xmark" size={13} color="var(--text-secondary)" />
+              <OrbiaIcon name="Xmark" size={15} color="var(--text-secondary)" />
             </button>
           </div>
         )}
@@ -2190,9 +2561,9 @@ export function ConversationScreen({
           const prevTs = Number(prev?.timestamp || prev?.ts || 0);
           const nextTs = Number(next?.timestamp || next?.ts || 0);
 
-          const showTimeHeader = !prev || ts - prevTs > 3600000;
-          const sameSenderPrev = prev && prev.sender === msg.sender && ts - prevTs < 120000;
-          const sameSenderNext = next && next.sender === msg.sender && nextTs - ts < 120000;
+          const showTimeHeader = !prev || Math.abs(ts - prevTs) > 3600000;
+          const sameSenderPrev = prev && prev.sender === msg.sender && Math.abs(ts - prevTs) <= 3600000;
+          const sameSenderNext = next && next.sender === msg.sender && Math.abs(nextTs - ts) <= 3600000;
 
           const isFirstInGroup = !sameSenderPrev;
           const isLastInGroup = !sameSenderNext;
@@ -2209,13 +2580,13 @@ export function ConversationScreen({
                 <div
                   style={{
                     width: '100%',
-                    padding: '10px 0 6px',
+                    padding: '10px 0',
                     textAlign: 'center',
-                    fontSize: '11px',
+                    fontSize: '12px',
                     color: 'var(--text-secondary)'
                   }}
                 >
-                  <span style={{ fontWeight: 600 }}>{dayPart} </span>
+                  <span style={{ fontWeight: 700 }}>{dayPart} </span>
                   <span>{timePart}</span>
                 </div>
               )}
@@ -2229,59 +2600,72 @@ export function ConversationScreen({
                       n.delete(msg.key);
                       return n;
                     });
+                    setUnsentNotices((prevN) => [...prevN, Date.now()]);
                     repository.unsendMessage(peerId, msg.key);
                   }}
                 />
               ) : (
-                <MessageRowItem
-                  message={msg}
-                  isMine={isMine}
-                  isGroup={isGroup}
-                  senderName={senderName}
-                  senderPhoto={senderPhoto}
-                  isFirstInGroup={isFirstInGroup}
-                  isLastInGroup={isLastInGroup}
-                  isMyLastMessage={msg.key === myLastMessageKey}
-                  myUid={myUid}
-                  peerReadTs={Number(state.readReceipts?.[cid]?.[peerId] || 0)}
-                  isMultiSelectMode={isMultiSelectMode}
-                  isSelected={selectedMsgKeys.has(msg.key)}
-                  isPlayingVoice={playingVoiceKey === msg.key}
-                  voiceProgress={playingVoiceKey === msg.key ? voiceProgress : 0}
-                  voiceSpeed={voiceSpeed}
-                  voiceFailed={voiceFailedKey === msg.key}
-                  onToggleSelect={() => {
-                    OrbiaHaptics.lightTick();
-                    setSelectedMsgKeys((prevSet) => {
-                      const nextSet = new Set(prevSet);
-                      if (nextSet.has(msg.key)) nextSet.delete(msg.key);
-                      else nextSet.add(msg.key);
-                      return nextSet;
-                    });
-                  }}
-                  onSwipeReply={() => {
-                    OrbiaHaptics.mediumPin();
-                    setReplyTarget(msg);
-                  }}
-                  onDoubleTapHeart={() => {
-                    OrbiaHaptics.reactionSuccess();
-                    OrbiaSounds.playReactionPop();
-                    repository.toggleReaction(peerId, msg.key, '❤️');
-                  }}
-                  onLongPress={() => {
-                    OrbiaHaptics.rigidLongPress();
-                    setActiveMessageMenu(msg);
-                  }}
-                  onOpenPhoto={onOpenPhotoViewer}
-                  onTogglePlayVoice={() => handleTogglePlayVoice(msg)}
-                  onCycleVoiceSpeed={handleCycleVoiceSpeed}
-                  onVotePoll={(optIdx) => repository.votePoll(peerId, msg.key, optIdx)}
-                  onRedialCall={(isVid) =>
-                    isVid ? onStartVideoCall() : onStartAudioCall()
-                  }
-                  onTapReactions={() => setReactorsSheetMsg(msg)}
-                  onTapEditHistory={() => setEditHistoryMsg(msg)}
-                />
+                <div id={`msg-row-${msg.key}`}>
+                  <MessageRowItem
+                    message={msg}
+                    isMine={isMine}
+                    isGroup={isGroup}
+                    senderName={senderName}
+                    senderPhoto={senderPhoto}
+                    isFirstInGroup={isFirstInGroup}
+                    isLastInGroup={isLastInGroup}
+                    isMyLastMessage={msg.key === myLastMessageKey}
+                    myUid={myUid}
+                    peerReadTs={Number(state.readReceipts?.[cid]?.[peerId] || 0)}
+                    isFlashed={flashedMsgKey === msg.key}
+                    isMultiSelectMode={isMultiSelectMode}
+                    isSelected={selectedMsgKeys.has(msg.key)}
+                    isPlayingVoice={playingVoiceKey === msg.key}
+                    voiceProgress={playingVoiceKey === msg.key ? voiceProgress : 0}
+                    voiceSpeed={voiceSpeed}
+                    voiceFailed={voiceFailedKey === msg.key}
+                    onToggleSelect={() => {
+                      OrbiaHaptics.lightTick();
+                      setSelectedMsgKeys((prevSet) => {
+                        const nextSet = new Set(prevSet);
+                        if (nextSet.has(msg.key)) nextSet.delete(msg.key);
+                        else nextSet.add(msg.key);
+                        return nextSet;
+                      });
+                    }}
+                    onSwipeReply={() => {
+                      OrbiaHaptics.mediumPin();
+                      setEditingMessage(null);
+                      setReplyTarget(msg);
+                    }}
+                    onTapReplyQuote={(targetKey) => {
+                      const el = document.getElementById(`msg-row-${targetKey}`);
+                      if (el) {
+                        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                        setFlashedMsgKey(targetKey);
+                        setTimeout(() => setFlashedMsgKey(null), 1200);
+                      }
+                    }}
+                    onDoubleTapHeart={() => {
+                      OrbiaHaptics.reactionSuccess();
+                      OrbiaSounds.playReactionPop();
+                      repository.toggleReaction(peerId, msg.key, '❤️');
+                    }}
+                    onLongPress={() => {
+                      OrbiaHaptics.rigidLongPress();
+                      setActiveMessageMenu(msg);
+                    }}
+                    onOpenPhoto={onOpenPhotoViewer}
+                    onTogglePlayVoice={() => handleTogglePlayVoice(msg)}
+                    onCycleVoiceSpeed={handleCycleVoiceSpeed}
+                    onVotePoll={(optIdx) => repository.votePoll(peerId, msg.key, optIdx)}
+                    onRedialCall={(isVid) =>
+                      isVid ? onStartVideoCall() : onStartAudioCall()
+                    }
+                    onTapReactions={() => setReactorsSheetMsg(msg)}
+                    onTapEditHistory={() => setEditHistoryMsg(msg)}
+                  />
+                </div>
               )}
 
               <div style={{ height: isLastInGroup ? '9px' : '2px' }} />
@@ -2289,12 +2673,28 @@ export function ConversationScreen({
           );
         })}
 
+        {/* Centered Unsent Notices */}
+        {unsentNotices.map((ts, i) => (
+          <div
+            key={`unsent_${i}_${ts}`}
+            className="orbia-caption"
+            style={{
+              width: '100%',
+              padding: '6px 0',
+              textAlign: 'center',
+              color: 'var(--text-secondary)'
+            }}
+          >
+            You unsent a message
+          </div>
+        ))}
+
         {isPeerTyping && <TypingIndicatorBubbleRow />}
       </div>
 
       {/* Scroll-to-Bottom Floating Button */}
       {showScrollBottomBtn && (
-        <div style={{ position: 'absolute', right: '16px', bottom: '76px', zIndex: 15 }}>
+        <div style={{ position: 'absolute', right: '16px', bottom: '78px', zIndex: 15 }}>
           <OrbiaGlassCircleButton
             icon="ChevronDown"
             size={38}
@@ -2313,56 +2713,63 @@ export function ConversationScreen({
         </div>
       )}
 
-      {/* Top Blurred Glass Header */}
+      {/* Top & Bottom Progressive Edge Blur Masks */}
+      <div className="stealth-edge-blur-top" style={{ height: '122px', zIndex: 18 }} />
+      <div className="stealth-edge-blur-bottom" style={{ height: '84px', zIndex: 18 }} />
+
+      {/* Top Floating 3-Part iOS 26/27 Header (HeaderBackGlassPill, 50dp Avatar + Liquid Glass Name Capsule, HeaderVideoCallGlassButton) */}
       <div
-        className="orbia-glass-surface"
         style={{
           position: 'absolute',
           top: 0,
           left: 0,
           right: 0,
-          minHeight: '74px',
-          padding: '6px 12px 8px',
+          padding: '8px 14px',
           display: 'flex',
-          alignItems: 'center',
+          alignItems: 'flex-start',
           justifyContent: 'space-between',
-          borderTop: 'none',
-          borderLeft: 'none',
-          borderRight: 'none',
-          zIndex: 20
+          pointerEvents: 'none',
+          zIndex: 25
         }}
       >
+        {/* Top-Left Back Pill */}
         <button
           type="button"
           onClick={() => {
             OrbiaHaptics.lightTick();
             onBack();
           }}
+          className="stealth-glass-thin"
           style={{
-            display: 'flex',
+            marginTop: '6px',
+            height: '42px',
+            minWidth: '42px',
+            borderRadius: '999px',
+            padding: '0 10px',
+            display: 'inline-flex',
             alignItems: 'center',
-            gap: '2px',
-            padding: '6px 4px'
+            justifyContent: 'center',
+            gap: '3px',
+            pointerEvents: 'auto'
           }}
         >
-          <OrbiaIcon name="ChevronLeft" size={24} color="var(--accent)" />
+          <OrbiaIcon name="ChevronLeft" size={21} color="var(--text-primary)" />
           {otherUnreadCount > 0 && (
             <span
+              className="orbia-caption-semibold"
               style={{
                 background: 'var(--accent)',
                 color: '#FFFFFF',
-                fontSize: '13px',
-                fontWeight: 600,
-                padding: '2px 7px',
+                padding: '1px 6px',
                 borderRadius: '999px'
               }}
             >
-              {otherUnreadCount}
+              {otherUnreadCount > 99 ? '99+' : otherUnreadCount}
             </span>
           )}
         </button>
 
-        {/* Centered 38px Avatar + Name + Verified + Chevron */}
+        {/* Top-Center 50px Avatar + Overlapping Liquid Glass Name Capsule */}
         <div
           onClick={() => {
             OrbiaHaptics.lightTick();
@@ -2373,20 +2780,45 @@ export function ConversationScreen({
             flexDirection: 'column',
             alignItems: 'center',
             cursor: 'pointer',
-            maxWidth: '62%'
+            pointerEvents: 'auto'
           }}
         >
-          <OrbiaAvatar
-            name={title}
-            photoDataUrl={avatarDataUrl}
-            size={38}
-            isOnline={isOnline}
-            isGroup={isGroup}
-          />
-          <div style={{ display: 'flex', alignItems: 'center', gap: '3px', marginTop: '3px' }}>
+          <div
+            style={{
+              width: '50px',
+              height: '50px',
+              borderRadius: '50%',
+              border: '1px solid var(--separator)',
+              overflow: 'hidden'
+            }}
+          >
+            <OrbiaAvatar
+              name={title}
+              photoDataUrl={avatarDataUrl}
+              size={50}
+              isOnline={false}
+              isGroup={isGroup}
+            />
+          </div>
+
+          <div
+            className="stealth-glass-thin"
+            style={{
+              marginTop: '-5px',
+              maxWidth: '210px',
+              borderRadius: '999px',
+              padding: '4.5px 13px',
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: '4px'
+            }}
+          >
             <span
-              className="orbia-caption-semibold"
               style={{
+                fontSize: '13px',
+                fontWeight: 700,
+                color: 'var(--text-primary)',
                 overflow: 'hidden',
                 textOverflow: 'ellipsis',
                 whiteSpace: 'nowrap'
@@ -2397,154 +2829,153 @@ export function ConversationScreen({
             {isVerified && <OrbiaVerifiedBadge size={13} />}
             <OrbiaIcon name="ChevronRight" size={11} color="var(--text-secondary)" />
           </div>
-          {(isPeerTyping ||
-            (!isGroup && !isOnline && state.presence?.[peerId]?.lastSeen > 0)) && (
+
+          {headerSubtitle && (
             <div
               style={{
-                fontSize: '10px',
+                marginTop: '2px',
+                fontSize: '10.5px',
+                fontWeight: 500,
                 color: isPeerTyping ? 'var(--accent)' : 'var(--text-secondary)'
               }}
             >
-              {isPeerTyping
-                ? 'typing…'
-                : `Last seen ${formatLastSeenText(state.presence[peerId].lastSeen)}`}
+              {headerSubtitle}
             </div>
           )}
         </div>
 
-        {/* Right Video Call Button */}
-        <button
-          type="button"
-          onClick={() => {
-            OrbiaHaptics.lightTick();
-            onStartVideoCall();
-          }}
-          onContextMenu={(e) => {
-            e.preventDefault();
-            OrbiaHaptics.mediumPin();
-            setShowCallChooserSheet(true);
-          }}
-          title="Video Call (right-click for Audio/Video chooser)"
-          style={{
-            width: '44px',
-            height: '44px',
-            borderRadius: '50%',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center'
-          }}
-        >
-          <OrbiaIcon name="Video" size={22} color="var(--accent)" />
-        </button>
+        {/* Top-Right Video Call Liquid Glass Circle */}
+        {!isGroup ? (
+          <button
+            type="button"
+            onClick={() => {
+              OrbiaHaptics.lightTick();
+              setShowCallChooserSheet(true);
+            }}
+            onContextMenu={(e) => {
+              e.preventDefault();
+              OrbiaHaptics.rigidLongPress();
+              onStartVideoCall();
+            }}
+            title="Audio or Video Call"
+            className="stealth-glass-thin"
+            style={{
+              marginTop: '6px',
+              width: '42px',
+              height: '42px',
+              borderRadius: '50%',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              pointerEvents: 'auto'
+            }}
+          >
+            <OrbiaIcon name="Video" size={21} color="var(--text-primary)" />
+          </button>
+        ) : (
+          <div style={{ width: '42px' }} />
+        )}
       </div>
 
-      {/* Bottom Blurred Glass Composer */}
+      {/* Bottom Floating Liquid Glass Composer */}
       <div
-        className="orbia-glass-surface"
         style={{
           position: 'relative',
-          zIndex: 20,
-          borderBottom: 'none',
-          borderLeft: 'none',
-          borderRight: 'none'
+          zIndex: 25,
+          paddingBottom: '4px'
         }}
       >
-        {/* Group @Mention Autocomplete */}
+        {/* Group @Mention Autocomplete Strip */}
         {mentionCandidates.length > 0 && (
           <div
+            className="orbia-row-scroll"
             style={{
-              padding: '6px 12px',
-              borderBottom: '0.5px solid var(--separator)',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: '4px'
+              padding: '6px 14px',
+              gap: '8px'
             }}
           >
             {mentionCandidates.map((u) => {
               const dname = repository.displayNameOf(u);
-              const uname = state.users?.[u]?.username || u;
+              const uname =
+                state.users?.[u]?.username || dname.toLowerCase().replace(/\s+/g, '');
               return (
-                <div
+                <button
                   key={u}
+                  type="button"
                   onClick={() => {
-                    const atIdx = inputText.lastIndexOf('@');
-                    if (atIdx !== -1) {
-                      const nextVal = `${inputText.slice(0, atIdx)}@${uname} `;
-                      setInputText(nextVal);
-                      repository.saveDraft(peerId, nextVal);
-                    }
+                    const prefix = inputText.slice(0, inputText.lastIndexOf('@'));
+                    const nextVal = `${prefix}@${uname} `;
+                    setInputText(nextVal);
+                    repository.saveDraft(peerId, nextVal);
                   }}
                   style={{
-                    display: 'flex',
+                    background: 'var(--grouped-surface)',
+                    border: '0.5px solid var(--separator)',
+                    borderRadius: '999px',
+                    padding: '5px 10px',
+                    display: 'inline-flex',
                     alignItems: 'center',
-                    gap: '8px',
-                    padding: '4px 0',
-                    cursor: 'pointer'
+                    gap: '6px',
+                    flexShrink: 0
                   }}
                 >
-                  <OrbiaAvatar name={dname} photoDataUrl={state.photos?.[u]} size={24} />
-                  <span className="orbia-footnote" style={{ fontWeight: 600 }}>
-                    {dname}
-                  </span>
-                  <span className="orbia-caption" style={{ color: 'var(--text-secondary)' }}>
+                  <OrbiaAvatar name={dname} photoDataUrl={state.photos?.[u]} size={22} />
+                  <span className="orbia-caption-semibold">{dname}</span>
+                  <span className="orbia-caption" style={{ color: 'var(--accent)' }}>
                     @{uname}
                   </span>
-                </div>
+                </button>
               );
             })}
           </div>
         )}
 
-        {/* Reply / Edit Context Bar */}
+        {/* Reply / Edit Context Banner */}
         {(replyTarget || editingMessage) && (
-          <div
-            style={{
-              padding: '8px 16px 4px',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '10px'
-            }}
-          >
+          <div style={{ padding: '4px 16px' }}>
             <div
+              className="stealth-glass-thin"
               style={{
-                width: '3px',
-                height: '30px',
-                borderRadius: '2px',
-                background: 'var(--accent)'
-              }}
-            />
-            <div style={{ flex: 1, minWidth: 0 }}>
-              <div className="orbia-caption-semibold" style={{ color: 'var(--accent)' }}>
-                {editingMessage
-                  ? 'Editing'
-                  : `Replying to ${repository.displayNameOf(replyTarget.sender)}`}
-              </div>
-              <div
-                className="orbia-footnote"
-                style={{
-                  color: 'var(--text-secondary)',
-                  overflow: 'hidden',
-                  textOverflow: 'ellipsis',
-                  whiteSpace: 'nowrap'
-                }}
-              >
-                {OrbiaPreviewFormatter.cleanPreviewText(
-                  (editingMessage || replyTarget)?.text || ''
-                )}
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={() => {
-                setReplyTarget(null);
-                if (editingMessage) {
-                  setEditingMessage(null);
-                  setInputText('');
-                }
+                borderRadius: '16px',
+                padding: '8px 12px',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '10px'
               }}
             >
-              <OrbiaIcon name="Xmark" size={15} color="var(--text-secondary)" />
-            </button>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div className="orbia-caption-semibold" style={{ color: 'var(--accent)' }}>
+                  {editingMessage
+                    ? 'Editing'
+                    : repository.displayNameOf(replyTarget.sender)}
+                </div>
+                <div
+                  className="orbia-footnote"
+                  style={{
+                    color: 'var(--text-secondary)',
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis',
+                    whiteSpace: 'nowrap'
+                  }}
+                >
+                  {editingMessage
+                    ? 'Modify message below'
+                    : OrbiaPreviewFormatter.cleanPreviewText(replyTarget?.text || 'Photo')}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setReplyTarget(null);
+                  if (editingMessage) {
+                    setEditingMessage(null);
+                    setInputText('');
+                  }
+                }}
+              >
+                <OrbiaIcon name="Xmark" size={18} color="var(--text-secondary)" />
+              </button>
+            </div>
           </div>
         )}
 
@@ -2552,7 +2983,7 @@ export function ConversationScreen({
         {pendingPhotoDataUrl && (
           <div
             style={{
-              padding: '8px 16px 4px',
+              padding: '6px 16px',
               display: 'flex',
               alignItems: 'center',
               gap: '10px'
@@ -2562,9 +2993,9 @@ export function ConversationScreen({
               src={pendingPhotoDataUrl.split('||')[0]}
               alt="Pending"
               style={{
-                width: '56px',
-                height: '56px',
-                borderRadius: '12px',
+                width: '64px',
+                height: '64px',
+                borderRadius: '16px',
                 objectFit: 'cover'
               }}
             />
@@ -2572,7 +3003,7 @@ export function ConversationScreen({
               Photo ready to send
             </span>
             <button type="button" onClick={() => setPendingPhotoDataUrl(null)}>
-              <OrbiaIcon name="Xmark" size={16} color="var(--danger)" />
+              <OrbiaIcon name="Xmark" size={20} color="var(--danger)" />
             </button>
           </div>
         )}
@@ -2588,9 +3019,9 @@ export function ConversationScreen({
               setForwardMessagesList(msgs);
             }}
             onDeleteSelected={() => {
-              selectedMsgKeys.forEach((k) => repository.deleteMessageForMe(peerId, k));
-              setIsMultiSelectMode(false);
-              setSelectedMsgKeys(new Set());
+              if (selectedMsgKeys.size === 0) return;
+              OrbiaHaptics.warningDestructive();
+              setShowMultiSelectDeleteConfirm(true);
             }}
             onCancel={() => {
               setIsMultiSelectMode(false);
@@ -2607,13 +3038,18 @@ export function ConversationScreen({
             }}
           >
             <span className="orbia-subhead" style={{ color: 'var(--text-secondary)' }}>
-              You blocked {title}.
+              You blocked {title}
             </span>
             <button
               type="button"
               onClick={() => repository.toggleBlockUser(peerId)}
-              className="orbia-subhead-medium"
-              style={{ color: 'var(--accent)' }}
+              className="orbia-caption-semibold"
+              style={{
+                background: 'var(--accent)',
+                color: '#FFFFFF',
+                padding: '6px 14px',
+                borderRadius: '999px'
+              }}
             >
               Unblock
             </button>
@@ -2628,29 +3064,50 @@ export function ConversationScreen({
         ) : (
           <div
             style={{
-              padding: '8px 12px 12px',
+              padding: '8px 12px',
               display: 'flex',
               alignItems: 'flex-end',
-              gap: '8px'
+              gap: '10px'
             }}
           >
-            <OrbiaGlassCircleButton
-              icon="Plus"
-              size={36}
-              iconSize={18}
-              tint="var(--text-secondary)"
-              contentDescription="Attachments"
-              onClick={() => setShowPlusDrawer(true)}
-            />
+            {/* Left 40px Liquid Glass + Button (rotates 45deg when popover is open) */}
+            <button
+              type="button"
+              onClick={() => {
+                OrbiaHaptics.lightTick();
+                setShowPlusDrawer((v) => !v);
+              }}
+              className="stealth-glass-thin"
+              title="Open Apps Popover"
+              style={{
+                width: '40px',
+                height: '40px',
+                borderRadius: '50%',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                flexShrink: 0
+              }}
+            >
+              <div
+                style={{
+                  transform: showPlusDrawer ? 'rotate(45deg)' : 'rotate(0deg)',
+                  transition: 'transform 220ms cubic-bezier(0.22, 1, 0.36, 1)',
+                  display: 'flex'
+                }}
+              >
+                <OrbiaIcon name="Plus" size={20} color="var(--text-primary)" />
+              </div>
+            </button>
 
+            {/* Right Liquid Glass Composer Pill */}
             <div
+              className="stealth-glass-thin"
               style={{
                 flex: 1,
-                minHeight: '38px',
-                borderRadius: '20px',
-                background: 'var(--grouped-surface)',
-                border: '0.5px solid var(--separator)',
-                padding: '6px 6px 6px 14px',
+                minHeight: '40px',
+                borderRadius: '22px',
+                padding: '5px 6px 5px 16px',
                 display: 'flex',
                 alignItems: 'flex-end',
                 gap: '6px'
@@ -2677,7 +3134,7 @@ export function ConversationScreen({
                   flex: 1,
                   maxHeight: '110px',
                   resize: 'none',
-                  padding: '2px 0'
+                  padding: '4px 0'
                 }}
               />
 
@@ -2690,7 +3147,7 @@ export function ConversationScreen({
                     OrbiaHaptics.rigidLongPress();
                     setShowSendEffectsSheet(true);
                   }}
-                  title="Send (right-click to Send with Effect)"
+                  title="Send (Hold/Right-click for Effects)"
                   style={{
                     width: '30px',
                     height: '30px',
@@ -2699,10 +3156,16 @@ export function ConversationScreen({
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
-                    flexShrink: 0
+                    flexShrink: 0,
+                    color: '#FFFFFF',
+                    fontWeight: 700
                   }}
                 >
-                  <OrbiaIcon name="ArrowUpSend" size={16} color="#FFFFFF" />
+                  {editingMessage ? (
+                    '✓'
+                  ) : (
+                    <OrbiaIcon name="ArrowUpSend" size={16} color="#FFFFFF" />
+                  )}
                 </button>
               ) : (
                 <button
@@ -2719,7 +3182,7 @@ export function ConversationScreen({
                     flexShrink: 0
                   }}
                 >
-                  <OrbiaIcon name="Mic" size={18} color="var(--text-secondary)" />
+                  <OrbiaIcon name="AudioWaveform" size={20} color="var(--text-secondary)" />
                 </button>
               )}
             </div>
@@ -2748,20 +3211,24 @@ export function ConversationScreen({
               OrbiaConstants.UNSEND_WINDOW_MS
           }
           onSelectReaction={(emoji) => {
+            OrbiaSounds.playReactionPop();
             repository.toggleReaction(peerId, activeMessageMenu.key, emoji);
           }}
-          onReply={() => setReplyTarget(activeMessageMenu)}
+          onReply={() => {
+            setEditingMessage(null);
+            setReplyTarget(activeMessageMenu);
+          }}
           onCopy={() => {
             const txt = OrbiaPreviewFormatter.stripEffectTag(activeMessageMenu.text || '');
             navigator.clipboard?.writeText(txt).catch(() => {});
           }}
           onEdit={() => {
+            setReplyTarget(null);
             setEditingMessage(activeMessageMenu);
             setInputText(OrbiaPreviewFormatter.stripEffectTag(activeMessageMenu.text || ''));
           }}
           onUndoSend={() => {
-            const key = activeMessageMenu.key;
-            setUnsendingKeys((s) => new Set(s).add(key));
+            setPendingSingleDeleteMsg(activeMessageMenu);
           }}
           onTogglePin={() => {
             repository.togglePinMessage(
@@ -2774,19 +3241,66 @@ export function ConversationScreen({
             activeMessageMenu.th
               ? () => {
                   const firstUrl = activeMessageMenu.th.split('||')[0];
-                  const a = document.createElement('a');
-                  a.href = firstUrl;
-                  a.download = `orbia-photo-${Date.now()}.jpg`;
-                  a.click();
+                  onOpenPhotoViewer(firstUrl);
                 }
               : null
           }
-          onReport={() => onOpenReport('message', activeMessageMenu.key, activeMessageMenu.sender)}
+          onReport={
+            activeMessageMenu.sender !== myUid
+              ? () => onOpenReport('message', activeMessageMenu.key, activeMessageMenu.sender)
+              : null
+          }
           onSelectMore={() => {
             setIsMultiSelectMode(true);
             setSelectedMsgKeys(new Set([activeMessageMenu.key]));
           }}
           onDismiss={() => setActiveMessageMenu(null)}
+        />
+      )}
+
+      {/* Mandatory Single Message Delete / Undo Send Confirmation Sheet */}
+      {pendingSingleDeleteMsg && (
+        <OrbiaActionSheet
+          title="Delete Message?"
+          message="This message will be permanently deleted."
+          actions={[
+            {
+              label: 'Delete Message',
+              isDestructive: true,
+              onClick: () => {
+                const key = pendingSingleDeleteMsg.key;
+                setPendingSingleDeleteMsg(null);
+                setUnsendingKeys((s) => new Set(s).add(key));
+              }
+            }
+          ]}
+          onDismiss={() => setPendingSingleDeleteMsg(null)}
+        />
+      )}
+
+      {/* Mandatory Multi-Select Delete Confirmation Sheet */}
+      {showMultiSelectDeleteConfirm && (
+        <OrbiaActionSheet
+          title={`Delete ${selectedMsgKeys.size} ${
+            selectedMsgKeys.size === 1 ? 'Message' : 'Messages'
+          }?`}
+          message="Selected messages will be removed from this conversation."
+          actions={[
+            {
+              label: `Delete ${selectedMsgKeys.size} ${
+                selectedMsgKeys.size === 1 ? 'Message' : 'Messages'
+              }`,
+              isDestructive: true,
+              onClick: () => {
+                const keys = Array.from(selectedMsgKeys);
+                setShowMultiSelectDeleteConfirm(false);
+                setIsMultiSelectMode(false);
+                setSelectedMsgKeys(new Set());
+                keys.forEach((k) => repository.deleteMessageForMe(peerId, k));
+              }
+            }
+          ]}
+          onDismiss={() => setShowMultiSelectDeleteConfirm(false)}
         />
       )}
 
@@ -2838,7 +3352,7 @@ export function ConversationScreen({
         />
       )}
 
-      {/* Plus Apps Drawer */}
+      {/* Apple Messages + Vertical Glass Popover (anchored bottom-left) */}
       {showPlusDrawer && (
         <PlusAppsDrawerBottomSheet
           onDismiss={() => setShowPlusDrawer(false)}
@@ -2853,10 +3367,6 @@ export function ConversationScreen({
           onCreatePoll={() => {
             setShowPlusDrawer(false);
             setShowPollCreator(true);
-          }}
-          onOpenEffects={() => {
-            setShowPlusDrawer(false);
-            setShowSendEffectsSheet(true);
           }}
         />
       )}
@@ -2880,11 +3390,11 @@ export function ConversationScreen({
       {/* Send with Effects Sheet */}
       {showSendEffectsSheet && (
         <SendWithEffectsBottomSheet
-          previewText={inputText || 'Hello!'}
+          previewText={inputText || 'Photo'}
           onDismiss={() => setShowSendEffectsSheet(false)}
           onSendWithEffect={(effId) => {
             setShowSendEffectsSheet(false);
-            if (!inputText.trim()) {
+            if (!inputText.trim() && !pendingPhotoDataUrl) {
               repository.sendMessage(peerId, `[effect:${effId}]Hello!`);
               if (
                 [
@@ -2923,7 +3433,7 @@ export function ConversationScreen({
       {activeScreenEffect && (
         <ScreenEffectsCanvasOverlay
           effect={activeScreenEffect}
-          echoText={visibleMessages[visibleMessages.length - 1]?.text || 'Orbia'}
+          echoText={visibleMessages[visibleMessages.length - 1]?.text || 'Stealth'}
           onFinished={() => setActiveScreenEffect(null)}
         />
       )}
@@ -2942,6 +3452,7 @@ function MessageRowItem({
   isMyLastMessage,
   myUid,
   peerReadTs,
+  isFlashed,
   isMultiSelectMode,
   isSelected,
   isPlayingVoice,
@@ -2950,6 +3461,7 @@ function MessageRowItem({
   voiceFailed,
   onToggleSelect,
   onSwipeReply,
+  onTapReplyQuote,
   onDoubleTapHeart,
   onLongPress,
   onOpenPhoto,
@@ -2962,6 +3474,7 @@ function MessageRowItem({
 }) {
   const [swipeX, setSwipeX] = useState(0);
   const [invisibleRevealed, setInvisibleRevealed] = useState(false);
+  const [photoSaved, setPhotoSaved] = useState(false);
   const touchRef = useRef({ x: 0, y: 0, timer: null });
 
   const extracted = OrbiaPreviewFormatter.extractEffect(message.text || '');
@@ -2985,18 +3498,17 @@ function MessageRowItem({
     const isVid = callPayload.type === 'video';
     const isMissed = callPayload.state === 'missed' || callPayload.state === 'declined';
     return (
-      <div style={{ width: '100%', padding: '6px 0', display: 'flex', justifyContent: 'center' }}>
+      <div style={{ width: '100%', padding: '8px 0', display: 'flex', justifyContent: 'center' }}>
         <button
           type="button"
           onClick={() => onRedialCall(isVid)}
+          className="stealth-glass-thin"
           style={{
-            background: 'var(--grouped-surface)',
-            border: '0.5px solid var(--separator)',
             borderRadius: '999px',
             padding: '7px 14px',
             display: 'inline-flex',
             alignItems: 'center',
-            gap: '8px'
+            gap: '6px'
           }}
         >
           <OrbiaIcon
@@ -3004,29 +3516,47 @@ function MessageRowItem({
             size={15}
             color={isMissed ? 'var(--danger)' : 'var(--text-secondary)'}
           />
-          <span className="orbia-footnote">
+          <span
+            className="orbia-footnote"
+            style={{ color: isMissed ? 'var(--danger)' : 'var(--text-secondary)' }}
+          >
             {isVid ? 'Video call' : 'Audio call'}
-            {callPayload.dur > 0 ? ` (${formatCallDurationClock(callPayload.dur)})` : ''}
+            {isMissed
+              ? ' · Missed'
+              : callPayload.dur > 0
+              ? ` (${formatCallDurationClock(callPayload.dur)})`
+              : ''}
           </span>
-          {isMissed && (
-            <span className="orbia-caption-semibold" style={{ color: 'var(--danger)' }}>
-              · Missed
-            </span>
-          )}
         </button>
       </div>
     );
   }
 
-  const topStart = isMine ? 20 : isFirstInGroup ? 20 : 6;
-  const topEnd = isMine ? (isFirstInGroup ? 20 : 6) : 20;
-  const bottomStart = isMine ? 20 : isLastInGroup ? 18 : 6;
-  const bottomEnd = isMine ? (isLastInGroup ? 18 : 6) : 20;
-  const bubbleRadius = `${topStart}px ${topEnd}px ${bottomEnd}px ${bottomStart}px`;
+  // Exact IosBubbleShape radii from ConversationScreen.kt (rOuter=20, rStack=6, rTail=4)
+  const tl = !isMine && !isFirstInGroup ? 6 : 20;
+  const tr = isMine && !isFirstInGroup ? 6 : 20;
+  const br = isMine && isLastInGroup ? 4 : isMine ? 6 : 20;
+  const bl = !isMine && isLastInGroup ? 4 : !isMine ? 6 : 20;
+  const bubbleRadius = `${tl}px ${tr}px ${br}px ${bl}px`;
 
   const hasReactions = message.reactions && Object.keys(message.reactions).length > 0;
   const msgTs = Number(message.timestamp || message.ts || 0);
   const isReadByPeer = Boolean(message.read) || (peerReadTs > 0 && peerReadTs >= msgTs);
+
+  const effectScale =
+    effectId === 'loud' ? 1.12 : effectId === 'gentle' ? 0.92 : isFlashed ? 1.05 : 1.0;
+
+  const handleDownloadPhoto = (e, url) => {
+    e.stopPropagation();
+    OrbiaHaptics.reactionSuccess();
+    setPhotoSaved(true);
+    try {
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `Stealth_${Date.now()}.jpg`;
+      a.click();
+    } catch {}
+  };
 
   return (
     <div
@@ -3059,7 +3589,7 @@ function MessageRowItem({
         alignItems: isMine ? 'flex-end' : 'flex-start',
         transform: `translateX(${swipeX * 0.45}px)`,
         transition: swipeX === 0 ? 'transform 180ms ease' : 'none',
-        paddingTop: hasReactions ? '10px' : 0
+        paddingTop: hasReactions ? '14px' : 0
       }}
     >
       {isGroup && !isMine && isFirstInGroup && (
@@ -3071,42 +3601,76 @@ function MessageRowItem({
         </div>
       )}
 
-      {message.replyTo && (
+      {/* Inline Reply Quote Row with Curved Connector Bracket */}
+      {message.replyText && (
         <div
+          onClick={(e) => {
+            e.stopPropagation();
+            if (message.replyTo) onTapReplyQuote?.(message.replyTo);
+          }}
           style={{
             display: 'flex',
-            alignItems: 'center',
-            gap: '6px',
+            alignItems: 'flex-end',
             paddingBottom: '3px',
             paddingLeft: !isMine && isGroup ? '36px' : '4px',
             paddingRight: '4px',
-            maxWidth: '74%'
+            maxWidth: '76%',
+            cursor: 'pointer'
           }}
         >
+          {!isMine && (
+            <div
+              style={{
+                width: '16px',
+                height: '18px',
+                marginRight: '6px',
+                marginBottom: '2px',
+                borderLeft: '1.5px solid rgba(142,142,147,0.35)',
+                borderBottom: '1.5px solid rgba(142,142,147,0.35)',
+                borderBottomLeftRadius: '10px',
+                flexShrink: 0
+              }}
+            />
+          )}
           <div
+            className="stealth-glass-thin"
             style={{
-              width: '2px',
-              height: '22px',
-              background: 'var(--separator)',
-              borderRadius: '1px'
-            }}
-          />
-          <span
-            className="orbia-caption"
-            style={{
-              color: 'var(--text-secondary)',
-              overflow: 'hidden',
-              textOverflow: 'ellipsis',
-              whiteSpace: 'nowrap'
+              borderRadius: '16px',
+              padding: '5px 10px',
+              overflow: 'hidden'
             }}
           >
-            {message.replySender || ''}:{' '}
-            {OrbiaPreviewFormatter.cleanPreviewText(message.replyText || '')}
-          </span>
+            <span
+              className="orbia-footnote"
+              style={{
+                color: 'var(--text-secondary)',
+                display: 'block',
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+                whiteSpace: 'nowrap'
+              }}
+            >
+              {OrbiaPreviewFormatter.cleanPreviewText(message.replyText)}
+            </span>
+          </div>
+          {isMine && (
+            <div
+              style={{
+                width: '16px',
+                height: '18px',
+                marginLeft: '6px',
+                marginBottom: '2px',
+                borderRight: '1.5px solid rgba(142,142,147,0.35)',
+                borderBottom: '1.5px solid rgba(142,142,147,0.35)',
+                borderBottomRightRadius: '10px',
+                flexShrink: 0
+              }}
+            />
+          )}
         </div>
       )}
 
-      <div style={{ display: 'flex', alignItems: 'flex-end', gap: '6px', maxWidth: '100%' }}>
+      <div style={{ display: 'flex', alignItems: 'flex-end', gap: '8px', maxWidth: '100%' }}>
         {isMultiSelectMode && (
           <div style={{ paddingRight: '6px', alignSelf: 'center' }}>
             <IosMessageSelectionCheckbox selected={isSelected} onClick={onToggleSelect} />
@@ -3121,9 +3685,49 @@ function MessageRowItem({
           </div>
         )}
 
-        <div style={{ position: 'relative', maxWidth: '76%' }}>
+        <div
+          style={{
+            position: 'relative',
+            maxWidth: '75%',
+            transform: `scale(${effectScale})`,
+            transition: 'transform 220ms cubic-bezier(0.22, 1, 0.36, 1)',
+            transformOrigin: isMine ? 'right bottom' : 'left bottom'
+          }}
+        >
+          {/* Photo Attachment Block + PhotoSaveCircleButton */}
           {photos.length > 0 && (
-            <div style={{ marginBottom: cleanText ? '4px' : 0 }}>
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '10px',
+                marginBottom: cleanText ? '4px' : 0
+              }}
+            >
+              {isMine && (
+                <button
+                  type="button"
+                  onClick={(e) => handleDownloadPhoto(e, photos[0])}
+                  title="Save Photo"
+                  style={{
+                    width: '30px',
+                    height: '30px',
+                    borderRadius: '50%',
+                    background: 'var(--raised-surface)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    flexShrink: 0
+                  }}
+                >
+                  <OrbiaIcon
+                    name={photoSaved ? 'Checkmark' : 'DownloadTray'}
+                    size={16}
+                    color="var(--accent)"
+                  />
+                </button>
+              )}
+
               {photos.length === 1 ? (
                 <img
                   src={photos[0]}
@@ -3132,17 +3736,24 @@ function MessageRowItem({
                     e.stopPropagation();
                     onOpenPhoto(photos[0]);
                   }}
+                  onDoubleClick={(e) => {
+                    e.stopPropagation();
+                    onDoubleTapHeart();
+                  }}
                   style={{
-                    maxWidth: '100%',
-                    maxHeight: '240px',
-                    borderRadius: '20px',
+                    minWidth: '180px',
+                    maxWidth: '248px',
+                    minHeight: '150px',
+                    maxHeight: '228px',
+                    borderRadius: !cleanText && isLastInGroup ? bubbleRadius : '22px',
+                    border: '0.5px solid var(--separator)',
                     objectFit: 'cover',
                     cursor: 'pointer',
                     display: 'block'
                   }}
                 />
               ) : (
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 110px)', gap: '4px' }}>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 118px)', gap: '4px' }}>
                   {photos.slice(0, 4).map((u, i) => (
                     <img
                       key={i}
@@ -3153,8 +3764,8 @@ function MessageRowItem({
                         onOpenPhoto(u);
                       }}
                       style={{
-                        width: '110px',
-                        height: '110px',
+                        width: '118px',
+                        height: '118px',
                         borderRadius: '16px',
                         objectFit: 'cover',
                         cursor: 'pointer'
@@ -3163,9 +3774,34 @@ function MessageRowItem({
                   ))}
                 </div>
               )}
+
+              {!isMine && (
+                <button
+                  type="button"
+                  onClick={(e) => handleDownloadPhoto(e, photos[0])}
+                  title="Save Photo"
+                  style={{
+                    width: '30px',
+                    height: '30px',
+                    borderRadius: '50%',
+                    background: 'var(--raised-surface)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    flexShrink: 0
+                  }}
+                >
+                  <OrbiaIcon
+                    name={photoSaved ? 'Checkmark' : 'DownloadTray'}
+                    size={16}
+                    color="var(--accent)"
+                  />
+                </button>
+              )}
             </div>
           )}
 
+          {/* Text / Voice Note / Poll Bubble */}
           {(isVoiceNote || isPoll || cleanText) && (
             <div
               onDoubleClick={(e) => {
@@ -3179,9 +3815,9 @@ function MessageRowItem({
               }}
               onClick={(e) => {
                 if (isMultiSelectMode) return;
-                if (effectId === 'invisible' && !invisibleRevealed) {
+                if (effectId === 'invisible') {
                   e.stopPropagation();
-                  setInvisibleRevealed(true);
+                  setInvisibleRevealed((v) => !v);
                   return;
                 }
                 if (!isVoiceNote && !isPoll) {
@@ -3196,15 +3832,11 @@ function MessageRowItem({
                   : 'var(--received-bubble)',
                 color: isMine ? 'var(--my-bubble-text)' : 'var(--received-bubble-text)',
                 borderRadius: bubbleRadius,
-                padding: '9px 14px',
-                cursor: 'pointer',
-                transform:
-                  effectId === 'loud'
-                    ? 'scale(1.08)'
-                    : effectId === 'gentle'
-                    ? 'scale(0.93)'
-                    : 'none',
-                transformOrigin: isMine ? 'right bottom' : 'left bottom'
+                paddingTop: '9px',
+                paddingBottom: '9px',
+                paddingLeft: !isMine && isLastInGroup ? '18px' : '14px',
+                paddingRight: isMine && isLastInGroup ? '18px' : '14px',
+                cursor: 'pointer'
               }}
             >
               {isVoiceNote ? (
@@ -3237,37 +3869,40 @@ function MessageRowItem({
             </div>
           )}
 
+          {/* iOS 27 Thought-Bubble Tapback Badge */}
           {hasReactions && (
             <TapbackCornerBadge
               reactions={message.reactions}
               myUid={myUid}
+              isMine={isMine}
               onClick={onTapReactions}
               style={{
                 position: 'absolute',
-                top: '-10px',
-                left: isMine ? '-8px' : undefined,
-                right: isMine ? undefined : '-8px'
+                top: '-14px',
+                left: isMine ? '-6px' : undefined,
+                right: isMine ? undefined : '-6px'
               }}
             />
           )}
         </div>
       </div>
 
+      {/* Footer Meta: Sent with Effect / Edited / Read or Delivered */}
       {(effectId || message.edited || (isMine && isMyLastMessage)) && (
         <div
           style={{
             display: 'flex',
             alignItems: 'center',
             gap: '6px',
-            paddingTop: '3px',
-            paddingLeft: '8px',
-            paddingRight: '8px',
-            fontSize: '11px',
+            paddingTop: '2px',
+            paddingLeft: '4px',
+            paddingRight: '4px',
+            fontSize: '12px',
             color: 'var(--text-secondary)'
           }}
         >
           {effectId && (
-            <span style={{ color: 'var(--accent)', fontWeight: 500 }}>
+            <span>
               Sent with {effectId.charAt(0).toUpperCase() + effectId.slice(1)} Effect
             </span>
           )}
@@ -3275,7 +3910,8 @@ function MessageRowItem({
             <button
               type="button"
               onClick={onTapEditHistory}
-              style={{ fontSize: '11px', fontWeight: 500, color: 'var(--accent)' }}
+              className="orbia-caption-semibold"
+              style={{ color: 'var(--accent)' }}
             >
               {message.editHistory && Object.keys(message.editHistory).length > 0
                 ? `Edited (${Object.keys(message.editHistory).length})`
@@ -3283,10 +3919,8 @@ function MessageRowItem({
             </button>
           )}
           {isMine && isMyLastMessage && (
-            <span style={{ fontWeight: 500 }}>
-              {isReadByPeer
-                ? `Read ${formatListTimestamp(peerReadTs || msgTs)}`
-                : 'Delivered'}
+            <span className="orbia-caption-semibold" style={{ color: 'var(--text-secondary)' }}>
+              {isReadByPeer ? `Read ${formatClockTimestamp(msgTs)}` : 'Delivered'}
             </span>
           )}
         </div>
@@ -3324,7 +3958,13 @@ function RichMessageTextContent({ text, effectId, invisibleRevealed, isMine }) {
           }
           if (/^@[a-zA-Z0-9_.]+/.test(tok)) {
             return (
-              <span key={i} style={{ fontWeight: 700 }}>
+              <span
+                key={i}
+                style={{
+                  fontWeight: 700,
+                  color: isMine ? '#FFFFFF' : 'var(--accent)'
+                }}
+              >
                 {tok}
               </span>
             );
@@ -3341,25 +3981,34 @@ function RichMessageTextContent({ text, effectId, invisibleRevealed, isMine }) {
           onClick={(e) => e.stopPropagation()}
           style={{
             marginTop: '6px',
-            padding: '8px 10px',
+            padding: '10px',
             borderRadius: '12px',
-            background: isMine ? 'rgba(255,255,255,0.16)' : 'rgba(0,0,0,0.12)',
+            background: isMine ? 'rgba(0,0,0,0.18)' : 'var(--grouped-surface)',
             display: 'flex',
             alignItems: 'center',
-            justifyContent: 'space-between',
             gap: '8px',
             textDecoration: 'none',
             color: 'inherit'
           }}
         >
+          <OrbiaIcon
+            name="Link"
+            size={18}
+            color={isMine ? '#FFFFFF' : 'var(--accent)'}
+          />
           <div style={{ minWidth: 0, flex: 1 }}>
-            <div style={{ fontSize: '11px', fontWeight: 600, opacity: 0.78 }}>
+            <div
+              className="orbia-caption-semibold"
+              style={{
+                fontSize: '10px',
+                opacity: 0.78
+              }}
+            >
               {extractDomainFromUrl(firstUrl)}
             </div>
             <div
+              className="orbia-footnote"
               style={{
-                fontSize: '13px',
-                fontWeight: 500,
                 overflow: 'hidden',
                 textOverflow: 'ellipsis',
                 whiteSpace: 'nowrap'
@@ -3368,7 +4017,6 @@ function RichMessageTextContent({ text, effectId, invisibleRevealed, isMine }) {
               {firstUrl}
             </div>
           </div>
-          <OrbiaIcon name="Link" size={15} color="currentColor" />
         </a>
       )}
     </div>
@@ -3391,14 +4039,11 @@ function VoiceNoteWaveformBubbleContent({
     .split(',')
     .map((v) => parseFloat(v))
     .filter((n) => !Number.isNaN(n));
-  const displayBars = bars.length > 0 ? bars.slice(0, 32) : Array(32).fill(0.3);
-
-  const primaryColor = isMine ? '#FFFFFF' : 'var(--accent)';
-  const trackColor = isMine ? 'rgba(255,255,255,0.35)' : 'rgba(142,142,147,0.45)';
+  const displayBars = bars.length > 0 ? bars.slice(0, 24) : Array(24).fill(0.36);
 
   return (
-    <div style={{ minWidth: '215px' }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+    <div style={{ minWidth: '210px' }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
         <button
           type="button"
           onClick={(e) => {
@@ -3409,31 +4054,33 @@ function VoiceNoteWaveformBubbleContent({
             width: '30px',
             height: '30px',
             borderRadius: '50%',
-            background: isMine ? '#FFFFFF' : 'var(--accent)',
-            color: isMine ? 'var(--accent)' : '#FFFFFF',
+            background: isMine ? 'rgba(255,255,255,0.22)' : 'rgba(142,142,147,0.22)',
+            color: 'inherit',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
             flexShrink: 0,
-            fontSize: '12px',
+            fontSize: '11px',
             fontWeight: 700
           }}
         >
           {isPlaying ? '❚❚' : '▶'}
         </button>
 
-        <div style={{ flex: 1, height: '26px', display: 'flex', alignItems: 'center', gap: '2px' }}>
+        <div style={{ flex: 1, height: '26px', display: 'flex', alignItems: 'center', gap: '1.5px' }}>
           {displayBars.map((amp, i) => {
-            const filled = i / displayBars.length <= progress;
-            const h = Math.max(4, Math.min(24, amp * 24));
+            const norm = amp > 1.05 ? amp / 100 : amp;
+            const filled = (i + 1) / displayBars.length <= progress;
+            const h = Math.max(4, Math.min(24, norm * 24));
             return (
               <div
                 key={i}
                 style={{
-                  width: '2.5px',
+                  width: '2.2px',
                   height: `${h}px`,
                   borderRadius: '99px',
-                  background: filled ? primaryColor : trackColor
+                  background: 'currentColor',
+                  opacity: filled ? 1.0 : 0.45
                 }}
               />
             );
@@ -3450,11 +4097,11 @@ function VoiceNoteWaveformBubbleContent({
             e.stopPropagation();
             onCycleSpeed();
           }}
+          className="orbia-caption-semibold"
           style={{
-            background: isMine ? 'rgba(255,255,255,0.22)' : 'rgba(10,132,255,0.14)',
-            color: primaryColor,
-            fontSize: '11px',
-            fontWeight: 600,
+            background: 'rgba(255,255,255,0.18)',
+            color: 'inherit',
+            fontSize: '10px',
             padding: '2px 6px',
             borderRadius: '999px'
           }}
@@ -3464,7 +4111,7 @@ function VoiceNoteWaveformBubbleContent({
       </div>
 
       {hasFailed && (
-        <div style={{ fontSize: '11px', color: isMine ? '#FFD60A' : 'var(--danger)', marginTop: '4px' }}>
+        <div style={{ fontSize: '11px', opacity: 0.85, marginTop: '3px' }}>
           Couldn't play
         </div>
       )}
@@ -3472,15 +4119,15 @@ function VoiceNoteWaveformBubbleContent({
   );
 }
 
-function PollBubbleContent({ rawText, votes = {}, myUid, isMine, onVote }) {
-  const parts = rawText.split('|');
-  const question = parts[1] || 'Poll';
-  const options = parts.slice(2);
+function PollBubbleContent({ rawText, votes = {}, myUid, onVote }) {
+  const parts = rawText.replace(OrbiaConstants.POLL_MSG_PREFIX, '').split('|');
+  const question = parts[0] || 'Poll';
+  const options = parts.slice(1).map((o) => o.split('~')[0]).filter(Boolean);
   const myVote = votes[myUid];
 
   return (
     <div style={{ minWidth: '210px' }}>
-      <div className="orbia-subhead-medium" style={{ fontWeight: 600, marginBottom: '8px' }}>
+      <div className="orbia-headline" style={{ marginBottom: '6px' }}>
         📊 {question}
       </div>
       <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
@@ -3497,24 +4144,24 @@ function PollBubbleContent({ rawText, votes = {}, myUid, isMine, onVote }) {
               }}
               style={{
                 width: '100%',
-                padding: '8px 10px',
-                borderRadius: '10px',
-                background: selected
-                  ? isMine
-                    ? 'rgba(255,255,255,0.28)'
-                    : 'rgba(10,132,255,0.22)'
-                  : isMine
-                  ? 'rgba(255,255,255,0.14)'
-                  : 'rgba(0,0,0,0.08)',
+                padding: '7px 10px',
+                borderRadius: '12px',
+                background: selected ? 'rgba(255,255,255,0.28)' : 'rgba(255,255,255,0.15)',
+                border: selected
+                  ? '1px solid rgba(255,255,255,0.65)'
+                  : '0.5px solid rgba(255,255,255,0.20)',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'space-between',
-                color: 'inherit',
-                fontSize: '14px'
+                color: 'inherit'
               }}
             >
-              <span style={{ fontWeight: selected ? 600 : 400 }}>{opt}</span>
-              <span style={{ fontSize: '12px', fontWeight: 600 }}>{count}</span>
+              <span className={selected ? 'orbia-subhead-medium' : 'orbia-subhead'}>
+                {selected ? `✓ ${opt}` : opt}
+              </span>
+              <span className="orbia-caption">
+                {count} vote{count === 1 ? '' : 's'}
+              </span>
             </button>
           );
         })}
@@ -3525,33 +4172,33 @@ function PollBubbleContent({ rawText, votes = {}, myUid, isMine, onVote }) {
 
 function TypingIndicatorBubbleRow() {
   return (
-    <div style={{ padding: '4px 0' }}>
+    <div style={{ padding: '4px 4px' }}>
       <div
         style={{
           display: 'inline-flex',
           alignItems: 'center',
           gap: '5px',
           background: 'var(--received-bubble)',
-          borderRadius: '18px',
-          padding: '12px 15px'
+          borderRadius: '20px',
+          padding: '11px 14px'
         }}
       >
         {[0, 1, 2].map((i) => (
           <div
             key={i}
             style={{
-              width: '7px',
-              height: '7px',
+              width: '7.5px',
+              height: '7.5px',
               borderRadius: '50%',
               background: 'var(--text-secondary)',
-              animation: `orbiaTypingPulse 1.05s infinite ease-in-out ${i * 0.18}s`
+              animation: `orbiaTypingPulse 0.9s infinite ease-in-out ${i * 0.18}s`
             }}
           />
         ))}
         <style>{`
           @keyframes orbiaTypingPulse {
-            0%, 100% { opacity: 0.3; transform: scale(0.85); }
-            50% { opacity: 0.95; transform: scale(1.1); }
+            0%, 100% { opacity: 0.4; transform: scale(0.88); }
+            50% { opacity: 0.9; transform: scale(1.18); }
           }
         `}</style>
       </div>
@@ -3564,53 +4211,61 @@ function VoiceNoteRecordingBar({ elapsedMs, liveBars = [], onCancel, onSend }) {
   return (
     <div
       style={{
-        padding: '8px 12px 12px',
+        padding: '10px 14px',
         display: 'flex',
         alignItems: 'center',
-        gap: '10px'
+        justifyContent: 'space-between',
+        gap: '8px'
       }}
     >
-      <div
-        style={{
-          width: '10px',
-          height: '10px',
-          borderRadius: '50%',
-          background: 'var(--danger)'
-        }}
-      />
-      <span className="orbia-tabular-timer" style={{ fontSize: '15px' }}>
-        {formatCallDurationClock(seconds)}
-      </span>
+      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+        <div
+          style={{
+            width: '10px',
+            height: '10px',
+            borderRadius: '50%',
+            background: 'var(--danger)'
+          }}
+        />
+        <span className="orbia-tabular-timer">
+          {formatCallDurationClock(seconds)}
+        </span>
+      </div>
+
       <div
         style={{
           flex: 1,
-          height: '28px',
+          height: '24px',
           display: 'flex',
           alignItems: 'center',
-          gap: '3px',
-          overflow: 'hidden'
+          justifyContent: 'center',
+          gap: '2px',
+          overflow: 'hidden',
+          padding: '0 8px'
         }}
       >
         {liveBars.map((amp, i) => (
           <div
             key={i}
             style={{
-              width: '3px',
-              height: `${Math.max(4, Math.min(26, amp * 26))}px`,
+              width: '2.5px',
+              height: `${Math.max(4, Math.min(22, amp * 22))}px`,
               borderRadius: '99px',
               background: 'var(--danger)'
             }}
           />
         ))}
       </div>
+
       <button
         type="button"
         onClick={onCancel}
         className="orbia-footnote"
-        style={{ color: 'var(--text-secondary)', padding: '4px 8px' }}
+        style={{ color: 'var(--danger)', padding: '4px 6px' }}
       >
         Cancel
       </button>
+
       <button
         type="button"
         onClick={onSend}
@@ -3630,18 +4285,36 @@ function VoiceNoteRecordingBar({ elapsedMs, liveBars = [], onCancel, onSend }) {
   );
 }
 
+/**
+ * Section 7: Apple Messages `+` Vertical Glass Popover (`PlusAppsDrawerBottomSheet`)
+ * Anchored 10dp above the `+` button (`left: 12px, bottom: 58px`), 30px corners,
+ * Regular Liquid Glass, 56px rows with 38px gradient circles + white vector icons.
+ */
 function PlusAppsDrawerBottomSheet({
   onDismiss,
   onPickPhotos,
   onRecordVoiceNote,
-  onCreatePoll,
-  onOpenEffects
+  onCreatePoll
 }) {
-  const items = [
-    { label: 'Photos', color: 'var(--accent)', icon: 'Photo', onClick: onPickPhotos },
-    { label: 'Audio', color: 'var(--danger)', icon: 'Mic', onClick: onRecordVoiceNote },
-    { label: 'Poll', color: 'var(--success)', icon: 'PollBars', onClick: onCreatePoll },
-    { label: 'Effects', color: 'var(--hide-alerts-purple)', icon: 'ArrowUpSend', onClick: onOpenEffects }
+  const rows = [
+    {
+      label: 'Photos',
+      icon: 'Photo',
+      gradient: 'linear-gradient(180deg, #32ADE6 0%, #007AFF 100%)',
+      onClick: onPickPhotos
+    },
+    {
+      label: 'Audio',
+      icon: 'AudioWaveform',
+      gradient: 'linear-gradient(180deg, #FF3B30 0%, #FF2D55 100%)',
+      onClick: onRecordVoiceNote
+    },
+    {
+      label: 'Poll',
+      icon: 'PollBars',
+      gradient: 'linear-gradient(180deg, #FFB340 0%, #FF9500 100%)',
+      onClick: onCreatePoll
+    }
   ];
 
   return (
@@ -3651,62 +4324,67 @@ function PlusAppsDrawerBottomSheet({
         position: 'fixed',
         inset: 0,
         zIndex: 85,
-        background: 'rgba(0,0,0,0.45)',
-        display: 'flex',
-        alignItems: 'flex-end',
-        justifyContent: 'center'
+        background: 'rgba(0, 0, 0, 0.12)'
       }}
     >
       <div
         onClick={(e) => e.stopPropagation()}
+        className="stealth-glass-regular"
         style={{
-          width: '100%',
-          maxWidth: '480px',
-          background: 'var(--grouped-surface)',
-          borderTopLeftRadius: '24px',
-          borderTopRightRadius: '24px',
-          padding: '10px 24px 28px'
+          position: 'absolute',
+          left: '12px',
+          bottom: '58px',
+          width: '62%',
+          minWidth: '210px',
+          maxWidth: '256px',
+          borderRadius: '30px',
+          padding: '8px 6px',
+          transformOrigin: '0% 100%',
+          animation: 'stealthPlusPop 200ms cubic-bezier(0.22, 1.15, 0.36, 1)'
         }}
       >
-        <div
-          style={{
-            width: '36px',
-            height: '5px',
-            borderRadius: '99px',
-            background: 'var(--separator)',
-            margin: '0 auto 20px'
-          }}
-        />
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-around' }}>
-          {items.map((it) => (
+        <style>{`
+          @keyframes stealthPlusPop {
+            from { transform: scale(0.6); opacity: 0; }
+            to { transform: scale(1); opacity: 1; }
+          }
+        `}</style>
+        {rows.map((r) => (
+          <button
+            key={r.label}
+            type="button"
+            onClick={() => {
+              OrbiaHaptics.lightTick();
+              r.onClick();
+            }}
+            style={{
+              width: '100%',
+              height: '56px',
+              padding: '0 14px',
+              borderRadius: '22px',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '14px',
+              textAlign: 'left'
+            }}
+          >
             <div
-              key={it.label}
-              onClick={it.onClick}
               style={{
+                width: '38px',
+                height: '38px',
+                borderRadius: '50%',
+                background: r.gradient,
                 display: 'flex',
-                flexDirection: 'column',
                 alignItems: 'center',
-                gap: '6px',
-                cursor: 'pointer'
+                justifyContent: 'center',
+                flexShrink: 0
               }}
             >
-              <div
-                style={{
-                  width: '56px',
-                  height: '56px',
-                  borderRadius: '50%',
-                  background: it.color,
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center'
-                }}
-              >
-                <OrbiaIcon name={it.icon} size={24} color="#FFFFFF" />
-              </div>
-              <span className="orbia-footnote">{it.label}</span>
+              <OrbiaIcon name={r.icon} size={20} color="#FFFFFF" />
             </div>
-          ))}
-        </div>
+            <span className="orbia-body">{r.label}</span>
+          </button>
+        ))}
       </div>
     </div>
   );
@@ -3714,33 +4392,9 @@ function PlusAppsDrawerBottomSheet({
 
 function CallTypeChooserBottomSheet({ peerName, onDismiss, onAudioCall, onVideoCall }) {
   return (
-    <div
-      onClick={onDismiss}
-      style={{
-        position: 'fixed',
-        inset: 0,
-        zIndex: 85,
-        background: 'rgba(0,0,0,0.45)',
-        display: 'flex',
-        alignItems: 'flex-end',
-        justifyContent: 'center'
-      }}
-    >
-      <div
-        onClick={(e) => e.stopPropagation()}
-        style={{
-          width: '100%',
-          maxWidth: '480px',
-          background: 'var(--grouped-surface)',
-          borderTopLeftRadius: '24px',
-          borderTopRightRadius: '24px',
-          padding: '16px 20px 26px'
-        }}
-      >
-        <div
-          className="orbia-footnote"
-          style={{ textAlign: 'center', color: 'var(--text-secondary)', marginBottom: '14px' }}
-        >
+    <OrbiaSheetModal onDismiss={onDismiss}>
+      <div style={{ padding: '12px 20px 24px' }}>
+        <div className="orbia-headline" style={{ marginBottom: '12px' }}>
           Start Call with {peerName}
         </div>
         <div style={{ display: 'flex', gap: '12px' }}>
@@ -3749,7 +4403,7 @@ function CallTypeChooserBottomSheet({ peerName, onDismiss, onAudioCall, onVideoC
             onClick={onAudioCall}
             style={{
               flex: 1,
-              background: 'var(--raised-surface)',
+              background: 'var(--grouped-surface)',
               borderRadius: '16px',
               padding: '16px 12px',
               display: 'flex',
@@ -3759,14 +4413,14 @@ function CallTypeChooserBottomSheet({ peerName, onDismiss, onAudioCall, onVideoC
             }}
           >
             <OrbiaIcon name="Phone" size={24} color="var(--accent)" />
-            <span className="orbia-subhead-medium">Orbia Audio</span>
+            <span className="orbia-subhead-medium">Stealth Audio</span>
           </button>
           <button
             type="button"
             onClick={onVideoCall}
             style={{
               flex: 1,
-              background: 'var(--raised-surface)',
+              background: 'var(--grouped-surface)',
               borderRadius: '16px',
               padding: '16px 12px',
               display: 'flex',
@@ -3776,16 +4430,16 @@ function CallTypeChooserBottomSheet({ peerName, onDismiss, onAudioCall, onVideoC
             }}
           >
             <OrbiaIcon name="Video" size={24} color="var(--accent)" />
-            <span className="orbia-subhead-medium">Orbia Video</span>
+            <span className="orbia-subhead-medium">Stealth Video</span>
           </button>
         </div>
       </div>
-    </div>
+    </OrbiaSheetModal>
   );
 }
 
 function SendWithEffectsBottomSheet({ previewText, onDismiss, onSendWithEffect }) {
-  const [selectedTab, setSelectedTab] = useState('Bubble');
+  const [isScreenTab, setIsScreenTab] = useState(false);
   const bubbleEffects = [
     ['slam', 'Slam'],
     ['loud', 'Loud'],
@@ -3802,88 +4456,98 @@ function SendWithEffectsBottomSheet({ previewText, onDismiss, onSendWithEffect }
     ['fireworks', 'Fireworks'],
     ['celebration', 'Celebration']
   ];
-  const list = selectedTab === 'Bubble' ? bubbleEffects : screenEffects;
+  const options = isScreenTab ? screenEffects : bubbleEffects;
 
   return (
-    <div
-      onClick={onDismiss}
-      style={{
-        position: 'fixed',
-        inset: 0,
-        zIndex: 88,
-        background: 'rgba(0,0,0,0.55)',
-        backdropFilter: 'blur(20px)',
-        WebkitBackdropFilter: 'blur(20px)',
-        display: 'flex',
-        alignItems: 'flex-end',
-        justifyContent: 'center'
-      }}
-    >
+    <OrbiaSheetModal onDismiss={onDismiss}>
       <div
-        onClick={(e) => e.stopPropagation()}
         style={{
-          width: '100%',
-          maxWidth: '480px',
-          background: 'var(--grouped-surface)',
-          borderTopLeftRadius: '24px',
-          borderTopRightRadius: '24px',
-          padding: '16px 20px 28px'
+          padding: '14px 20px 24px',
+          display: 'flex',
+          flexDirection: 'column',
+          alignItems: 'center'
         }}
       >
+        <div className="orbia-headline" style={{ marginBottom: '10px' }}>
+          Send with Effect
+        </div>
+
         <div
           style={{
+            width: '100%',
+            background: 'var(--grouped-surface)',
+            borderRadius: '12px',
+            padding: '4px',
             display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
             marginBottom: '14px'
           }}
         >
-          <span className="orbia-headline">Send with Effect</span>
-          <button type="button" onClick={onDismiss}>
-            <OrbiaIcon name="Xmark" size={18} color="var(--text-secondary)" />
-          </button>
+          {[
+            [false, 'Bubble'],
+            [true, 'Screen']
+          ].map(([scr, label]) => {
+            const active = isScreenTab === scr;
+            return (
+              <button
+                key={label}
+                type="button"
+                onClick={() => setIsScreenTab(scr)}
+                className="orbia-caption-semibold"
+                style={{
+                  flex: 1,
+                  height: '34px',
+                  borderRadius: '10px',
+                  background: active ? 'var(--accent)' : 'transparent',
+                  color: active ? '#FFFFFF' : 'var(--text-secondary)'
+                }}
+              >
+                {label}
+              </button>
+            );
+          })}
         </div>
 
-        <OrbiaSegmentedControl
-          options={['Bubble', 'Screen']}
-          selectedOption={selectedTab}
-          onSelect={setSelectedTab}
-          style={{ marginBottom: '14px' }}
-        />
-
-        <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: '14px' }}>
-          <div
-            style={{
-              background: 'linear-gradient(180deg, var(--my-bubble-top) 0%, var(--my-bubble-bottom) 100%)',
-              color: '#FFFFFF',
-              borderRadius: '18px',
-              padding: '9px 14px',
-              fontSize: '16px'
-            }}
-          >
-            {previewText}
-          </div>
+        <div
+          style={{
+            background: 'linear-gradient(180deg, var(--my-bubble-top) 0%, var(--my-bubble-bottom) 100%)',
+            color: '#FFFFFF',
+            borderRadius: '20px',
+            padding: '8px 14px',
+            marginBottom: '16px'
+          }}
+          className="orbia-body"
+        >
+          {previewText}
         </div>
 
-        <div className="orbia-scroll" style={{ maxHeight: '280px' }}>
-          {list.map(([key, label]) => (
-            <div
-              key={key}
-              onClick={() => onSendWithEffect(key)}
+        <div
+          style={{
+            width: '100%',
+            display: 'flex',
+            flexWrap: 'wrap',
+            gap: '8px'
+          }}
+        >
+          {options.map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              onClick={() => onSendWithEffect(id)}
               style={{
-                padding: '10px 4px',
-                display: 'flex',
+                background: 'var(--grouped-surface)',
+                border: '0.5px solid var(--separator)',
+                borderRadius: '999px',
+                padding: '8px 14px',
+                display: 'inline-flex',
                 alignItems: 'center',
-                justifyContent: 'space-between',
-                borderBottom: '0.5px solid var(--separator)',
-                cursor: 'pointer'
+                gap: '6px'
               }}
             >
-              <span className="orbia-body">{label}</span>
+              <span className="orbia-subhead-medium">{label}</span>
               <div
                 style={{
-                  width: '28px',
-                  height: '28px',
+                  width: '22px',
+                  height: '22px',
                   borderRadius: '50%',
                   background: 'var(--accent)',
                   display: 'flex',
@@ -3891,60 +4555,39 @@ function SendWithEffectsBottomSheet({ previewText, onDismiss, onSendWithEffect }
                   justifyContent: 'center'
                 }}
               >
-                <OrbiaIcon name="ArrowUpSend" size={14} color="#FFFFFF" />
+                <OrbiaIcon name="ArrowUpSend" size={13} color="#FFFFFF" />
               </div>
-            </div>
+            </button>
           ))}
         </div>
       </div>
-    </div>
+    </OrbiaSheetModal>
   );
 }
 
 function PollCreatorDialog({ onDismiss, onCreatePoll }) {
   const [question, setQuestion] = useState('');
-  const [opt1, setOpt1] = useState('');
-  const [opt2, setOpt2] = useState('');
+  const [opt1, setOpt1] = useState('Yes');
+  const [opt2, setOpt2] = useState('No');
 
   return (
-    <div
-      onClick={onDismiss}
-      style={{
-        position: 'fixed',
-        inset: 0,
-        zIndex: 90,
-        background: 'rgba(0,0,0,0.5)',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        padding: '20px'
-      }}
-    >
-      <div
-        onClick={(e) => e.stopPropagation()}
-        style={{
-          width: '100%',
-          maxWidth: '380px',
-          background: 'var(--grouped-surface)',
-          borderRadius: '20px',
-          padding: '20px'
-        }}
-      >
-        <div className="orbia-headline" style={{ marginBottom: '14px' }}>
+    <OrbiaSheetModal onDismiss={onDismiss}>
+      <div style={{ padding: '20px' }}>
+        <div className="orbia-headline" style={{ marginBottom: '12px' }}>
           Create Poll
         </div>
         <input
           type="text"
-          placeholder="Ask a question..."
+          placeholder="Poll question…"
           value={question}
           onChange={(e) => setQuestion(e.target.value)}
           className="orbia-body"
           style={{
             width: '100%',
-            background: 'var(--raised-surface)',
+            background: 'var(--grouped-surface)',
             borderRadius: '12px',
-            padding: '12px 14px',
-            marginBottom: '10px'
+            padding: '12px',
+            marginBottom: '8px'
           }}
         />
         <input
@@ -3955,10 +4598,10 @@ function PollCreatorDialog({ onDismiss, onCreatePoll }) {
           className="orbia-body"
           style={{
             width: '100%',
-            background: 'var(--raised-surface)',
+            background: 'var(--grouped-surface)',
             borderRadius: '12px',
-            padding: '12px 14px',
-            marginBottom: '10px'
+            padding: '12px',
+            marginBottom: '8px'
           }}
         />
         <input
@@ -3969,42 +4612,33 @@ function PollCreatorDialog({ onDismiss, onCreatePoll }) {
           className="orbia-body"
           style={{
             width: '100%',
-            background: 'var(--raised-surface)',
+            background: 'var(--grouped-surface)',
             borderRadius: '12px',
-            padding: '12px 14px',
-            marginBottom: '16px'
+            padding: '12px',
+            marginBottom: '14px'
           }}
         />
-        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '12px' }}>
-          <button
-            type="button"
-            onClick={onDismiss}
-            className="orbia-body"
-            style={{ color: 'var(--text-secondary)', padding: '8px 12px' }}
-          >
-            Cancel
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              if (question.trim() && opt1.trim() && opt2.trim()) {
-                onCreatePoll(question.trim(), opt1.trim(), opt2.trim());
-              }
-            }}
-            style={{
-              background: 'var(--accent)',
-              color: '#FFFFFF',
-              fontSize: '16px',
-              fontWeight: 600,
-              padding: '8px 18px',
-              borderRadius: '999px'
-            }}
-          >
-            Send Poll
-          </button>
-        </div>
+        <button
+          type="button"
+          onClick={() => {
+            if (question.trim()) {
+              onCreatePoll(question.trim(), opt1.trim() || 'Yes', opt2.trim() || 'No');
+            }
+          }}
+          className="orbia-headline"
+          style={{
+            width: '100%',
+            background: 'var(--accent)',
+            color: '#FFFFFF',
+            padding: '12px',
+            borderRadius: '16px',
+            textAlign: 'center'
+          }}
+        >
+          Send Poll
+        </button>
       </div>
-    </div>
+    </OrbiaSheetModal>
   );
 }
 
@@ -4018,7 +4652,7 @@ function ScreenEffectsCanvasOverlay({ effect, echoText, onFinished }) {
     const ctx = canvas.getContext('2d');
     let rafId;
     const start = performance.now();
-    const colors = ['#0A84FF', '#30D158', '#FF453A', '#FFD60A', '#BF5AF2', '#FF375F'];
+    const colors = ['#0A84FF', '#FF453A', '#30D158', '#FFD60A', '#BF5AF2', '#FF9F0A'];
 
     const render = (now) => {
       const progress = Math.min(1, (now - start) / 3000);
@@ -4027,38 +4661,35 @@ function ScreenEffectsCanvasOverlay({ effect, echoText, onFinished }) {
       ctx.clearRect(0, 0, w, h);
 
       if (effect === 'spotlight') {
-        ctx.fillStyle = 'rgba(0,0,0,0.68)';
+        ctx.fillStyle = `rgba(0,0,0,${0.55 * (1 - progress * 0.5)})`;
         ctx.fillRect(0, 0, w, h);
-        const grad = ctx.createRadialGradient(w * 0.65, h * 0.45, 20, w * 0.65, h * 0.45, w * 0.45);
-        grad.addColorStop(0, 'rgba(255,214,10,0.38)');
-        grad.addColorStop(1, 'rgba(255,214,10,0)');
-        ctx.fillStyle = grad;
+        ctx.fillStyle = 'rgba(255,255,255,0.25)';
         ctx.beginPath();
-        ctx.arc(w * 0.65, h * 0.45, w * 0.45, 0, Math.PI * 2);
+        ctx.arc(w * 0.5, h * (0.35 + 0.25 * Math.sin(progress * 6)), w * 0.42, 0, Math.PI * 2);
         ctx.fill();
       } else if (effect === 'lasers') {
-        for (let i = 0; i < 10; i++) {
+        for (let i = 0; i < 12; i++) {
           ctx.strokeStyle = colors[i % colors.length];
-          ctx.lineWidth = 4;
-          ctx.globalAlpha = 0.78 * (1 - progress * 0.5);
+          ctx.lineWidth = 6;
+          ctx.globalAlpha = 1 - progress * 0.6;
           ctx.beginPath();
-          ctx.moveTo(w * 0.5, h);
-          const angle = (i / 10) * Math.PI + progress * Math.PI;
-          ctx.lineTo(w * 0.5 + Math.cos(angle) * w, h - Math.abs(Math.sin(angle)) * h);
+          ctx.moveTo(w * 0.5, h * 0.5);
+          ctx.lineTo(i % 2 === 0 ? 0 : w, (i / 12) * h);
           ctx.stroke();
         }
       } else {
         for (let i = 0; i < 36; i++) {
-          const seed = (i * 37) % 100;
-          const x = ((seed / 100) * w + Math.sin(progress * 6 + i) * 35) % w;
-          const y =
+          const rx = ((i * 37) % 100) / 100;
+          const ry = ((i * 53) % 100) / 100;
+          const xPos = w * rx + Math.sin((progress + ry) * 10) * 28;
+          const yPos =
             effect === 'balloons' || effect === 'love'
-              ? h * (1.1 - progress * 1.3 - (seed % 30) / 100)
-              : h * (progress * 1.25 - (seed % 40) / 100);
-          ctx.fillStyle = effect === 'love' ? '#FF375F' : colors[i % colors.length];
-          ctx.globalAlpha = 1 - progress * 0.65;
+              ? h * (1.1 - ((ry + progress * 1.3) % 1.2))
+              : h * ((ry + progress * 1.3) % 1.2);
+          ctx.fillStyle = colors[i % colors.length];
+          ctx.globalAlpha = Math.max(0, 1 - progress * 0.7);
           ctx.beginPath();
-          ctx.arc(x, y, effect === 'balloons' ? 18 : 7 + (i % 5), 0, Math.PI * 2);
+          ctx.arc(xPos, yPos, effect === 'balloons' || effect === 'love' ? 26 : 11, 0, Math.PI * 2);
           ctx.fill();
         }
       }
@@ -4072,7 +4703,7 @@ function ScreenEffectsCanvasOverlay({ effect, echoText, onFinished }) {
     };
   }, [effect, onFinished]);
 
-  const cleanEcho = OrbiaPreviewFormatter.cleanPreviewText(echoText || 'Orbia');
+  const cleanEcho = OrbiaPreviewFormatter.cleanPreviewText(echoText || 'Stealth');
 
   return (
     <div onClick={onFinished} style={{ position: 'fixed', inset: 0, zIndex: 96 }}>

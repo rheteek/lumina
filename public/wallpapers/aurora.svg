@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 2400" width="1080" height="2400" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <linearGradient id="adSky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#030614"/>
+      <stop offset="38%" stop-color="#090D2A"/>
+      <stop offset="72%" stop-color="#131842"/>
+      <stop offset="100%" stop-color="#060818"/>
+    </linearGradient>
+    <radialGradient id="adGlow1" cx="25%" cy="28%" r="55%">
+      <stop offset="0%" stop-color="#10B981" stop-opacity="0.45"/>
+      <stop offset="45%" stop-color="#06B6D4" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#030614" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="adGlow2" cx="78%" cy="42%" r="58%">
+      <stop offset="0%" stop-color="#8B5CF6" stop-opacity="0.52"/>
+      <stop offset="50%" stop-color="#4F46E5" stop-opacity="0.24"/>
+      <stop offset="100%" stop-color="#030614" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="adRibbon1" x1="0" y1="0" x2="1" y2="0.4">
+      <stop offset="0%" stop-color="#34D399" stop-opacity="0.05"/>
+      <stop offset="30%" stop-color="#10B981" stop-opacity="0.55"/>
+      <stop offset="65%" stop-color="#06B6D4" stop-opacity="0.48"/>
+      <stop offset="100%" stop-color="#8B5CF6" stop-opacity="0.1"/>
+    </linearGradient>
+    <linearGradient id="adRibbon2" x1="0" y1="0.2" x2="1" y2="0">
+      <stop offset="0%" stop-color="#A855F7" stop-opacity="0.12"/>
+      <stop offset="42%" stop-color="#8B5CF6" stop-opacity="0.52"/>
+      <stop offset="78%" stop-color="#38BDF8" stop-opacity="0.44"/>
+      <stop offset="100%" stop-color="#34D399" stop-opacity="0.08"/>
+    </linearGradient>
+  </defs>
+  <rect width="1080" height="2400" fill="url(#adSky)"/>
+  <rect width="1080" height="2400" fill="url(#adGlow1)"/>
+  <rect width="1080" height="2400" fill="url(#adGlow2)"/>
+  <g fill="#FFFFFF" opacity="0.75">
+    <circle cx="120" cy="180" r="2.2"/><circle cx="280" cy="110" r="1.6"/><circle cx="460" cy="240" r="2.4"/>
+    <circle cx="690" cy="150" r="1.8"/><circle cx="880" cy="220" r="2.6"/><circle cx="960" cy="120" r="1.5"/>
+    <circle cx="170" cy="440" r="1.9"/><circle cx="390" cy="380" r="2.5"/><circle cx="580" cy="490" r="1.7"/>
+    <circle cx="820" cy="410" r="2.2"/><circle cx="940" cy="530" r="1.8"/><circle cx="95" cy="680" r="2.1"/>
+    <circle cx="310" cy="620" r="1.6"/><circle cx="640" cy="670" r="2.3"/><circle cx="890" cy="710" r="1.9"/>
+    <circle cx="210" cy="890" r="2.0"/><circle cx="510" cy="830" r="1.7"/><circle cx="770" cy="920" r="2.4"/>
+  </g>
+  <path d="M-80 620 C220 440, 480 760, 780 540 C940 420, 1060 510, 1160 440 L1160 880 C940 960, 720 740, 440 920 C180 1080, -20 860, -80 940 Z" fill="url(#adRibbon1)"/>
+  <path d="M-60 880 C260 690, 560 990, 860 760 C980 670, 1080 730, 1140 690 L1140 1120 C910 1200, 620 960, 340 1150 C120 1290, -20 1110, -60 1160 Z" fill="url(#adRibbon2)"/>
+  <path d="M0 1780 L190 1560 L370 1710 L590 1480 L810 1690 L960 1540 L1080 1650 L1080 2400 L0 2400 Z" fill="#0B112C" opacity="0.9"/>
+  <path d="M0 1920 L140 1790 L330 1910 L520 1720 L740 1890 L920 1760 L1080 1870 L1080 2400 L0 2400 Z" fill="#060A1B"/>
+  <path d="M0 2060 Q270 1990 540 2050 T1080 2020 L1080 2400 L0 2400 Z" fill="#03050F"/>
+</svg>
