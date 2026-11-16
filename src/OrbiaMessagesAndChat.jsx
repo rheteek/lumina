@@ -110,17 +110,15 @@ export function MessagesListScreen({
 
   const isUnreadEntry = (peerId, entry) => {
     if (!entry) return false;
-    if (entry.manualUnread) return true;
+    if (entry.manualUnread || Number(entry.unread || 0) > 0) return true;
     const myRead = Number(
       state.readReceipts?.[OrbiaConstants.chatId(myUid, peerId)]?.[myUid] ||
         entry.readTs ||
         0
     );
-    return (
-      Boolean(entry.lastSender) &&
-      entry.lastSender !== myUid &&
-      Number(entry.lastTime || 0) > myRead
-    );
+    const lastFrom = entry.from || entry.lastSender || '';
+    const lastTs = Number(entry.ts || entry.lastTime || 0);
+    return Boolean(lastFrom) && lastFrom !== myUid && lastTs > myRead;
   };
 
   const conversationItems = useMemo(() => {
@@ -133,14 +131,15 @@ export function MessagesListScreen({
       const isUnread = isUnreadEntry(peerId, entry);
       if (filterMode === 'UNREAD' && !isUnread) continue;
       const pinIndex = (state.pinnedPeers || []).indexOf(peerId);
+      const isPinned = pinIndex !== -1 || Boolean(entry.pinned);
       items.push({
         peerId,
         entry,
         isGroup,
         isUnread,
-        isPinned: pinIndex !== -1,
-        pinIndex: pinIndex === -1 ? 999 : pinIndex,
-        lastTime: Number(entry.lastTime || 0)
+        isPinned,
+        pinIndex: pinIndex === -1 ? 500 : pinIndex,
+        lastTime: Number(entry.ts || entry.lastTime || 0)
       });
     }
     items.sort((a, b) => {
@@ -176,7 +175,7 @@ export function MessagesListScreen({
   const showUpdateBanner =
     updateInfo &&
     updateInfo.versionName &&
-    !updateInfo.forceUpdate &&
+    !(updateInfo.forceUpdate || updateInfo.force) &&
     dismissedUpdateVer !== updateInfo.versionName;
 
   const incomingRequestCount = Object.keys(state.incomingRequests || {}).length;
@@ -292,9 +291,9 @@ export function MessagesListScreen({
                   </div>
                 ) : null}
               </div>
-              {updateInfo.downloadUrl ? (
+              {(updateInfo.downloadUrl || updateInfo.apkUrl) ? (
                 <a
-                  href={updateInfo.downloadUrl}
+                  href={updateInfo.downloadUrl || updateInfo.apkUrl}
                   target="_blank"
                   rel="noopener noreferrer"
                   style={{
@@ -1151,7 +1150,7 @@ function SearchPersonQuickSheet({ targetUid, repository, state, onOpenChat, onDi
   const isVerified = Boolean(profile?.verified || profile?.badge);
   const isContact = Boolean(state.contacts?.[targetUid]);
   const hasIncoming = Boolean(state.incomingRequests?.[targetUid]);
-  const isRequested = Boolean(state.sentRequests?.[targetUid]);
+  const isRequested = Boolean(typeof state.sentRequests?.has === 'function' ? state.sentRequests.has(targetUid) : state.sentRequests?.[targetUid]);
 
   return (
     <OrbiaSheetModal onDismiss={onDismiss}>
@@ -1287,8 +1286,8 @@ function AppleMessagesConversationRow({
     else setOffsetX(0);
   };
 
-  const previewText = OrbiaPreviewFormatter.cleanPreviewText(entry?.lastMsg || '');
-  const timeText = formatListTimestamp(entry?.lastTime || 0);
+  const previewText = OrbiaPreviewFormatter.cleanPreviewText(entry?.last || entry?.lastMsg || '');
+  const timeText = formatListTimestamp(entry?.ts || entry?.lastTime || 0);
 
   return (
     <div style={{ position: 'relative', width: '100%', overflow: 'hidden', background: 'var(--bg)' }}>
@@ -1649,7 +1648,11 @@ function ExpandedMessagesSearchOverlay({
   useEffect(() => {
     let active = true;
     if (normalized.length >= 2) {
-      repository.searchExactUsername(normalized).then((uid) => {
+      repository.searchExactUsername(normalized).then((res) => {
+        const uid =
+          typeof res === 'string'
+            ? res
+            : res?.uid || res?.users?.[0]?.uid || null;
         if (active) setExactMatchUid(uid && uid !== myUid ? uid : null);
       });
     } else {

@@ -1071,12 +1071,29 @@ export function SettingsSheet({
   onDismiss
 }) {
   const myUid = state.currentUser?.uid || '';
-  const myName = state.currentUser?.name || 'Orbia User';
-  const myUsername = state.currentUser?.username || '';
-  const myEmail = state.currentUser?.email || '';
-  const myPhoto = state.photos[myUid];
-  const myVerified = !!(state.currentUser?.verified || state.currentUser?.badge);
-  const defaultWallpaper = state.chatWallpapers['default'] || 'aurora';
+  const myUserRecord = state.users?.[myUid] || {};
+  const myName =
+    state.currentUser?.name ||
+    myUserRecord.name ||
+    state.currentUser?.displayName ||
+    'Stealth User';
+  const myUsername =
+    state.currentUser?.username ||
+    myUserRecord.username ||
+    myUserRecord.un ||
+    '';
+  const myEmail =
+    state.currentUser?.email ||
+    myUserRecord.email ||
+    '';
+  const myPhoto = state.photos?.[myUid] || state.currentUser?.photoDataUrl || null;
+  const myVerified = Boolean(
+    state.currentUser?.verified ||
+      state.currentUser?.badge ||
+      myUserRecord.verified ||
+      myUserRecord.badge
+  );
+  const defaultWallpaper = state.chatWallpapers?.['default'] || 'aurora';
 
   const [showEditProfileModal, setShowEditProfileModal] = useState(false);
   const [showPhotoActionSheet, setShowPhotoActionSheet] = useState(false);
@@ -1342,6 +1359,59 @@ export function SettingsSheet({
                     </div>
                   );
                 })}
+                {/* Custom Photo Wallpaper Option (SettingsSheet.kt L409-L445) */}
+                {(() => {
+                  const isCustomSelected = defaultWallpaper.startsWith('data:image');
+                  return (
+                    <div
+                      onClick={() => {
+                        OrbiaHaptics.lightTick();
+                        onPickProfilePhoto?.((dataUrl) => {
+                          if (dataUrl) repository.setChatWallpaper('default', dataUrl);
+                        });
+                      }}
+                      style={{
+                        display: 'flex',
+                        flexDirection: 'column',
+                        alignItems: 'center',
+                        cursor: 'pointer',
+                        flexShrink: 0
+                      }}
+                    >
+                      <div
+                        style={{
+                          width: '54px',
+                          height: '72px',
+                          borderRadius: '12px',
+                          overflow: 'hidden',
+                          position: 'relative',
+                          background: 'var(--raised-surface)',
+                          border: isCustomSelected
+                            ? '2px solid var(--accent)'
+                            : '0.5px solid var(--separator)',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center'
+                        }}
+                      >
+                        {isCustomSelected ? (
+                          <OrbiaChatWallpaper wallpaperId={defaultWallpaper} />
+                        ) : (
+                          <OrbiaIcon name="Camera" size={22} color="var(--text-secondary)" />
+                        )}
+                      </div>
+                      <span
+                        className="orbia-caption"
+                        style={{
+                          marginTop: '4px',
+                          color: isCustomSelected ? 'var(--accent)' : 'var(--text-secondary)'
+                        }}
+                      >
+                        Photo
+                      </span>
+                    </div>
+                  );
+                })()}
               </div>
             </>
           )}
@@ -1718,7 +1788,7 @@ export function SettingsSheet({
 
       {showSignOutConfirm && (
         <OrbiaActionSheet
-          title="Sign Out of Orbia?"
+          title="Sign Out of Stealth?"
           message="You can sign back in anytime with your email or @username."
           actions={[
             {
@@ -2983,6 +3053,13 @@ export function ReportSheet({ targetType, targetId, peerUid, repository, state, 
   );
 }
 
+function hasUidInCollection(collection, uid) {
+  if (!collection || !uid) return false;
+  if (typeof collection.has === 'function') return collection.has(uid);
+  if (Array.isArray(collection)) return collection.includes(uid);
+  return Boolean(collection[uid]);
+}
+
 export function AdminPanelScreen({ repository, state, onClose }) {
   const [routeStack, setRouteStack] = useState([{ type: 'Home' }]);
   const [showAppUpdatePublisher, setShowAppUpdatePublisher] = useState(false);
@@ -2991,6 +3068,12 @@ export function AdminPanelScreen({ repository, state, onClose }) {
     repository.watchAllUsersForAdmin();
     repository.loadAdminReportsInbox();
   }, []);
+
+  useEffect(() => {
+    Object.keys(state.users || {}).forEach((u) => {
+      repository.watchUser(u);
+    });
+  }, [state.users]);
 
   const currentRoute = routeStack[routeStack.length - 1];
   const popAdminRoute = () => {
@@ -3064,8 +3147,8 @@ function AdminHomeScreen({
           (u.username || '').toLowerCase().includes(q) ||
           (u.email || '').toLowerCase().includes(q);
         const isUserAdmin =
-          state.adminUids?.has(u.uid) || (u.email || '').toLowerCase() === 'admin@cognito.app';
-        const isUserDisabled = state.disabledUids?.has(u.uid);
+          hasUidInCollection(state.adminUids, u.uid) || (u.email || '').toLowerCase() === 'admin@cognito.app';
+        const isUserDisabled = hasUidInCollection(state.disabledUids, u.uid);
         const matchesPill =
           activeFilter === 'Verified'
             ? !!(u.verified || u.badge)
@@ -3217,8 +3300,8 @@ function AdminHomeScreen({
           ) : (
             filteredUsers.map((user, idx) => {
               const isUserAdmin =
-                state.adminUids?.has(user.uid) || (user.email || '').toLowerCase() === 'admin@cognito.app';
-              const isUserDisabled = state.disabledUids?.has(user.uid);
+                hasUidInCollection(state.adminUids, user.uid) || (user.email || '').toLowerCase() === 'admin@cognito.app';
+              const isUserDisabled = hasUidInCollection(state.disabledUids, user.uid);
               const isUserReported = reportedUserSet.has(user.uid);
 
               return (
@@ -3253,7 +3336,7 @@ function AdminHomeScreen({
                             whiteSpace: 'nowrap'
                           }}
                         >
-                          {user.name || 'Orbia User'}
+                          {user.name || 'Stealth User'}
                         </span>
                         {(user.verified || user.badge) && (
                           <span style={{ marginLeft: '4px', display: 'flex' }}>
@@ -3302,8 +3385,8 @@ function AdminUserDetailScreen({ targetUid, repository, state, onBack }) {
   const user = state.users[targetUid] || { uid: targetUid, name: repository.displayNameOf(targetUid) };
   const isVerified = !!(user.verified || user.badge);
   const isUserAdmin =
-    state.adminUids?.has(targetUid) || (user.email || '').toLowerCase() === 'admin@cognito.app';
-  const isDisabled = state.disabledUids?.has(targetUid);
+    hasUidInCollection(state.adminUids, targetUid) || (user.email || '').toLowerCase() === 'admin@cognito.app';
+  const isDisabled = hasUidInCollection(state.disabledUids, targetUid);
   const userReports = (state.adminReports || []).filter(
     (r) => r.peerUid === targetUid || r.targetId === targetUid
   );
@@ -3354,7 +3437,7 @@ function AdminUserDetailScreen({ targetUid, repository, state, onBack }) {
           />
           <div style={{ height: '12px' }} />
           <div style={{ display: 'flex', alignItems: 'center' }}>
-            <span className="orbia-title">{user.name || 'Orbia User'}</span>
+            <span className="orbia-title">{user.name || 'Stealth User'}</span>
             {isVerified && (
               <span style={{ marginLeft: '6px', display: 'flex' }}>
                 <OrbiaVerifiedBadge size={18} />
