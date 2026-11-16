@@ -364,19 +364,9 @@ export function NewMessageSheet({
 
   useEffect(() => {
     const clean = toQuery.trim().replace(/^@/, '');
-    if (clean.length >= 2) {
+    if (clean.length >= 3) {
       repository.searchExactUsername(clean).then((res) => {
-        if (!res) {
-          setExactMatches([]);
-        } else if (typeof res === 'string') {
-          setExactMatches([{ uid: res, ...(state.users?.[res] || {}) }]);
-        } else if (Array.isArray(res.users)) {
-          setExactMatches(res.users);
-        } else if (res.uid) {
-          setExactMatches([{ uid: res.uid, ...(state.users?.[res.uid] || {}) }]);
-        } else {
-          setExactMatches([]);
-        }
+        setExactMatches(Array.isArray(res?.users) ? res.users : []);
       });
     } else {
       setExactMatches([]);
@@ -422,13 +412,14 @@ export function NewMessageSheet({
         memberUids: selectedUids
       });
       if (res.ok) {
+        const createdGid = res.gid || res.groupId;
         if (messageText.trim()) {
           OrbiaSounds.playSentSwoosh();
-          await repository.sendMessage(res.gid, messageText);
+          await repository.sendMessage(createdGid, messageText);
         }
         setIsSending(false);
         onDismiss();
-        onOpenConversation(res.gid);
+        onOpenConversation(createdGid);
       } else {
         setIsSending(false);
         setErrorMessage(res.error || 'Could not create group.');
@@ -678,7 +669,7 @@ export function NameDropScreen({
   const myUid = state.currentUser?.uid || '';
   const nearbyPeers = useMemo(() => {
     return Object.values(state.nfcRadarPeers || {})
-      .filter((p) => p && p.uid && p.uid !== myUid)
+      .filter((p) => p.uid && p.uid !== myUid)
       .slice(0, 6);
   }, [state.nfcRadarPeers, myUid]);
 
@@ -707,7 +698,7 @@ export function NameDropScreen({
     if (targetingMe && selectedPeerUid !== targetingMe.uid) {
       triggerWaveForPeer(targetingMe.uid);
     }
-  }, [nearbyPeers, myUid, selectedPeerUid]);
+  }, [nearbyPeers, myUid]);
 
   useEffect(() => {
     repository.startNfcRadarPresence();
@@ -716,22 +707,16 @@ export function NameDropScreen({
     };
   }, []);
 
-  const myHandle = state.currentUser?.username
-    ? `@${state.currentUser.username}`
-    : state.currentUser?.name || state.currentUser?.displayName || '';
+  const hasWebNfc = typeof window !== 'undefined' && ('NDEFReader' in window || !!window.CognitoAndroid);
+  const myHandle = state.currentUser?.username ? `@${state.currentUser.username}` : state.currentUser?.name || '';
 
-  const discoveredPeerProfile = selectedPeerUid ? state.users?.[selectedPeerUid] : null;
-  const radarFallback = selectedPeerUid ? state.nfcRadarPeers?.[selectedPeerUid] : null;
-  const peerName = discoveredPeerProfile?.name || radarFallback?.name || 'Stealth User';
+  const discoveredPeerProfile = selectedPeerUid ? state.users[selectedPeerUid] : null;
+  const radarFallback = selectedPeerUid ? state.nfcRadarPeers[selectedPeerUid] : null;
+  const peerName = discoveredPeerProfile?.name || radarFallback?.name || 'Orbia User';
   const peerUsername = discoveredPeerProfile?.username || radarFallback?.username || '';
-  const isContact = Boolean(selectedPeerUid && state.contacts?.[selectedPeerUid]);
-  const isRequested = Boolean(
-    selectedPeerUid &&
-      (typeof state.sentRequests?.has === 'function'
-        ? state.sentRequests.has(selectedPeerUid)
-        : state.sentRequests?.[selectedPeerUid])
-  );
-  const hasIncomingReq = Boolean(selectedPeerUid && state.incomingRequests?.[selectedPeerUid]);
+  const isContact = selectedPeerUid && !!state.contacts[selectedPeerUid];
+  const isRequested = Boolean(selectedPeerUid && (typeof state.sentRequests?.has === 'function' ? state.sentRequests.has(selectedPeerUid) : state.sentRequests?.[selectedPeerUid]));
+  const hasIncomingReq = selectedPeerUid && !!state.incomingRequests[selectedPeerUid];
 
   return (
     <div
@@ -753,54 +738,31 @@ export function NameDropScreen({
           style={{
             position: 'absolute',
             inset: 0,
-            background:
-              'radial-gradient(circle at 50% 45%, rgba(10,132,255,0.45), rgba(94,92,230,0.22), transparent 70%)',
+            background: 'radial-gradient(circle at 50% 45%, rgba(10,132,255,0.45), rgba(94,92,230,0.22), transparent 70%)',
             pointerEvents: 'none',
             zIndex: 1
           }}
         />
       )}
 
-      {/* 1. Top Section (NameDropScreen.kt L224-L280: 36dp Clear glass close button at TopEnd + 20dp top padded centered header) */}
-      <div
-        style={{
-          width: '100%',
-          padding: '16px 16px 0 16px',
-          position: 'relative',
-          zIndex: 2
-        }}
-      >
-        <button
-          type="button"
-          aria-label="Close"
-          onClick={() => {
-            OrbiaHaptics.lightTick();
-            onDismiss();
-          }}
-          className="stealth-glass-clear"
-          style={{
-            position: 'absolute',
-            top: '16px',
-            right: '16px',
-            width: '36px',
-            height: '36px',
-            borderRadius: '50%',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            cursor: 'pointer'
-          }}
-        >
-          <OrbiaIcon name="Xmark" size={16} color="#FFFFFF" />
-        </button>
-
+      {/* 1. Top Section (36dp glass close button in top-right + centered NFC icon & title) */}
+      <div style={{ width: '100%', padding: '16px 16px 0 16px', position: 'relative', zIndex: 2 }}>
+        <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+          <OrbiaGlassCircleButton
+            icon="Xmark"
+            contentDescription="Close"
+            size={36}
+            iconSize={16}
+            tint="#FFFFFF"
+            onClick={onDismiss}
+          />
+        </div>
         <div
           style={{
-            width: '100%',
-            paddingTop: '20px',
             display: 'flex',
             flexDirection: 'column',
-            alignItems: 'center'
+            alignItems: 'center',
+            marginTop: '-16px'
           }}
         >
           <OrbiaIcon name="NfcWaves" size={28} color="#0A84FF" />
@@ -818,12 +780,12 @@ export function NameDropScreen({
               maxWidth: '380px'
             }}
           >
-            Hold the top of your phone near another Stealth user
+            Hold the top of your phone near another Orbia user
           </div>
         </div>
       </div>
 
-      {/* 2. Middle Radar Section (NameDropScreen.kt L285-L466: 280dp radar Box with 3 guide circles at 70/105/140dp + 2 animated pulse rings + 84dp Avatar) */}
+      {/* 2. Middle Radar Section (280dp radar Box with 3 guide circles at 70/105/140dp + 2 animated pulse rings + 84dp Avatar) */}
       <div
         style={{
           flex: 1,
@@ -835,17 +797,8 @@ export function NameDropScreen({
           zIndex: 2
         }}
       >
-        <div
-          style={{
-            position: 'relative',
-            width: '280px',
-            height: '280px',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center'
-          }}
-        >
-          {/* 3 static guide circles: radii 70dp (140px), 105dp (210px), 140dp (280px) */}
+        <div style={{ position: 'relative', width: '280px', height: '280px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+          {/* 3 static guide circles: 70dp (140px), 105dp (210px), 140dp (280px) */}
           {[140, 210, 280].map((diam) => (
             <div
               key={diam}
@@ -863,7 +816,7 @@ export function NameDropScreen({
             />
           ))}
 
-          {/* 2 animated pulse rings expanding from 46dp (92px) to 140dp (280px) over 2.4s */}
+          {/* 2 animated pulse rings expanding from 46dp to 140dp over 2.4s */}
           {[0, 1.2].map((delaySec) => (
             <div
               key={delaySec}
@@ -873,7 +826,6 @@ export function NameDropScreen({
                 top: '50%',
                 width: '280px',
                 height: '280px',
-                transform: 'translate(-50%, -50%) scale(0.32857)',
                 borderRadius: '50%',
                 border: '1.5px solid #0A84FF',
                 animation: `orbiaRadarRingExpand 2.4s cubic-bezier(0.0, 0.0, 0.2, 1) ${delaySec}s infinite`,
@@ -882,7 +834,7 @@ export function NameDropScreen({
             />
           ))}
 
-          {/* My 84dp avatar at exact center of the radar rings */}
+          {/* My 84dp avatar at exact center */}
           <div
             style={{
               width: '84px',
@@ -893,21 +845,20 @@ export function NameDropScreen({
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
-              overflow: 'hidden',
               zIndex: 3
             }}
           >
             <OrbiaAvatar
-              name={state.currentUser?.name || state.currentUser?.displayName || 'Me'}
-              photoDataUrl={state.photos?.[myUid]}
-              size={84}
+              name={state.currentUser?.name || 'Me'}
+              photoDataUrl={state.photos[myUid]}
+              size={80}
               isOnline={false}
             />
           </div>
 
           {/* Nearby users placed along the 105dp middle guide circle */}
           {nearbyPeers.map((peerEntry, index) => {
-            const pProf = state.users?.[peerEntry.uid];
+            const pProf = state.users[peerEntry.uid];
             const pName = pProf?.name || peerEntry.name || 'User';
             const pUn = pProf?.username || peerEntry.username || '';
             const angleDeg = -90 + (360 / Math.max(1, nearbyPeers.length)) * index;
@@ -941,16 +892,13 @@ export function NameDropScreen({
                     height: '44px',
                     borderRadius: '50%',
                     border: '1.5px solid #0A84FF',
-                    overflow: 'hidden',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center'
+                    overflow: 'hidden'
                   }}
                 >
                   <OrbiaAvatar
                     name={pName}
-                    photoDataUrl={state.photos?.[peerEntry.uid]}
-                    size={44}
+                    photoDataUrl={state.photos[peerEntry.uid]}
+                    size={41}
                     isOnline={true}
                   />
                 </div>
@@ -972,18 +920,17 @@ export function NameDropScreen({
             );
           })}
 
-          {/* Fixed downward offset (168dp from center) so @username + Searching... never shift avatar center */}
+          {/* Fixed downward offset below outer ring so avatar center never shifts */}
           <div
             style={{
               position: 'absolute',
               left: '50%',
-              top: '50%',
-              transform: 'translate(-50%, calc(-50% + 168px))',
+              top: 'calc(50% + 160px)',
+              transform: 'translateX(-50%)',
               display: 'flex',
               flexDirection: 'column',
               alignItems: 'center',
-              width: '260px',
-              pointerEvents: 'none'
+              width: '260px'
             }}
           >
             {myHandle && (
@@ -992,18 +939,41 @@ export function NameDropScreen({
               </div>
             )}
             <div className="orbia-footnote" style={{ color: '#8E8E93', marginTop: '2px' }}>
-              {nearbyPeers.length === 0
-                ? 'Searching...'
-                : `${nearbyPeers.length} nearby — tap to connect`}
+              {nearbyPeers.length === 0 ? 'Searching...' : `${nearbyPeers.length} nearby — tap to connect`}
             </div>
           </div>
         </div>
       </div>
 
-      {/* 3. Bottom Spacer (NameDropScreen.kt L474: Spacer(modifier = Modifier.height(28.dp))) */}
-      <div style={{ height: '28px', flexShrink: 0 }} />
+      {/* 3. Bottom NFC Status Card */}
+      {!hasWebNfc ? (
+        <div style={{ width: '100%', padding: '0 16px 16px 16px', maxWidth: '520px', zIndex: 2 }}>
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              background: 'rgba(28, 28, 30, 0.92)',
+              borderRadius: '16px',
+              border: '0.5px solid rgba(255, 255, 255, 0.10)',
+              padding: '14px'
+            }}
+          >
+            <OrbiaIcon name="NfcWaves" size={20} color="#8E8E93" />
+            <div style={{ marginLeft: '12px', flex: 1 }}>
+              <div className="orbia-subhead-medium" style={{ fontWeight: 600, color: '#FFFFFF' }}>
+                This device has no NFC
+              </div>
+              <div className="orbia-footnote" style={{ color: '#8E8E93', marginTop: '2px' }}>
+                Nearby discovery still works while this screen is open
+              </div>
+            </div>
+          </div>
+        </div>
+      ) : (
+        <div style={{ height: '24px' }} />
+      )}
 
-      {/* 4. Discovered Contact Card sliding in from top (NameDropScreen.kt L479-L633) */}
+      {/* Discovered Contact Card sliding in from top */}
       {selectedPeerUid && (
         <div
           style={{
@@ -1013,12 +983,11 @@ export function NameDropScreen({
             right: '20px',
             maxWidth: '440px',
             margin: '0 auto',
-            zIndex: 10,
-            animation: 'orbiaFadeIn 220ms cubic-bezier(0.22, 1, 0.36, 1)'
+            zIndex: 10
           }}
         >
           <div
-            className="stealth-glass-clear"
+            className="orbia-glass-surface"
             style={{
               borderRadius: '28px',
               padding: '22px',
@@ -1028,28 +997,19 @@ export function NameDropScreen({
             }}
           >
             <div style={{ width: '100%', display: 'flex', justifyContent: 'flex-end' }}>
-              <button
-                type="button"
-                aria-label="Close Card"
+              <OrbiaGlassCircleButton
+                icon="Xmark"
+                contentDescription="Close Card"
+                size={30}
+                iconSize={13}
+                tint="var(--text-secondary)"
                 onClick={() => setSelectedPeerUid(null)}
-                className="stealth-glass-clear"
-                style={{
-                  width: '30px',
-                  height: '30px',
-                  borderRadius: '50%',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  cursor: 'pointer'
-                }}
-              >
-                <OrbiaIcon name="Xmark" size={13} color="var(--text-secondary)" />
-              </button>
+              />
             </div>
 
             <OrbiaAvatar
               name={peerName}
-              photoDataUrl={state.photos?.[selectedPeerUid]}
+              photoDataUrl={state.photos[selectedPeerUid]}
               size={80}
               isOnline={repository.isUserOnline(selectedPeerUid)}
             />
@@ -1150,14 +1110,19 @@ export function StatusStoryViewerModal({
 }) {
   const myUid = state.currentUser?.uid || '';
   const isMine = ownerUid === myUid;
+  const rawBucket = state.statuses?.[ownerUid];
   const stories = useMemo(() => {
-    const raw = state.statuses?.[ownerUid];
-    if (!raw) return [];
-    const arr = Array.isArray(raw) ? raw : Object.values(raw);
+    const arr = Array.isArray(rawBucket) ? rawBucket : Object.values(rawBucket || {});
     return arr
-      .filter((s) => s && typeof s === 'object')
+      .filter(Boolean)
+      .map((s) => ({
+        ...s,
+        mediaDataUrl: s.mediaDataUrl || s.photo || null,
+        bgColor: s.bgColor || s.bg || '#0A84FF',
+        viewers: s.viewers || s.views || {}
+      }))
       .sort((a, b) => Number(a.ts || 0) - Number(b.ts || 0));
-  }, [state.statuses, ownerUid]);
+  }, [rawBucket]);
 
   const [currentIndex, setCurrentIndex] = useState(0);
   const [progress, setProgress] = useState(0);
@@ -1203,10 +1168,10 @@ export function StatusStoryViewerModal({
     return () => clearInterval(timer);
   }, [activeStory?.id, isPaused, showViewersSheet, replyText, safeIndex, stories.length]);
 
-  const bgColor = activeStory?.bgColor || activeStory?.bg || '#0A84FF';
+  const bgColor = activeStory?.bgColor || '#0A84FF';
   const authorName = isMine ? 'My Status' : repository.displayNameOf(ownerUid);
   const isVerified = !!(state.users[ownerUid]?.verified || state.users[ownerUid]?.badge);
-  const viewerEntries = Object.entries(activeStory?.viewers || activeStory?.views || {}).sort((a, b) => b[1] - a[1]);
+  const viewerEntries = Object.entries(activeStory?.viewers || {}).sort((a, b) => b[1] - a[1]);
 
   return (
     <div
@@ -1238,7 +1203,7 @@ export function StatusStoryViewerModal({
       {/* Story Photo & Caption */}
       {activeStory.mediaDataUrl && (
         <img
-          src={activeStory.mediaDataUrl || activeStory.photo}
+          src={activeStory.mediaDataUrl}
           alt="Story"
           style={{
             position: 'absolute',
@@ -2093,15 +2058,22 @@ export function MessageActionsOverlay({
 
         {/* 2. Lifted Message Bubble Preview */}
         <div
+          className="orbia-chat-bubble"
           style={{
             transform: 'scale(1.03)',
             maxWidth: '285px',
+            width: 'fit-content',
+            minWidth: '38px',
             borderRadius: '20px',
             background: isMine
               ? 'linear-gradient(180deg, var(--my-bubble-top) 0%, var(--my-bubble-bottom) 100%)'
               : 'var(--received-bubble)',
             color: isMine ? 'var(--my-bubble-text)' : 'var(--received-bubble-text)',
-            padding: '9px 14px'
+            padding: '9px 14px',
+            whiteSpace: 'pre-wrap',
+            overflowWrap: 'break-word',
+            wordBreak: 'normal',
+            writingMode: 'horizontal-tb'
           }}
         >
           {message.th && (
@@ -2479,8 +2451,13 @@ export function TapbackReactorsSheet({ message, myUid, repository, state, onTogg
 
 export function MessageEditHistorySheet({ message, cleanCurrentText, isMine, onDismiss }) {
   const previousEdits = useMemo(() => {
-    return [...(message.edits || [])].sort((a, b) => a.ts - b.ts);
-  }, [message.edits]);
+    const raw = Array.isArray(message.edits)
+      ? message.edits
+      : message.editHistory
+      ? Object.values(message.editHistory)
+      : [];
+    return [...raw].sort((a, b) => Number(a.ts || 0) - Number(b.ts || 0));
+  }, [message.edits, message.editHistory]);
 
   return (
     <OrbiaSheetModal onDismiss={onDismiss}>

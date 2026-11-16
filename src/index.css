@@ -526,56 +526,27 @@ button {
   to { transform: translateY(0); }
 }
 
-/* ── Radar, Call Ring, Typing & Composer Animations ── */
-@keyframes orbiaRadarRingExpand {
-  0% {
-    transform: translate(-50%, -50%) scale(0.32857);
-    opacity: 0.50;
-  }
-  100% {
-    transform: translate(-50%, -50%) scale(1);
-    opacity: 0;
-  }
+
+/* ── Horizontal iOS 26/27 Chat Bubble Safeguards ── */
+.orbia-bubble-wrap {
+  max-width: min(75%, 420px);
+  width: fit-content;
+  min-width: 38px;
 }
 
-@keyframes orbiaBreathScale {
-  0% {
-    transform: scale(1);
-  }
-  100% {
-    transform: scale(1.04);
-  }
+.orbia-chat-bubble {
+  display: inline-block;
+  width: fit-content;
+  max-width: 100%;
+  min-width: 38px;
+  writing-mode: horizontal-tb !important;
+  text-orientation: mixed;
 }
 
-@keyframes orbiaOutgoingCallRing {
-  0% {
-    transform: scale(1);
-    opacity: 0.45;
-  }
-  100% {
-    transform: scale(1.42);
-    opacity: 0;
-  }
-}
-
-@keyframes orbiaTypingPulse {
-  0%, 60%, 100% {
-    transform: translateY(0);
-    opacity: 0.45;
-  }
-  30% {
-    transform: translateY(-4px);
-    opacity: 1;
-  }
-}
-
-@keyframes stealthPlusPop {
-  from {
-    transform: scale(0.86) translateY(8px);
-    opacity: 0;
-  }
-  to {
-    transform: scale(1) translateY(0);
-    opacity: 1;
-  }
+.orbia-bubble-text {
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  word-break: normal !important;
+  writing-mode: horizontal-tb !important;
+  text-align: left;
 }

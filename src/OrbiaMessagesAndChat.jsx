@@ -110,7 +110,8 @@ export function MessagesListScreen({
 
   const isUnreadEntry = (peerId, entry) => {
     if (!entry) return false;
-    if (entry.manualUnread || Number(entry.unread || 0) > 0) return true;
+    if (entry.manualUnread) return true;
+    if (typeof entry.unread === 'number' && entry.unread > 0) return true;
     const myRead = Number(
       state.readReceipts?.[OrbiaConstants.chatId(myUid, peerId)]?.[myUid] ||
         entry.readTs ||
@@ -138,7 +139,7 @@ export function MessagesListScreen({
         isGroup,
         isUnread,
         isPinned,
-        pinIndex: pinIndex === -1 ? 500 : pinIndex,
+        pinIndex: pinIndex === -1 ? (entry.pinned ? 500 : 999) : pinIndex,
         lastTime: Number(entry.ts || entry.lastTime || 0)
       });
     }
@@ -175,7 +176,7 @@ export function MessagesListScreen({
   const showUpdateBanner =
     updateInfo &&
     updateInfo.versionName &&
-    !(updateInfo.forceUpdate || updateInfo.force) &&
+    !updateInfo.forceUpdate &&
     dismissedUpdateVer !== updateInfo.versionName;
 
   const incomingRequestCount = Object.keys(state.incomingRequests || {}).length;
@@ -291,9 +292,9 @@ export function MessagesListScreen({
                   </div>
                 ) : null}
               </div>
-              {(updateInfo.downloadUrl || updateInfo.apkUrl) ? (
+              {updateInfo.downloadUrl ? (
                 <a
-                  href={updateInfo.downloadUrl || updateInfo.apkUrl}
+                  href={updateInfo.downloadUrl}
                   target="_blank"
                   rel="noopener noreferrer"
                   style={{
@@ -1150,7 +1151,7 @@ function SearchPersonQuickSheet({ targetUid, repository, state, onOpenChat, onDi
   const isVerified = Boolean(profile?.verified || profile?.badge);
   const isContact = Boolean(state.contacts?.[targetUid]);
   const hasIncoming = Boolean(state.incomingRequests?.[targetUid]);
-  const isRequested = Boolean(typeof state.sentRequests?.has === 'function' ? state.sentRequests.has(targetUid) : state.sentRequests?.[targetUid]);
+  const isRequested = Boolean(state.sentRequests?.[targetUid]);
 
   return (
     <OrbiaSheetModal onDismiss={onDismiss}>
@@ -1286,8 +1287,8 @@ function AppleMessagesConversationRow({
     else setOffsetX(0);
   };
 
-  const previewText = OrbiaPreviewFormatter.cleanPreviewText(entry?.last || entry?.lastMsg || '');
-  const timeText = formatListTimestamp(entry?.ts || entry?.lastTime || 0);
+  const previewText = OrbiaPreviewFormatter.cleanPreviewText(entry?.last ?? entry?.lastMsg ?? '');
+  const timeText = formatListTimestamp(Number(entry?.ts || entry?.lastTime || 0));
 
   return (
     <div style={{ position: 'relative', width: '100%', overflow: 'hidden', background: 'var(--bg)' }}>
@@ -1643,20 +1644,21 @@ function ExpandedMessagesSearchOverlay({
 }) {
   const myUid = state.currentUser?.uid || '';
   const [exactMatchUid, setExactMatchUid] = useState(null);
+  const [exactMatchGroups, setExactMatchGroups] = useState([]);
   const normalized = query.trim().replace(/^@/, '').toLowerCase();
 
   useEffect(() => {
     let active = true;
     if (normalized.length >= 2) {
       repository.searchExactUsername(normalized).then((res) => {
-        const uid =
-          typeof res === 'string'
-            ? res
-            : res?.uid || res?.users?.[0]?.uid || null;
-        if (active) setExactMatchUid(uid && uid !== myUid ? uid : null);
+        if (!active) return;
+        const foundUid = typeof res === 'string' ? res : res?.uid || res?.users?.[0]?.uid || null;
+        setExactMatchUid(foundUid && foundUid !== myUid ? foundUid : null);
+        setExactMatchGroups(Array.isArray(res?.groups) ? res.groups : []);
       });
     } else {
       setExactMatchUid(null);
+      setExactMatchGroups([]);
     }
     return () => {
       active = false;
@@ -1897,7 +1899,7 @@ function ConversationLongPressMenuOverlay({
   onDelete
 }) {
   const { entry, title, photoUrl, isGroup, isVerified, isOnline, isUnread, isPinned } = item;
-  const preview = OrbiaPreviewFormatter.cleanPreviewText(entry?.lastMsg || '');
+  const preview = OrbiaPreviewFormatter.cleanPreviewText(entry?.last ?? entry?.lastMsg ?? '');
 
   const actions = [
     { label: isPinned ? 'Unpin' : 'Pin', icon: 'Pin', onClick: onTogglePin },
@@ -2102,20 +2104,21 @@ export function ConversationScreen({
 
   const visibleMessages = useMemo(() => {
     return (state.activeChatMessages || []).filter(
-      (m) => m && !m.unsent && !m.deletedBy?.[myUid]
+      (m) => m && !m.del && !m.unsent && !m.deletedBy?.[myUid]
     );
   }, [state.activeChatMessages, myUid]);
 
   const myLastMessageKey = useMemo(() => {
     for (let i = visibleMessages.length - 1; i >= 0; i--) {
-      if (visibleMessages[i].sender === myUid) return visibleMessages[i].key;
+      const mSender = visibleMessages[i].uid || visibleMessages[i].sender;
+      if (mSender === myUid) return visibleMessages[i].key;
     }
     return null;
   }, [visibleMessages, myUid]);
 
   const pinnedMessage = useMemo(
-    () => visibleMessages.find((m) => m.pinned),
-    [visibleMessages]
+    () => state.activePinnedMessage || visibleMessages.find((m) => m.pinned),
+    [state.activePinnedMessage, visibleMessages]
   );
 
   // Other unread chats count for top-left capsule
@@ -2123,14 +2126,20 @@ export function ConversationScreen({
     let count = 0;
     for (const [pId, entry] of Object.entries(state.userChats || {})) {
       if (pId === peerId || !entry || state.blocked?.[pId]) continue;
+      if (typeof entry.unread === 'number' && entry.unread > 0) {
+        count += entry.unread;
+        continue;
+      }
       const myRead = Number(
         state.readReceipts?.[OrbiaConstants.chatId(myUid, pId)]?.[myUid] ||
           entry.readTs ||
           0
       );
+      const lastFrom = entry.from || entry.lastSender || '';
+      const lastTs = Number(entry.ts || entry.lastTime || 0);
       if (
         entry.manualUnread ||
-        (entry.lastSender && entry.lastSender !== myUid && Number(entry.lastTime || 0) > myRead)
+        (lastFrom && lastFrom !== myUid && lastTs > myRead)
       ) {
         count++;
       }
@@ -2564,17 +2573,21 @@ export function ConversationScreen({
           const prevTs = Number(prev?.timestamp || prev?.ts || 0);
           const nextTs = Number(next?.timestamp || next?.ts || 0);
 
+          const msgSender = msg.uid || msg.sender || '';
+          const prevSender = prev ? (prev.uid || prev.sender || '') : '';
+          const nextSender = next ? (next.uid || next.sender || '') : '';
+
           const showTimeHeader = !prev || Math.abs(ts - prevTs) > 3600000;
-          const sameSenderPrev = prev && prev.sender === msg.sender && Math.abs(ts - prevTs) <= 3600000;
-          const sameSenderNext = next && next.sender === msg.sender && Math.abs(nextTs - ts) <= 3600000;
+          const sameSenderPrev = Boolean(prev && prevSender === msgSender && Math.abs(ts - prevTs) <= 3600000);
+          const sameSenderNext = Boolean(next && nextSender === msgSender && Math.abs(nextTs - ts) <= 3600000);
 
           const isFirstInGroup = !sameSenderPrev;
           const isLastInGroup = !sameSenderNext;
-          const isMine = msg.sender === myUid;
+          const isMine = msgSender === myUid;
           const isUnsending = unsendingKeys.has(msg.key);
 
-          const senderName = repository.displayNameOf(msg.sender);
-          const senderPhoto = state.photos?.[msg.sender];
+          const senderName = repository.displayNameOf(msgSender);
+          const senderPhoto = state.photos?.[msgSender];
           const { dayPart, timePart } = formatChatDayHeader(ts);
 
           return (
@@ -2950,7 +2963,7 @@ export function ConversationScreen({
                 <div className="orbia-caption-semibold" style={{ color: 'var(--accent)' }}>
                   {editingMessage
                     ? 'Editing'
-                    : repository.displayNameOf(replyTarget.sender)}
+                    : repository.displayNameOf(replyTarget.uid || replyTarget.sender)}
                 </div>
                 <div
                   className="orbia-footnote"
@@ -3198,17 +3211,17 @@ export function ConversationScreen({
         <MessageActionsOverlay
           message={activeMessageMenu}
           displayCleanText={OrbiaPreviewFormatter.cleanPreviewText(activeMessageMenu.text)}
-          isMine={activeMessageMenu.sender === myUid}
+          isMine={(activeMessageMenu.uid || activeMessageMenu.sender) === myUid}
           isPinned={Boolean(activeMessageMenu.pinned)}
           myCurrentReaction={activeMessageMenu.reactions?.[myUid] || null}
           canEdit={
-            activeMessageMenu.sender === myUid &&
+            (activeMessageMenu.uid || activeMessageMenu.sender) === myUid &&
             repository.nowServerMs() -
               Number(activeMessageMenu.timestamp || activeMessageMenu.ts || 0) <=
               OrbiaConstants.EDIT_WINDOW_MS
           }
           canUndoSend={
-            activeMessageMenu.sender === myUid &&
+            (activeMessageMenu.uid || activeMessageMenu.sender) === myUid &&
             repository.nowServerMs() -
               Number(activeMessageMenu.timestamp || activeMessageMenu.ts || 0) <=
               OrbiaConstants.UNSEND_WINDOW_MS
@@ -3249,8 +3262,8 @@ export function ConversationScreen({
               : null
           }
           onReport={
-            activeMessageMenu.sender !== myUid
-              ? () => onOpenReport('message', activeMessageMenu.key, activeMessageMenu.sender)
+            (activeMessageMenu.uid || activeMessageMenu.sender) !== myUid
+              ? () => onOpenReport('message', activeMessageMenu.key, activeMessageMenu.uid || activeMessageMenu.sender)
               : null
           }
           onSelectMore={() => {
@@ -3327,7 +3340,7 @@ export function ConversationScreen({
         <MessageEditHistorySheet
           message={editHistoryMsg}
           cleanCurrentText={OrbiaPreviewFormatter.stripEffectTag(editHistoryMsg.text || '')}
-          isMine={editHistoryMsg.sender === myUid}
+          isMine={(editHistoryMsg.uid || editHistoryMsg.sender) === myUid}
           onDismiss={() => setEditHistoryMsg(null)}
         />
       )}
@@ -3586,6 +3599,7 @@ function MessageRowItem({
         setSwipeX(0);
       }}
       style={{
+        position: 'relative',
         width: '100%',
         display: 'flex',
         flexDirection: 'column',
@@ -3595,6 +3609,27 @@ function MessageRowItem({
         paddingTop: hasReactions ? '14px' : 0
       }}
     >
+      {swipeX > 12 && (
+        <div
+          style={{
+            position: 'absolute',
+            left: '2px',
+            top: '50%',
+            transform: 'translateY(-50%)',
+            width: '28px',
+            height: '28px',
+            borderRadius: '50%',
+            background: 'var(--grouped-surface)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            pointerEvents: 'none'
+          }}
+        >
+          <OrbiaIcon name="ChevronRight" size={16} color="var(--accent)" />
+        </div>
+      )}
+
       {isGroup && !isMine && isFirstInGroup && (
         <div
           className="orbia-caption"
@@ -3612,12 +3647,14 @@ function MessageRowItem({
             if (message.replyTo) onTapReplyQuote?.(message.replyTo);
           }}
           style={{
+            width: '100%',
             display: 'flex',
+            flexDirection: 'row',
+            justifyContent: isMine ? 'flex-end' : 'flex-start',
             alignItems: 'flex-end',
             paddingBottom: '3px',
             paddingLeft: !isMine && isGroup ? '36px' : '4px',
             paddingRight: '4px',
-            maxWidth: '76%',
             cursor: 'pointer'
           }}
         >
@@ -3638,6 +3675,8 @@ function MessageRowItem({
           <div
             className="stealth-glass-thin"
             style={{
+              maxWidth: 'min(76%, 360px)',
+              width: 'fit-content',
               borderRadius: '16px',
               padding: '5px 10px',
               overflow: 'hidden'
@@ -3673,9 +3712,18 @@ function MessageRowItem({
         </div>
       )}
 
-      <div style={{ display: 'flex', alignItems: 'flex-end', gap: '8px', maxWidth: '100%' }}>
+      <div
+        style={{
+          width: '100%',
+          display: 'flex',
+          flexDirection: 'row',
+          alignItems: 'flex-end',
+          justifyContent: isMine ? 'flex-end' : 'flex-start',
+          gap: '8px'
+        }}
+      >
         {isMultiSelectMode && (
-          <div style={{ paddingRight: '6px', alignSelf: 'center' }}>
+          <div style={{ paddingRight: '6px', alignSelf: 'center', flexShrink: 0 }}>
             <IosMessageSelectionCheckbox selected={isSelected} onClick={onToggleSelect} />
           </div>
         )}
@@ -3689,9 +3737,14 @@ function MessageRowItem({
         )}
 
         <div
+          className="orbia-bubble-wrap"
           style={{
             position: 'relative',
-            maxWidth: '75%',
+            maxWidth: 'min(75%, 420px)',
+            width: 'fit-content',
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: isMine ? 'flex-end' : 'flex-start',
             transform: `scale(${effectScale})`,
             transition: 'transform 220ms cubic-bezier(0.22, 1, 0.36, 1)',
             transformOrigin: isMine ? 'right bottom' : 'left bottom'
@@ -3828,8 +3881,13 @@ function MessageRowItem({
                   onLongPress();
                 }
               }}
+              className="orbia-chat-bubble"
               style={{
                 position: 'relative',
+                display: 'inline-block',
+                width: 'fit-content',
+                maxWidth: '100%',
+                minWidth: '38px',
                 background: isMine
                   ? 'linear-gradient(180deg, var(--my-bubble-top) 0%, var(--my-bubble-bottom) 100%)'
                   : 'var(--received-bubble)',
@@ -3839,7 +3897,8 @@ function MessageRowItem({
                 paddingBottom: '9px',
                 paddingLeft: !isMine && isLastInGroup ? '18px' : '14px',
                 paddingRight: isMine && isLastInGroup ? '18px' : '14px',
-                cursor: 'pointer'
+                cursor: 'pointer',
+                writingMode: 'horizontal-tb'
               }}
             >
               {isVoiceNote ? (
@@ -3916,7 +3975,9 @@ function MessageRowItem({
               className="orbia-caption-semibold"
               style={{ color: 'var(--accent)' }}
             >
-              {message.editHistory && Object.keys(message.editHistory).length > 0
+              {Array.isArray(message.edits) && message.edits.length > 0
+                ? `Edited (${message.edits.length})`
+                : message.editHistory && Object.keys(message.editHistory).length > 0
                 ? `Edited (${Object.keys(message.editHistory).length})`
                 : 'Edited'}
             </button>
@@ -3942,8 +4003,17 @@ function RichMessageTextContent({ text, effectId, invisibleRevealed, isMine }) {
   const tokens = useMemo(() => displayStr.split(/(\s+)/), [displayStr]);
 
   return (
-    <div>
-      <div className="orbia-body" style={{ wordBreak: 'break-word' }}>
+    <div style={{ width: 'fit-content', maxWidth: '100%' }}>
+      <div
+        className="orbia-body orbia-bubble-text"
+        style={{
+          whiteSpace: 'pre-wrap',
+          overflowWrap: 'break-word',
+          wordBreak: 'normal',
+          writingMode: 'horizontal-tb',
+          textAlign: 'left'
+        }}
+      >
         {tokens.map((tok, i) => {
           if (/^https?:\/\/\S+/i.test(tok)) {
             return (
