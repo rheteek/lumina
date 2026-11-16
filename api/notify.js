@@ -11,36 +11,52 @@
  *      - Recipient has not blocked caller (`blocks/{recipientUid}/{callerUid}`)
  *      - Recipient has not muted the conversation (`userChats/{recipientUid}/{chatKey}/muted`)
  * 4. Automatically removes invalid/unregistered tokens under `fcmTokens/{recipientUid}`.
- *
- * Required Vercel Environment Variables (never committed to git):
- * - FIREBASE_PROJECT_ID          (e.g. "lumina-chat-21207")
- * - FIREBASE_CLIENT_EMAIL        (Service account client_email)
- * - FIREBASE_PRIVATE_KEY         (Service account private_key with \n newlines)
- * - FIREBASE_DATABASE_URL        (https://lumina-chat-21207-default-rtdb.asia-southeast1.firebasedatabase.app)
- * - TURN_SHARED_SECRET           (Optional HMAC secret if using self-hosted coturn)
- * - TURN_URLS                    (Optional comma-separated TURN URLs, e.g. "turn:openrelay.metered.ca:80,turns:openrelay.metered.ca:443")
- * - METERED_API_KEY              (Optional Metered.ca secret key for dynamic TURN credentials)
  */
 
 import admin from 'firebase-admin';
 import crypto from 'crypto';
 
-if (!admin.apps.length) {
-  const privateKey = (process.env.FIREBASE_PRIVATE_KEY || '').replace(/\\n/g, '\n');
-  admin.initializeApp({
-    credential: admin.credential.cert({
-      projectId: process.env.FIREBASE_PROJECT_ID || 'lumina-chat-21207',
-      clientEmail: process.env.FIREBASE_CLIENT_EMAIL,
-      privateKey: privateKey
-    }),
-    databaseURL:
-      process.env.FIREBASE_DATABASE_URL ||
-      'https://lumina-chat-21207-default-rtdb.asia-southeast1.firebasedatabase.app'
-  });
-}
+const DEFAULT_PROJECT_ID = 'lumina-chat-21207';
+const DEFAULT_DATABASE_URL =
+  'https://lumina-chat-21207-default-rtdb.asia-southeast1.firebasedatabase.app';
 
-const db = admin.database();
-const messaging = admin.messaging();
+function getFirebaseServices() {
+  if (!admin.apps.length) {
+    let projectId = process.env.FIREBASE_PROJECT_ID || DEFAULT_PROJECT_ID;
+    let clientEmail = process.env.FIREBASE_CLIENT_EMAIL || '';
+    let privateKey = process.env.FIREBASE_PRIVATE_KEY || '';
+
+    if (process.env.FIREBASE_SERVICE_ACCOUNT_JSON) {
+      try {
+        const parsed = JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT_JSON);
+        projectId = parsed.project_id || projectId;
+        clientEmail = parsed.client_email || clientEmail;
+        privateKey = parsed.private_key || privateKey;
+      } catch (_) {}
+    }
+
+    privateKey = privateKey.replace(/^["']|["']$/g, '').replace(/\\n/g, '\n');
+
+    if (!clientEmail || !privateKey) {
+      return null;
+    }
+
+    admin.initializeApp({
+      credential: admin.credential.cert({
+        projectId,
+        clientEmail,
+        privateKey
+      }),
+      databaseURL: process.env.FIREBASE_DATABASE_URL || DEFAULT_DATABASE_URL
+    });
+  }
+
+  return {
+    auth: admin.auth(),
+    db: admin.database(),
+    messaging: admin.messaging()
+  };
+}
 
 const DEFAULT_STUN_SERVERS = [
   { urls: 'stun:stun.l.google.com:19302' },
@@ -51,7 +67,6 @@ const DEFAULT_STUN_SERVERS = [
 ];
 
 async function buildTurnIceServers(uid) {
-  // Option A: Dynamic Metered Open Relay API if METERED_API_KEY is configured
   if (process.env.METERED_API_KEY && process.env.METERED_DOMAIN) {
     try {
       const r = await fetch(
@@ -66,7 +81,6 @@ async function buildTurnIceServers(uid) {
     } catch (_) {}
   }
 
-  // Option B: Self-hosted coturn ephemeral REST API (HMAC-SHA1 short-lived credentials, 1 hour TTL)
   if (process.env.TURN_SHARED_SECRET && process.env.TURN_URLS) {
     const ttlSeconds = 3600;
     const expiry = Math.floor(Date.now() / 1000) + ttlSeconds;
@@ -74,7 +88,7 @@ async function buildTurnIceServers(uid) {
     const hmac = crypto.createHmac('sha1', process.env.TURN_SHARED_SECRET);
     hmac.update(username);
     const credential = hmac.digest('base64');
-    const urls = process.env.TURN_URLS.split(',').map(s => s.trim()).filter(Boolean);
+    const urls = process.env.TURN_URLS.split(',').map((s) => s.trim()).filter(Boolean);
     return [
       ...DEFAULT_STUN_SERVERS,
       {
@@ -85,9 +99,8 @@ async function buildTurnIceServers(uid) {
     ];
   }
 
-  // Option C: Env-configured static TURN fallback (never hard-coded in client app)
   if (process.env.TURN_USERNAME && process.env.TURN_PASSWORD && process.env.TURN_URLS) {
-    const urls = process.env.TURN_URLS.split(',').map(s => s.trim()).filter(Boolean);
+    const urls = process.env.TURN_URLS.split(',').map((s) => s.trim()).filter(Boolean);
     return [
       ...DEFAULT_STUN_SERVERS,
       {
@@ -125,6 +138,26 @@ export default async function handler(req, res) {
     return res.status(200).end();
   }
 
+  const body = typeof req.body === 'object' && req.body ? req.body : {};
+  const action = req.query?.action || body.action || 'notify';
+
+  const fb = getFirebaseServices();
+
+  // If TURN is requested and Firebase Admin env vars aren't configured yet, still return STUN/TURN servers gracefully
+  if (!fb) {
+    if (action === 'turn') {
+      const iceServers = await buildTurnIceServers('anonymous');
+      return res.status(200).json({ iceServers, ttl: 3600 });
+    }
+    return res.status(503).json({
+      ok: false,
+      error:
+        'Firebase Admin credentials (FIREBASE_CLIENT_EMAIL / FIREBASE_PRIVATE_KEY) are not configured in Vercel Environment Variables.'
+    });
+  }
+
+  const { auth, db, messaging } = fb;
+
   const authHeader = req.headers.authorization || '';
   const idToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
   if (!idToken) {
@@ -133,14 +166,12 @@ export default async function handler(req, res) {
 
   let decoded;
   try {
-    decoded = await admin.auth().verifyIdToken(idToken);
+    decoded = await auth.verifyIdToken(idToken);
   } catch (err) {
     return res.status(401).json({ error: 'Invalid Firebase ID token' });
   }
 
   const callerUid = decoded.uid;
-  const body = typeof req.body === 'object' && req.body ? req.body : {};
-  const action = req.query?.action || body.action || 'notify';
 
   // 1. Short-lived TURN credential endpoint
   if (action === 'turn') {
@@ -157,7 +188,6 @@ export default async function handler(req, res) {
     callId = '',
     isVideo = false,
     senderName = '',
-    senderAvatar = '',
     text = '',
     messageKey = ''
   } = body;
@@ -166,13 +196,11 @@ export default async function handler(req, res) {
     return res.status(400).json({ error: 'recipientUid or groupId is required' });
   }
 
-  // Check if caller is disabled
   const callerDisSnap = await db.ref(`disabled/${callerUid}`).once('value');
   if (callerDisSnap.val() === true) {
     return res.status(403).json({ error: 'Caller account is disabled' });
   }
 
-  // Determine target recipient UIDs (1:1 or group fan-out)
   let targetUids = [];
   if (groupId && groupId.startsWith('g_')) {
     const memSnap = await db.ref(`groups/${groupId}/members`).once('value');
@@ -180,7 +208,7 @@ export default async function handler(req, res) {
     if (!memObj[callerUid]) {
       return res.status(403).json({ error: 'Caller is not a member of this group' });
     }
-    targetUids = Object.keys(memObj).filter(u => u && u !== callerUid);
+    targetUids = Object.keys(memObj).filter((u) => u && u !== callerUid);
   } else if (recipientUid && recipientUid !== callerUid) {
     targetUids = [recipientUid];
   }
@@ -238,7 +266,6 @@ export default async function handler(req, res) {
 
     totalSent += response.successCount;
 
-    // Prune invalid tokens
     const invalidTokens = [];
     response.responses.forEach((resp, idx) => {
       if (!resp.success && resp.error) {
@@ -259,7 +286,11 @@ export default async function handler(req, res) {
       } else if (rawVal && typeof rawVal === 'object') {
         const updates = {};
         for (const [k, v] of Object.entries(rawVal)) {
-          if (invalidTokens.includes(k) || invalidTokens.includes(v) || (v && invalidTokens.includes(v.token))) {
+          if (
+            invalidTokens.includes(k) ||
+            invalidTokens.includes(v) ||
+            (v && invalidTokens.includes(v.token))
+          ) {
             updates[k] = null;
           }
         }
