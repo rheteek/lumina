@@ -157,13 +157,14 @@ export function MessagesListScreen({
   const activeStatusOwners = useMemo(() => {
     const out = [];
     for (const [uid, bucket] of Object.entries(state.statuses || {})) {
+      if (!repository.isStatusVisibleToMe(uid)) continue;
       const stories = Object.values(bucket || {}).filter(
         (s) => s && now - Number(s.ts || s.timestamp || 0) < OrbiaConstants.EXPIRY_24H_MS
       );
       if (stories.length > 0) out.push({ uid, stories });
     }
     return out;
-  }, [state.statuses, now]);
+  }, [state.statuses, now, repository]);
 
   const myStatusBucket = activeStatusOwners.find((o) => o.uid === myUid);
   const peerStatusBuckets = activeStatusOwners.filter((o) => o.uid !== myUid);
@@ -480,7 +481,7 @@ export function MessagesListScreen({
             const title = repository.displayNameOf(peerId);
             const photoUrl = isGroup
               ? groupInfo?.photo || state.photos?.[peerId]
-              : state.photos?.[peerId];
+              : repository.visiblePhotoOf(peerId);
             const isVerified = !isGroup && Boolean(peerUser?.verified || peerUser?.badge);
             const isOnline = !isGroup && repository.isUserOnline(peerId);
             const cid = OrbiaConstants.chatId(myUid, peerId);
@@ -1437,20 +1438,30 @@ function AppleMessagesConversationRow({
           cursor: 'pointer'
         }}
       >
-        {/* Left-Margin Unread Blue Dot (never shifts 50px avatar) */}
-        {!isEditMode && isUnread && (
+        {/* Reserved 14px Left Slot for Unread Blue Dot */}
+        {!isEditMode && (
           <div
             style={{
-              position: 'absolute',
-              left: '3px',
-              top: '50%',
-              transform: 'translateY(-50%)',
-              width: '10px',
-              height: '10px',
-              borderRadius: '50%',
-              background: 'var(--accent)'
+              width: '14px',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              flexShrink: 0,
+              marginLeft: '-8px',
+              marginRight: '4px'
             }}
-          />
+          >
+            {isUnread && (
+              <div
+                style={{
+                  width: '10px',
+                  height: '10px',
+                  borderRadius: '50%',
+                  background: 'var(--accent)'
+                }}
+              />
+            )}
+          </div>
         )}
 
         {isEditMode && (
@@ -1840,6 +1851,24 @@ function ExpandedMessagesSearchOverlay({
                       </div>
                     )}
                   </div>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      OrbiaHaptics.warningDestructive();
+                      repository.removeFriend(u);
+                    }}
+                    className="orbia-caption-semibold"
+                    style={{
+                      background: 'rgba(255, 69, 58, 0.14)',
+                      color: 'var(--danger)',
+                      padding: '5px 10px',
+                      borderRadius: '999px',
+                      marginRight: '6px'
+                    }}
+                  >
+                    Remove
+                  </button>
                   <OrbiaIcon name="ChevronRight" size={15} color="var(--text-secondary)" />
                 </div>
               );
@@ -2090,7 +2119,7 @@ export function ConversationScreen({
   const title = repository.displayNameOf(peerId);
   const avatarDataUrl = isGroup
     ? groupInfo?.photo || state.photos?.[peerId]
-    : state.photos?.[peerId];
+    : repository.visiblePhotoOf(peerId);
   const isVerified = !isGroup && Boolean(peerProfile?.verified || peerProfile?.badge);
   const isOnline = !isGroup && repository.isUserOnline(peerId);
   const isPeerBlocked = Boolean(!isGroup && state.blocked?.[peerId]);
@@ -2587,7 +2616,7 @@ export function ConversationScreen({
           const isUnsending = unsendingKeys.has(msg.key);
 
           const senderName = repository.displayNameOf(msgSender);
-          const senderPhoto = state.photos?.[msgSender];
+          const senderPhoto = repository.visiblePhotoOf(msgSender);
           const { dayPart, timePart } = formatChatDayHeader(ts);
 
           return (
@@ -2774,9 +2803,10 @@ export function ConversationScreen({
             <span
               className="orbia-caption-semibold"
               style={{
-                background: 'var(--accent)',
-                color: '#FFFFFF',
-                padding: '1px 6px',
+                background: isDark ? '#FFFFFF' : 'var(--accent)',
+                color: isDark ? '#000000' : '#FFFFFF',
+                fontWeight: 700,
+                padding: '1.5px 7px',
                 borderRadius: '999px'
               }}
             >
@@ -2801,8 +2831,8 @@ export function ConversationScreen({
         >
           <div
             style={{
-              width: '50px',
-              height: '50px',
+              width: '54px',
+              height: '54px',
               borderRadius: '50%',
               border: '1px solid var(--separator)',
               overflow: 'hidden'
@@ -2811,7 +2841,7 @@ export function ConversationScreen({
             <OrbiaAvatar
               name={title}
               photoDataUrl={avatarDataUrl}
-              size={50}
+              size={54}
               isOnline={false}
               isGroup={isGroup}
             />
@@ -2820,20 +2850,20 @@ export function ConversationScreen({
           <div
             className="stealth-glass-thin"
             style={{
-              marginTop: '-5px',
-              maxWidth: '210px',
+              marginTop: '-6px',
+              maxWidth: '232px',
               borderRadius: '999px',
-              padding: '4.5px 13px',
+              padding: '5.5px 16px',
               display: 'inline-flex',
               alignItems: 'center',
               justifyContent: 'center',
-              gap: '4px'
+              gap: '5px'
             }}
           >
             <span
               style={{
-                fontSize: '13px',
-                fontWeight: 700,
+                fontSize: '15px',
+                fontWeight: 800,
                 color: 'var(--text-primary)',
                 overflow: 'hidden',
                 textOverflow: 'ellipsis',
@@ -2842,22 +2872,9 @@ export function ConversationScreen({
             >
               {title}
             </span>
-            {isVerified && <OrbiaVerifiedBadge size={13} />}
-            <OrbiaIcon name="ChevronRight" size={11} color="var(--text-secondary)" />
+            {isVerified && <OrbiaVerifiedBadge size={14} />}
+            <OrbiaIcon name="ChevronRight" size={12} color="var(--text-secondary)" />
           </div>
-
-          {headerSubtitle && (
-            <div
-              style={{
-                marginTop: '2px',
-                fontSize: '10.5px',
-                fontWeight: 500,
-                color: isPeerTyping ? 'var(--accent)' : 'var(--text-secondary)'
-              }}
-            >
-              {headerSubtitle}
-            </div>
-          )}
         </div>
 
         {/* Top-Right Video Call Liquid Glass Circle */}
@@ -3069,6 +3086,68 @@ export function ConversationScreen({
             >
               Unblock
             </button>
+          </div>
+        ) : !isGroup && !state.contacts?.[peerId] ? (
+          <div style={{ padding: '10px 16px' }}>
+            <div
+              className="stealth-glass-thin"
+              style={{
+                borderRadius: '999px',
+                padding: '10px 16px',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: '10px'
+              }}
+            >
+              <span
+                className="orbia-footnote"
+                style={{
+                  color: 'var(--text-secondary)',
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                  whiteSpace: 'nowrap',
+                  flex: 1
+                }}
+              >
+                Add {title} as a contact to message
+              </span>
+              {state.incomingRequests?.[peerId] ? (
+                <button
+                  type="button"
+                  onClick={() => repository.acceptFollowRequest(peerId)}
+                  className="orbia-caption-semibold"
+                  style={{
+                    background: 'var(--accent)',
+                    color: '#FFFFFF',
+                    padding: '6px 14px',
+                    borderRadius: '999px',
+                    flexShrink: 0
+                  }}
+                >
+                  Accept
+                </button>
+              ) : state.sentRequests?.[peerId] ? (
+                <span className="orbia-caption-semibold" style={{ color: 'var(--text-secondary)' }}>
+                  Requested
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => repository.sendFollowRequest(peerId)}
+                  className="orbia-caption-semibold"
+                  style={{
+                    background: 'var(--accent)',
+                    color: '#FFFFFF',
+                    padding: '6px 14px',
+                    borderRadius: '999px',
+                    flexShrink: 0
+                  }}
+                >
+                  Add Contact
+                </button>
+              )}
+            </div>
           </div>
         ) : isRecordingVoice ? (
           <VoiceNoteRecordingBar
@@ -3855,10 +3934,50 @@ function MessageRowItem({
                 </button>
               )}
             </div>
-          )}
+            );
+          })()}
 
-          {/* Text / Voice Note / Poll Bubble */}
-          {(isVoiceNote || isPoll || cleanText) && (
+          {/* Pure Emoji Standalone 46px or Text / Voice Note / Poll Bubble */}
+          {(isVoiceNote || isPoll || cleanText) && (() => {
+            const trimmedClean = (cleanText || '').trim();
+            const isPureEmoji =
+              !effectId &&
+              photos.length === 0 &&
+              !message.replyText &&
+              !isVoiceNote &&
+              !isPoll &&
+              trimmedClean.length > 0 &&
+              trimmedClean.length <= 14 &&
+              /^[\p{Extended_Pictographic}\u200D\uFE0F\uFE0E\s]+$/u.test(trimmedClean);
+            if (isPureEmoji) {
+              return (
+                <div
+                  onDoubleClick={(e) => {
+                    e.stopPropagation();
+                    onDoubleTapHeart();
+                  }}
+                  onContextMenu={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    onLongPress();
+                  }}
+                  onClick={(e) => {
+                    if (isMultiSelectMode) return;
+                    e.stopPropagation();
+                    onLongPress();
+                  }}
+                  style={{
+                    fontSize: '46px',
+                    lineHeight: '52px',
+                    padding: '2px 4px',
+                    cursor: 'pointer'
+                  }}
+                >
+                  {trimmedClean}
+                </div>
+              );
+            }
+            return (
             <div
               onDoubleClick={(e) => {
                 e.stopPropagation();
@@ -3890,13 +4009,16 @@ function MessageRowItem({
                 minWidth: '38px',
                 background: isMine
                   ? 'linear-gradient(180deg, var(--my-bubble-top) 0%, var(--my-bubble-bottom) 100%)'
-                  : 'var(--received-bubble)',
+                  : 'rgba(58, 58, 68, 0.56)',
+                border: isMine ? 'none' : '0.6px solid rgba(255, 255, 255, 0.22)',
+                backdropFilter: isMine ? undefined : 'blur(18px)',
+                WebkitBackdropFilter: isMine ? undefined : 'blur(18px)',
                 color: isMine ? 'var(--my-bubble-text)' : 'var(--received-bubble-text)',
                 borderRadius: bubbleRadius,
-                paddingTop: '9px',
-                paddingBottom: '9px',
-                paddingLeft: !isMine && isLastInGroup ? '18px' : '14px',
-                paddingRight: isMine && isLastInGroup ? '18px' : '14px',
+                paddingTop: '8px',
+                paddingBottom: '8px',
+                paddingLeft: !isMine && isLastInGroup ? '19px' : '13px',
+                paddingRight: isMine && isLastInGroup ? '19px' : '13px',
                 cursor: 'pointer',
                 writingMode: 'horizontal-tb'
               }}

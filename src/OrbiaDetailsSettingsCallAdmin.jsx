@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef, useMemo } from 'react';
 import {
   OrbiaIcon,
   OrbiaHaptics,
+  OrbiaChatWallpaper,
   OrbiaSounds,
   OrbiaConstants,
   OrbiaPreviewFormatter,
@@ -22,11 +23,13 @@ import {
    ═══════════════════════════════════════════════════════════════════════════ */
 
 const WallpaperSwatchOptions = [
-  { id: 'none', label: 'Default', topColor: '#1C1C1E', bottomColor: '#000000' },
-  { id: 'aurora', label: 'Aurora', topColor: '#0F2547', bottomColor: '#06101E' },
-  { id: 'emerald', label: 'Emerald', topColor: '#0D2E22', bottomColor: '#05140E' },
-  { id: 'sakura', label: 'Sakura', topColor: '#33142A', bottomColor: '#140710' },
-  { id: 'sunset', label: 'Sunset', topColor: '#381D10', bottomColor: '#170B05' }
+  { id: 'none', label: 'None' },
+  { id: 'sunset', label: 'Colour' },
+  { id: 'twilight', label: 'Sky' },
+  { id: 'ocean', label: 'Water' },
+  { id: 'aurora', label: 'Aurora' },
+  { id: 'rose', label: 'Pink Silk' },
+  { id: 'midnight', label: 'Midnight' }
 ];
 
 export function DetailsScreen({
@@ -46,7 +49,7 @@ export function DetailsScreen({
   const groupInfo = state.groups[peerId];
   const peerProfile = state.users[peerId];
   const displayName = repository.displayNameOf(peerId);
-  const avatarDataUrl = state.photos[peerId] || groupInfo?.photo;
+  const avatarDataUrl = repository.visiblePhotoOf(peerId);
   const username = isGroup ? groupInfo?.username || '' : peerProfile?.username || '';
   const isVerified = !isGroup && !!(peerProfile?.verified || peerProfile?.badge);
   const isMuted = state.userChats[peerId]?.muted === true;
@@ -193,7 +196,7 @@ export function DetailsScreen({
               isOnline={!isGroup && repository.isUserOnline(peerId)}
               isGroup={isGroup}
               onClick={() => {
-                if (avatarDataUrl) onOpenPhotoViewer(avatarDataUrl);
+                if (avatarDataUrl) onOpenPhotoViewer(`square:${avatarDataUrl}`);
                 else if (isGroup && isGroupAdmin) setShowEditGroupSheet(true);
               }}
             />
@@ -535,23 +538,30 @@ export function DetailsScreen({
                         display: 'flex',
                         flexDirection: 'column',
                         alignItems: 'center',
-                        cursor: 'pointer'
+                        cursor: 'pointer',
+                        flexShrink: 0
                       }}
                     >
                       <div
                         style={{
-                          width: '58px',
-                          height: '78px',
-                          borderRadius: '12px',
-                          background: `linear-gradient(180deg, ${opt.topColor} 0%, ${opt.bottomColor} 100%)`,
-                          border: isSelected ? '2.5px solid var(--accent)' : '0.5px solid var(--separator)'
+                          position: 'relative',
+                          width: '64px',
+                          height: '64px',
+                          borderRadius: '50%',
+                          padding: isSelected ? '3px' : 0,
+                          border: isSelected ? '2.5px solid #FFFFFF' : '0.5px solid var(--separator)',
+                          overflow: 'hidden'
                         }}
-                      />
+                      >
+                        <div style={{ position: 'relative', width: '100%', height: '100%', borderRadius: '50%', overflow: 'hidden' }}>
+                          <OrbiaChatWallpaper wallpaperId={opt.id} isDark={true} />
+                        </div>
+                      </div>
                       <span
                         className="orbia-caption"
                         style={{
-                          marginTop: '4px',
-                          color: isSelected ? 'var(--accent)' : 'var(--text-secondary)'
+                          marginTop: '5px',
+                          color: isSelected ? 'var(--text-primary)' : 'var(--text-secondary)'
                         }}
                       >
                         {opt.label}
@@ -1083,6 +1093,7 @@ export function SettingsSheet({
   const [showWallpaperRowPicker, setShowWallpaperRowPicker] = useState(false);
   const [showLastSeenSheet, setShowLastSeenSheet] = useState(false);
   const [showPhotoVisibilitySheet, setShowPhotoVisibilitySheet] = useState(false);
+  const [showEmailVisibilitySheet, setShowEmailVisibilitySheet] = useState(false);
   const [showBlockedContactsModal, setShowBlockedContactsModal] = useState(false);
   const [showSignOutConfirm, setShowSignOutConfirm] = useState(false);
   const [showDeleteAccountConfirm, setShowDeleteAccountConfirm] = useState(false);
@@ -1110,112 +1121,127 @@ export function SettingsSheet({
   const currentThemeLabel =
     state.themePref === 'light' ? 'Light' : state.themePref === 'dark' ? 'Dark' : 'System';
 
+  const isDarkTheme = state.themePref !== 'light';
+  const atmosphericBg = isDarkTheme
+    ? 'linear-gradient(180deg, #1A3A5F 0%, #1A2D46 50%, #0E1724 100%)'
+    : 'linear-gradient(180deg, #DCE8F8 0%, #EEF3FA 50%, #F5F7FB 100%)';
+
   return (
     <OrbiaSheetModal onDismiss={onDismiss} fullHeight={true}>
-      {/* Top Sheet Bar */}
-      <div
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          padding: '10px 18px'
-        }}
-      >
-        <div style={{ width: '48px' }} />
-        <span className="orbia-headline">Settings</span>
-        <button
-          type="button"
-          onClick={() => {
-            OrbiaHaptics.lightTick();
-            onDismiss();
+      <div style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, background: atmosphericBg }}>
+        {/* Non-overlapping Top Bar: Circular < on Left, Settings Center, Liquid Glass Edit Pill on Right */}
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            padding: '8px 16px'
           }}
-          className="orbia-body-semibold"
-          style={{ color: 'var(--accent)' }}
         >
-          Done
-        </button>
-      </div>
+          <OrbiaGlassCircleButton
+            icon="ChevronLeft"
+            size={40}
+            iconSize={20}
+            contentDescription="Close Settings"
+            onClick={() => {
+              OrbiaHaptics.lightTick();
+              onDismiss();
+            }}
+          />
+          <span className="orbia-headline" style={{ color: isDarkTheme ? '#FFFFFF' : 'var(--text-primary)' }}>
+            Settings
+          </span>
+          <button
+            type="button"
+            onClick={() => {
+              OrbiaHaptics.lightTick();
+              setShowEditProfileModal(true);
+            }}
+            className="stealth-glass-thin orbia-body-semibold"
+            style={{
+              height: '40px',
+              padding: '0 18px',
+              borderRadius: '999px',
+              color: isDarkTheme ? '#FFFFFF' : 'var(--text-primary)'
+            }}
+          >
+            Edit
+          </button>
+        </div>
 
       <div className="orbia-scroll" style={{ flex: 1, paddingBottom: '44px' }}>
-        {/* Top Card: My 72dp Avatar, Display Name, @username, Verified Badge & Edit Button */}
-        <OrbiaInsetGroupedSection style={{ paddingTop: '6px', paddingBottom: '16px' }}>
-          <div style={{ display: 'flex', alignItems: 'center', padding: '14px 16px' }}>
-            <div style={{ position: 'relative', display: 'inline-flex' }}>
-              <OrbiaAvatar
-                name={myName}
-                photoDataUrl={myPhoto}
-                size={72}
-                isOnline={true}
-                onClick={() => {
-                  OrbiaHaptics.lightTick();
-                  setShowPhotoActionSheet(true);
-                }}
-              />
-              <button
-                type="button"
-                onClick={() => setShowPhotoActionSheet(true)}
-                style={{
-                  position: 'absolute',
-                  right: 0,
-                  bottom: 0,
-                  width: '24px',
-                  height: '24px',
-                  borderRadius: '50%',
-                  background: 'var(--accent)',
-                  border: '2px solid var(--grouped-surface)',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center'
-                }}
-              >
-                <OrbiaIcon name="Camera" size={12} color="#FFFFFF" />
-              </button>
-            </div>
-
-            <div style={{ marginLeft: '14px', flex: 1, minWidth: 0 }}>
-              <div style={{ display: 'flex', alignItems: 'center' }}>
-                <span
-                  className="orbia-title"
-                  style={{ fontSize: '20px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
-                >
-                  {myName}
-                </span>
-                {myVerified && (
-                  <span style={{ marginLeft: '5px', display: 'flex' }}>
-                    <OrbiaVerifiedBadge size={16} />
-                  </span>
-                )}
-              </div>
-              {myUsername && (
-                <div className="orbia-subhead" style={{ color: 'var(--text-secondary)' }}>
-                  @{myUsername}
-                </div>
-              )}
-              {myEmail && (
-                <div className="orbia-caption" style={{ color: 'var(--text-secondary)' }}>
-                  {myEmail}
-                </div>
-              )}
-            </div>
-
-            <button
-              type="button"
+        {/* Centered Hero Profile Header */}
+        <div
+          style={{
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            padding: '10px 16px 14px'
+          }}
+        >
+          <div style={{ position: 'relative', display: 'inline-flex' }}>
+            <OrbiaAvatar
+              name={myName}
+              photoDataUrl={myPhoto}
+              size={84}
+              isOnline={false}
               onClick={() => {
                 OrbiaHaptics.lightTick();
-                setShowEditProfileModal(true);
+                setShowPhotoActionSheet(true);
               }}
-              className="orbia-subhead-medium"
+            />
+            <button
+              type="button"
+              onClick={() => setShowPhotoActionSheet(true)}
               style={{
-                borderRadius: '999px',
-                background: 'var(--raised-surface)',
-                color: 'var(--accent)',
-                padding: '7px 14px'
+                position: 'absolute',
+                right: 0,
+                bottom: 0,
+                width: '26px',
+                height: '26px',
+                borderRadius: '50%',
+                background: 'var(--accent)',
+                border: '2px solid #1A3A5F',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center'
               }}
             >
-              Edit
+              <OrbiaIcon name="Camera" size={13} color="#FFFFFF" />
             </button>
           </div>
-        </OrbiaInsetGroupedSection>
+
+          <div style={{ height: '10px' }} />
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}>
+            <span
+              className="orbia-title"
+              style={{
+                fontSize: '24px',
+                fontWeight: 700,
+                color: isDarkTheme ? '#FFFFFF' : 'var(--text-primary)'
+              }}
+            >
+              {myName}
+            </span>
+            {myVerified && <OrbiaVerifiedBadge size={18} />}
+          </div>
+          {myUsername && (
+            <div
+              className="orbia-subhead"
+              style={{ color: isDarkTheme ? 'rgba(255,255,255,0.72)' : 'var(--text-secondary)' }}
+            >
+              @{myUsername}
+            </div>
+          )}
+          {myEmail && (
+            <div
+              className="orbia-caption"
+              style={{ color: isDarkTheme ? 'rgba(255,255,255,0.58)' : 'var(--text-secondary)', marginTop: '2px' }}
+            >
+              {myEmail}
+            </div>
+          )}
+        </div>
 
         {/* Incoming Follow Requests */}
         {incomingReqKeys.length > 0 && (
@@ -1318,23 +1344,29 @@ export function SettingsSheet({
                         display: 'flex',
                         flexDirection: 'column',
                         alignItems: 'center',
-                        cursor: 'pointer'
+                        cursor: 'pointer',
+                        flexShrink: 0
                       }}
                     >
                       <div
                         style={{
-                          width: '54px',
-                          height: '72px',
-                          borderRadius: '12px',
-                          background: `linear-gradient(180deg, ${opt.topColor} 0%, ${opt.bottomColor} 100%)`,
-                          border: selected ? '2px solid var(--accent)' : '0.5px solid var(--separator)'
+                          width: '64px',
+                          height: '64px',
+                          borderRadius: '50%',
+                          padding: selected ? '3px' : 0,
+                          border: selected ? '2.5px solid #FFFFFF' : '0.5px solid var(--separator)',
+                          overflow: 'hidden'
                         }}
-                      />
+                      >
+                        <div style={{ position: 'relative', width: '100%', height: '100%', borderRadius: '50%', overflow: 'hidden' }}>
+                          <OrbiaChatWallpaper wallpaperId={opt.id} isDark={true} />
+                        </div>
+                      </div>
                       <span
                         className="orbia-caption"
                         style={{
-                          marginTop: '4px',
-                          color: selected ? 'var(--accent)' : 'var(--text-secondary)'
+                          marginTop: '5px',
+                          color: selected ? '#FFFFFF' : 'var(--text-secondary)'
                         }}
                       >
                         {opt.label}
@@ -1419,6 +1451,13 @@ export function SettingsSheet({
           />
           <div className="orbia-hairline-divider" />
           <OrbiaInsetGroupedRow
+            title="Email"
+            valueText={formatVisibilityLabel(state.privacySettings?.emailVisibility)}
+            showChevron={true}
+            onClick={() => setShowEmailVisibilitySheet(true)}
+          />
+          <div className="orbia-hairline-divider" />
+          <OrbiaInsetGroupedRow
             title="Blocked Contacts"
             valueText={`${blockedKeys.length}`}
             showChevron={true}
@@ -1461,26 +1500,44 @@ export function SettingsSheet({
           </OrbiaInsetGroupedSection>
         )}
 
-        {/* Section 5: Account */}
-        <OrbiaInsetGroupedSection headerTitle="Account">
-          <OrbiaInsetGroupedRow
-            title="Sign Out"
-            isDestructive={true}
+        {/* Section 5: Account Pill Glass Buttons */}
+        <div style={{ padding: '6px 16px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
+          <button
+            type="button"
             onClick={() => {
               OrbiaHaptics.warningDestructive();
               setShowSignOutConfirm(true);
             }}
-          />
-          <div className="orbia-hairline-divider" />
-          <OrbiaInsetGroupedRow
-            title="Delete Account"
-            isDestructive={true}
+            className="orbia-body stealth-glass-thin"
+            style={{
+              width: '100%',
+              textAlign: 'left',
+              padding: '14px 20px',
+              borderRadius: '999px',
+              color: 'var(--danger)'
+            }}
+          >
+            Sign Out
+          </button>
+          <button
+            type="button"
             onClick={() => {
               OrbiaHaptics.warningDestructive();
               setShowDeleteAccountConfirm(true);
             }}
-          />
-        </OrbiaInsetGroupedSection>
+            className="orbia-body stealth-glass-thin"
+            style={{
+              width: '100%',
+              textAlign: 'left',
+              padding: '14px 20px',
+              borderRadius: '999px',
+              color: 'var(--danger)'
+            }}
+          >
+            Delete Account
+          </button>
+        </div>
+      </div>
       </div>
 
       {/* Photo Action Sheet */}
@@ -1661,6 +1718,39 @@ export function SettingsSheet({
             }
           ]}
           onDismiss={() => setShowPhotoVisibilitySheet(false)}
+        />
+      )}
+
+      {showEmailVisibilitySheet && (
+        <OrbiaActionSheet
+          title="Who Can See My Email"
+          actions={[
+            {
+              label: 'Everyone',
+              onClick: () =>
+                repository.updatePrivacySettings({
+                  ...state.privacySettings,
+                  emailVisibility: 'everyone'
+                })
+            },
+            {
+              label: 'My Contacts',
+              onClick: () =>
+                repository.updatePrivacySettings({
+                  ...state.privacySettings,
+                  emailVisibility: 'contacts'
+                })
+            },
+            {
+              label: 'Nobody',
+              onClick: () =>
+                repository.updatePrivacySettings({
+                  ...state.privacySettings,
+                  emailVisibility: 'only_me'
+                })
+            }
+          ]}
+          onDismiss={() => setShowEmailVisibilitySheet(false)}
         />
       )}
 

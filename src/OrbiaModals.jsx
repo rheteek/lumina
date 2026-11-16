@@ -1636,7 +1636,7 @@ export function StatusStoryComposerModal({ repository, onPickPhoto, onDismiss })
    5. FULL-SCREEN PHOTO VIEWER (Exact 1:1 port of PhotoViewerOverlay.kt)
    ═══════════════════════════════════════════════════════════════════════════ */
 
-export function PhotoViewerOverlay({ photoDataUrl, title = 'Photo', onDismiss }) {
+export function PhotoViewerOverlay({ photoDataUrl, title = 'Photo', isSquareProfile = false, onDismiss }) {
   const [scale, setScale] = useState(1);
   const [showChrome, setShowChrome] = useState(true);
   const [savedBannerText, setSavedBannerText] = useState(null);
@@ -1700,13 +1700,24 @@ export function PhotoViewerOverlay({ photoDataUrl, title = 'Photo', onDismiss })
         <img
           src={photoDataUrl}
           alt={title}
-          style={{
-            maxWidth: '100%',
-            maxHeight: '100%',
-            objectFit: 'contain',
-            transform: `scale(${scale})`,
-            transition: 'transform 0.25s cubic-bezier(0.22, 1, 0.36, 1)'
-          }}
+          style={
+            isSquareProfile
+              ? {
+                  width: 'min(calc(100vw - 48px), 420px)',
+                  height: 'min(calc(100vw - 48px), 420px)',
+                  objectFit: 'cover',
+                  borderRadius: '24px',
+                  transform: `scale(${scale})`,
+                  transition: 'transform 0.25s cubic-bezier(0.22, 1, 0.36, 1)'
+                }
+              : {
+                  maxWidth: '100%',
+                  maxHeight: '100%',
+                  objectFit: 'contain',
+                  transform: `scale(${scale})`,
+                  transition: 'transform 0.25s cubic-bezier(0.22, 1, 0.36, 1)'
+                }
+          }
         />
       </div>
 

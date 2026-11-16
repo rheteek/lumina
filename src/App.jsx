@@ -123,9 +123,11 @@ export default function App() {
     readLocalJson('orbia.privacySettings', {
       lastSeenVisibility: 'everyone',
       photoVisibility: 'everyone',
+      emailVisibility: 'everyone',
       autoDelete24h: false
     })
   );
+  const [peerPrivacy, setPeerPrivacy] = useState({});
   const [pinnedPeers, setPinnedPeers] = useState(() =>
     readLocalJson('orbia.pinnedPeers', [])
   );
@@ -202,6 +204,7 @@ export default function App() {
 
   // Load Firebase compat SDK
   useEffect(() => {
+    OrbiaSounds.preload();
     let mounted = true;
     ensureFirebaseLoaded()
       .then(() => {
@@ -238,6 +241,17 @@ export default function App() {
           writeLocalJson('orbia.cachedUsers', next);
           return next;
         });
+        if (val.privacy && typeof val.privacy === 'object') {
+          setPeerPrivacy((prev) => ({
+            ...prev,
+            [uid]: {
+              lastSeenVisibility: val.privacy.lastSeenVisibility || 'everyone',
+              photoVisibility: val.privacy.photoVisibility || 'everyone',
+              emailVisibility: val.privacy.emailVisibility || 'everyone',
+              autoDelete24h: Boolean(val.privacy.autoDelete24h)
+            }
+          }));
+        }
       }
     });
 
@@ -406,6 +420,11 @@ export default function App() {
         return merged;
       });
       setAuthInitializing(false);
+      db.ref(`users/${uid}/name`).once('value').then((nSnap) => {
+        if (!nSnap.val() && initialUser.name) {
+          db.ref(`users/${uid}/name`).set(initialUser.name).catch(() => {});
+        }
+      }).catch(() => {});
       watchUserUid(uid);
 
       // Presence heartbeat (presence/{uid} + presencePub/{uid})
@@ -1256,6 +1275,48 @@ export default function App() {
         if (u?.username) return `@${u.username}`;
         return userChats[id]?.senderName || userChats[id]?.name || 'Member';
       },
+      isVisibilityAllowed(visibility, peerUid) {
+        if (!peerUid || peerUid === currentUser?.uid) return true;
+        if (visibility === 'only_me') return false;
+        if (visibility === 'contacts') return Boolean(contacts[peerUid]);
+        return true;
+      },
+      canSeePeerLastSeen(peerUid) {
+        if (!peerUid || OrbiaConstants.isGroup(peerUid)) return false;
+        const priv = peerPrivacy[peerUid]?.lastSeenVisibility || 'everyone';
+        return this.isVisibilityAllowed(priv, peerUid);
+      },
+      canSeePeerPhoto(peerUid) {
+        if (!peerUid || OrbiaConstants.isGroup(peerUid)) return true;
+        const priv = peerPrivacy[peerUid]?.photoVisibility || 'everyone';
+        return this.isVisibilityAllowed(priv, peerUid);
+      },
+      canSeePeerEmail(peerUid) {
+        if (!peerUid || OrbiaConstants.isGroup(peerUid)) return false;
+        const priv = peerPrivacy[peerUid]?.emailVisibility || 'everyone';
+        return this.isVisibilityAllowed(priv, peerUid);
+      },
+      visiblePhotoOf(uidOrGid) {
+        if (!uidOrGid) return null;
+        if (!OrbiaConstants.isGroup(uidOrGid) && !this.canSeePeerPhoto(uidOrGid)) return null;
+        return photos[uidOrGid] || (OrbiaConstants.isGroup(uidOrGid) ? groups[uidOrGid]?.photo : null) || null;
+      },
+      isStatusVisibleToMe(ownerUid) {
+        if (!ownerUid) return false;
+        if (ownerUid === currentUser?.uid) return true;
+        if (adminUids[ownerUid]) return true;
+        return Boolean(contacts[ownerUid]);
+      },
+      async removeFriend(peerUid) {
+        if (!currentUser?.uid || !peerUid) return;
+        const db = getDb();
+        if (!db) return;
+        await db.ref().update({
+          [`contacts/${currentUser.uid}/${peerUid}`]: null,
+          [`contacts/${peerUid}/${currentUser.uid}`]: null
+        });
+        showToast('Removed from contacts');
+      },
       isUserOnline(uid) {
         if (!uid || OrbiaConstants.isGroup(uid)) return false;
         if (uid === currentUser?.uid) return true;
@@ -1512,6 +1573,10 @@ export default function App() {
         const myUid = currentUser.uid;
         const myName = currentUser.name || currentUser.displayName || 'Stealth';
         const isGrp = OrbiaConstants.isGroup(peerId);
+        if (!isGrp && !contacts[peerId]) {
+          showToast('Add this person as a contact to send messages');
+          return;
+        }
         const cid = OrbiaConstants.chatId(myUid, peerId);
         const svTs = window.firebase.database.ServerValue.TIMESTAMP;
 
@@ -1521,6 +1586,48 @@ export default function App() {
 
         const msgRef = db.ref(`chats/${cid}/messages`).push();
         const key = msgRef.key || `m_${Date.now()}`;
+        const optimisticTs = this.nowServerMs();
+        const optPreview =
+          options.photoDataUrl && !text
+            ? '📷 Photo'
+            : OrbiaPreviewFormatter.cleanPreviewText(text || '');
+
+        if (activePeerId === peerId) {
+          const optMsg = {
+            key,
+            uid: myUid,
+            sender: myUid,
+            text: text || '',
+            timestamp: optimisticTs,
+            ...(options.photoDataUrl ? { th: options.photoDataUrl } : {}),
+            ...(options.replyToMessage
+              ? {
+                  replyTo: options.replyToMessage.key,
+                  replyText: OrbiaPreviewFormatter.cleanPreviewText(
+                    options.replyToMessage.text || 'Photo'
+                  ).slice(0, 200),
+                  replyUid: options.replyToMessage.uid || options.replyToMessage.sender || myUid
+                }
+              : {})
+          };
+          setActiveChatMessages((prev) =>
+            prev.some((m) => m.key === key) ? prev : [...prev, optMsg]
+          );
+        }
+        setUserChats((prev) => ({
+          ...prev,
+          [peerId]: {
+            ...(prev[peerId] || {}),
+            peerId,
+            last: optPreview,
+            lastMsg: optPreview,
+            ts: optimisticTs,
+            lastTime: optimisticTs,
+            from: myUid,
+            lastSender: myUid,
+            unread: 0
+          }
+        }));
         const replyObj = options.replyToMessage;
         const payload = {
           uid: myUid,
@@ -2274,11 +2381,20 @@ export default function App() {
           writeLocalJson('orbia.privacySettings', next);
           if (currentUser?.uid) {
             getDb()
-              ?.ref(`settings/${currentUser.uid}/privacy`)
-              .set({
-                lastSeenVisibility: next.lastSeenVisibility || 'everyone',
-                photoVisibility: next.photoVisibility || 'everyone',
-                autoDelete24h: Boolean(next.autoDelete24h)
+              ?.ref()
+              .update({
+                [`settings/${currentUser.uid}/privacy`]: {
+                  lastSeenVisibility: next.lastSeenVisibility || 'everyone',
+                  photoVisibility: next.photoVisibility || 'everyone',
+                  emailVisibility: next.emailVisibility || 'everyone',
+                  autoDelete24h: Boolean(next.autoDelete24h)
+                },
+                [`users/${currentUser.uid}/privacy`]: {
+                  lastSeenVisibility: next.lastSeenVisibility || 'everyone',
+                  photoVisibility: next.photoVisibility || 'everyone',
+                  emailVisibility: next.emailVisibility || 'everyone',
+                  autoDelete24h: Boolean(next.autoDelete24h)
+                }
               })
               .catch(() => {});
           }
@@ -2401,6 +2517,9 @@ export default function App() {
     userChats,
     groups,
     activeChatMessages,
+    peerPrivacy,
+    adminUids,
+    activePeerId,
     typingMap
   ]);
 
@@ -2450,6 +2569,7 @@ export default function App() {
       readReceiptsEnabled,
       showPreviews,
       privacySettings,
+      peerPrivacy,
       pinnedPeers,
       drafts,
       chatWallpapers
@@ -2481,6 +2601,7 @@ export default function App() {
       readReceiptsEnabled,
       showPreviews,
       privacySettings,
+      peerPrivacy,
       pinnedPeers,
       drafts,
       chatWallpapers
@@ -2727,13 +2848,19 @@ export default function App() {
         />
       )}
 
-      {photoViewerState && (
-        <PhotoViewerOverlay
-          photoDataUrl={photoViewerState.photoDataUrl}
-          title={photoViewerState.title}
-          onDismiss={() => setPhotoViewerState(null)}
-        />
-      )}
+      {photoViewerState && (() => {
+        const rawUrl = photoViewerState.photoDataUrl || '';
+        const isSquareProfile = rawUrl.startsWith('square:');
+        const cleanUrl = isSquareProfile ? rawUrl.slice(7) : rawUrl;
+        return (
+          <PhotoViewerOverlay
+            photoDataUrl={cleanUrl}
+            title={isSquareProfile ? 'Profile Photo' : photoViewerState.title}
+            isSquareProfile={isSquareProfile}
+            onDismiss={() => setPhotoViewerState(null)}
+          />
+        );
+      })()}
 
       {reportSheetState && (
         <ReportSheet

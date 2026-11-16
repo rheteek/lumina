@@ -613,10 +613,44 @@ export const OrbiaHaptics = {
 
 let ringtoneTimer = null;
 
+let _appleMsgAudio = null;
+function playAppleMsgAudio() {
+  try {
+    if (!_appleMsgAudio && typeof Audio !== 'undefined') {
+      _appleMsgAudio = new Audio('/sounds/msg_sent_apple.mp3');
+      _appleMsgAudio.preload = 'auto';
+    }
+    if (_appleMsgAudio) {
+      const clone = _appleMsgAudio.cloneNode(true);
+      clone.volume = 0.85;
+      clone.play().catch(() => {});
+      return true;
+    }
+  } catch {}
+  return false;
+}
+
+if (typeof window !== 'undefined' && typeof Audio !== 'undefined') {
+  try {
+    _appleMsgAudio = new Audio('/sounds/msg_sent_apple.mp3');
+    _appleMsgAudio.preload = 'auto';
+  } catch {}
+}
+
 export const OrbiaSounds = {
-  /** 1. Apple iMessage Sent Whoosh: 185ms upward pitch sweep (380Hz -> 1480Hz) with airy breath noise layer */
+  preload() {
+    if (!_appleMsgAudio && typeof Audio !== 'undefined') {
+      try {
+        _appleMsgAudio = new Audio('/sounds/msg_sent_apple.mp3');
+        _appleMsgAudio.preload = 'auto';
+      } catch {}
+    }
+  },
+
+  /** 1. Sent Message Sound: plays Apple message sound with 0ms latency (with WebAudio fallback) */
   playSentSwoosh() {
     if (!isSoundEnabled()) return;
+    if (playAppleMsgAudio()) return;
     const ctx = getAudioContext();
     if (!ctx) return;
     try {
@@ -655,9 +689,10 @@ export const OrbiaSounds = {
     } catch {}
   },
 
-  /** 2. Received Two-Tone Chime: G5 (783.99Hz) -> D6 (1174.66Hz) warm bell interval */
+  /** 2. Received Message Sound: plays the exact same Apple message sound */
   playReceivedChime() {
     if (!isSoundEnabled()) return;
+    if (playAppleMsgAudio()) return;
     const ctx = getAudioContext();
     if (!ctx) return;
     try {
@@ -763,21 +798,42 @@ export const OrbiaSounds = {
    3. ORBIA CHAT WALLPAPER (Exact 1:1 port of Wallpapers.kt)
    ═══════════════════════════════════════════════════════════════════════════ */
 
-export function OrbiaChatWallpaper({ wallpaperId = 'aurora', isDark = true }) {
-  const id = (wallpaperId || '').trim();
-  if (!id || id.toLowerCase() === 'none') {
-    return (
-      <div
-        style={{
-          position: 'absolute',
-          inset: 0,
-          backgroundColor: isDark ? '#000000' : '#FFFFFF',
-          pointerEvents: 'none',
-          zIndex: 0
-        }}
-      />
-    );
+export function normalizeWallpaperId(raw) {
+  const v = (raw || '').trim();
+  if (v.startsWith('data:image/') || v.startsWith('https://')) return v;
+  switch (v.toLowerCase()) {
+    case 'none':
+      return 'none';
+    case 'colour':
+    case 'color':
+    case 'sunset':
+    case 'halloween':
+      return 'sunset';
+    case 'sky':
+    case 'twilight':
+      return 'twilight';
+    case 'water':
+    case 'ocean':
+      return 'ocean';
+    case 'aurora':
+    case '':
+    case 'default':
+      return 'aurora';
+    case 'rose':
+    case 'sakura':
+      return 'rose';
+    case 'midnight':
+    case 'cosmos':
+      return 'midnight';
+    case 'emerald':
+      return 'emerald';
+    default:
+      return 'aurora';
   }
+}
+
+export function OrbiaChatWallpaper({ wallpaperId = 'aurora', isDark = true }) {
+  const id = normalizeWallpaperId(wallpaperId);
 
   if (id.startsWith('data:image/') || id.startsWith('https://')) {
     return (
@@ -797,122 +853,111 @@ export function OrbiaChatWallpaper({ wallpaperId = 'aurora', isDark = true }) {
     );
   }
 
-  const lower = id.toLowerCase();
+  const baseStyle = {
+    position: 'absolute',
+    inset: 0,
+    width: '100%',
+    height: '100%',
+    pointerEvents: 'none',
+    zIndex: 0
+  };
+
+  if (id === 'none') {
+    return (
+      <div
+        style={{
+          ...baseStyle,
+          background: isDark
+            ? 'linear-gradient(180deg, #14243B 0%, #0E1A2B 50%, #09111D 100%)'
+            : 'linear-gradient(180deg, #EEF3FA 0%, #F5F7FB 50%, #FFFFFF 100%)'
+        }}
+      />
+    );
+  }
+
+  if (id === 'sunset') {
+    return (
+      <div
+        style={{
+          ...baseStyle,
+          background: isDark
+            ? 'radial-gradient(circle at 25% 35%, rgba(255,184,0,0.52), rgba(255,94,58,0.20) 50%, transparent 75%), radial-gradient(circle at 82% 28%, rgba(255,112,200,0.52), rgba(155,81,224,0.20) 50%, transparent 75%), linear-gradient(135deg, #3A1C3D 0%, #4A2521 50%, #28152B 100%)'
+            : 'radial-gradient(circle at 25% 35%, rgba(255,184,0,0.48), rgba(255,94,58,0.20) 50%, transparent 75%), radial-gradient(circle at 82% 28%, rgba(255,112,200,0.48), rgba(155,81,224,0.20) 50%, transparent 75%), linear-gradient(135deg, #FFD86B 0%, #FFA85C 50%, #FF9AD5 100%)'
+        }}
+      />
+    );
+  }
+
+  if (id === 'twilight') {
+    return (
+      <div
+        style={{
+          ...baseStyle,
+          background:
+            'radial-gradient(circle at 50% 24%, rgba(255,107,74,0.34), transparent 70%), linear-gradient(180deg, #1A1829 0%, #3E2735 28%, #476C8A 56%, #D68A59 80%, #E55812 100%)'
+        }}
+      />
+    );
+  }
+
+  if (id === 'ocean') {
+    return (
+      <div
+        style={{
+          ...baseStyle,
+          background: isDark
+            ? 'radial-gradient(circle at 30% 22%, rgba(255,255,255,0.16), transparent 55%), radial-gradient(circle at 70% 52%, rgba(255,255,255,0.14), transparent 55%), radial-gradient(circle at 28% 78%, rgba(255,255,255,0.14), transparent 55%), linear-gradient(180deg, #0E3A4F 0%, #1D627D 35%, #28809E 68%, #124259 100%)'
+            : 'radial-gradient(circle at 30% 22%, rgba(255,255,255,0.24), transparent 55%), radial-gradient(circle at 70% 52%, rgba(255,255,255,0.20), transparent 55%), linear-gradient(180deg, #5AB9D6 0%, #8CD3E8 38%, #B5E3F0 72%, #75B2CC 100%)'
+        }}
+      />
+    );
+  }
+
+  if (id === 'rose') {
+    return (
+      <div
+        style={{
+          ...baseStyle,
+          background:
+            'radial-gradient(circle at 30% 45%, rgba(255,255,255,0.28), transparent 65%), linear-gradient(135deg, #E01CD4 0%, #FF3B9A 35%, #FF61D2 70%, #B5179E 100%)'
+        }}
+      />
+    );
+  }
+
+  if (id === 'midnight') {
+    return (
+      <div
+        style={{
+          ...baseStyle,
+          background:
+            'radial-gradient(circle at 55% 62%, rgba(224,90,71,0.34), transparent 65%), linear-gradient(180deg, #090A12 0%, #1A101E 26%, #3B1A26 52%, #102542 78%, #6B8EAD 100%)'
+        }}
+      />
+    );
+  }
+
+  if (id === 'emerald') {
+    return (
+      <div
+        style={{
+          ...baseStyle,
+          background: isDark
+            ? 'radial-gradient(circle at 25% 25%, rgba(16,185,129,0.22), rgba(6,182,212,0.10) 50%, transparent 70%), linear-gradient(180deg, #041C17 0%, #062922 38%, #0A362D 72%, #031411 100%)'
+            : 'radial-gradient(circle at 25% 25%, rgba(16,185,129,0.20), rgba(6,182,212,0.08) 50%, transparent 70%), linear-gradient(180deg, #F2FBF7 0%, #E6F9F0 38%, #D9F5E8 72%, #ECFDF5 100%)'
+        }}
+      />
+    );
+  }
+
   return (
-    <svg
-      viewBox="0 0 1000 1000"
-      preserveAspectRatio="none"
+    <div
       style={{
-        position: 'absolute',
-        inset: 0,
-        width: '100%',
-        height: '100%',
-        pointerEvents: 'none',
-        zIndex: 0
+        ...baseStyle,
+        background:
+          'radial-gradient(circle at 78% 28%, rgba(200,62,139,0.40), rgba(121,40,202,0.16) 50%, transparent 75%), radial-gradient(circle at 42% 76%, rgba(255,117,151,0.34), rgba(255,179,64,0.14) 50%, transparent 75%), radial-gradient(circle at 22% 20%, rgba(28,224,220,0.22), transparent 60%), linear-gradient(180deg, #0E0816 0%, #180E29 36%, #2B123A 72%, #12071C 100%)'
       }}
-    >
-      <defs>
-        {/* Aurora Gradients */}
-        <linearGradient id="wp-aurora-sky" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor={isDark ? '#02040D' : '#F5F7FF'} />
-          <stop offset="33%" stopColor={isDark ? '#070B20' : '#EEF2FF'} />
-          <stop offset="66%" stopColor={isDark ? '#0D1230' : '#E0F2FE'} />
-          <stop offset="100%" stopColor={isDark ? '#030510' : '#F0F4FF'} />
-        </linearGradient>
-        <radialGradient id="wp-aurora-rad1" cx="15%" cy="14%" r="65%">
-          <stop offset="0%" stopColor="#10B981" stopOpacity="0.14" />
-          <stop offset="50%" stopColor="#06B6D4" stopOpacity="0.08" />
-          <stop offset="100%" stopColor="#06B6D4" stopOpacity="0" />
-        </radialGradient>
-        <radialGradient id="wp-aurora-rad2" cx="85%" cy="84%" r="68%">
-          <stop offset="0%" stopColor="#8B5CF6" stopOpacity="0.15" />
-          <stop offset="50%" stopColor="#4F46E5" stopOpacity="0.07" />
-          <stop offset="100%" stopColor="#4F46E5" stopOpacity="0" />
-        </radialGradient>
-
-        {/* Emerald Gradients */}
-        <linearGradient id="wp-emerald-sky" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor={isDark ? '#010B09' : '#F2FBF7'} />
-          <stop offset="33%" stopColor={isDark ? '#041C17' : '#E6F9F0'} />
-          <stop offset="66%" stopColor={isDark ? '#062922' : '#D9F5E8'} />
-          <stop offset="100%" stopColor={isDark ? '#020E0C' : '#ECFDF5'} />
-        </linearGradient>
-        <radialGradient id="wp-emerald-rad1" cx="16%" cy="16%" r="60%">
-          <stop offset="0%" stopColor="#10B981" stopOpacity="0.13" />
-          <stop offset="50%" stopColor="#06B6D4" stopOpacity="0.06" />
-          <stop offset="100%" stopColor="#06B6D4" stopOpacity="0" />
-        </radialGradient>
-
-        {/* Sakura Gradients */}
-        <linearGradient id="wp-sakura-sky" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor={isDark ? '#090411' : '#FFF8F9'} />
-          <stop offset="33%" stopColor={isDark ? '#150821' : '#FDF2F7'} />
-          <stop offset="66%" stopColor={isDark ? '#230B2B' : '#FAF5FF'} />
-          <stop offset="100%" stopColor={isDark ? '#0C0414' : '#FFF1F5'} />
-        </linearGradient>
-        <radialGradient id="wp-sakura-rad1" cx="18%" cy="15%" r="52%">
-          <stop offset="0%" stopColor="#F472B6" stopOpacity="0.14" />
-          <stop offset="50%" stopColor="#C084FC" stopOpacity="0.07" />
-          <stop offset="100%" stopColor="#C084FC" stopOpacity="0" />
-        </radialGradient>
-
-        {/* Sunset Gradients */}
-        <linearGradient id="wp-sunset-sky" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor={isDark ? '#0D050B' : '#FFFBF7'} />
-          <stop offset="33%" stopColor={isDark ? '#1F0A14' : '#FFF4ED'} />
-          <stop offset="66%" stopColor={isDark ? '#2B1011' : '#FEF2F2'} />
-          <stop offset="100%" stopColor={isDark ? '#120605' : '#FFF7ED'} />
-        </linearGradient>
-        <radialGradient id="wp-sunset-rad1" cx="82%" cy="15%" r="55%">
-          <stop offset="0%" stopColor="#FB923C" stopOpacity="0.14" />
-          <stop offset="50%" stopColor="#F43F5E" stopOpacity="0.07" />
-          <stop offset="100%" stopColor="#F43F5E" stopOpacity="0" />
-        </radialGradient>
-      </defs>
-
-      {lower === 'emerald' ? (
-        <>
-          <rect width="1000" height="1000" fill="url(#wp-emerald-sky)" />
-          <rect width="1000" height="1000" fill="url(#wp-emerald-rad1)" />
-          <path
-            d="M0 880 Q300 840 600 890 Q820 910 1000 860 L1000 1000 L0 1000 Z"
-            fill={isDark ? '#02120F' : '#10B981'}
-            fillOpacity={isDark ? 0.33 : 0.13}
-          />
-        </>
-      ) : lower === 'sakura' ? (
-        <>
-          <rect width="1000" height="1000" fill="url(#wp-sakura-sky)" />
-          <rect width="1000" height="1000" fill="url(#wp-sakura-rad1)" />
-          <path
-            d="M0 880 Q360 830 680 870 Q860 890 1000 850 L1000 1000 L0 1000 Z"
-            fill={isDark ? '#1B0824' : '#F472B6'}
-            fillOpacity={isDark ? 0.27 : 0.13}
-          />
-        </>
-      ) : lower === 'sunset' ? (
-        <>
-          <rect width="1000" height="1000" fill="url(#wp-sunset-sky)" />
-          <rect width="1000" height="1000" fill="url(#wp-sunset-rad1)" />
-          <path
-            d="M0 880 Q280 830 580 880 Q840 910 1000 860 L1000 1000 L0 1000 Z"
-            fill={isDark ? '#180706' : '#FB923C'}
-            fillOpacity={isDark ? 0.27 : 0.13}
-          />
-        </>
-      ) : (
-        <>
-          <rect width="1000" height="1000" fill="url(#wp-aurora-sky)" />
-          <rect width="1000" height="1000" fill="url(#wp-aurora-rad1)" />
-          <rect width="1000" height="1000" fill="url(#wp-aurora-rad2)" />
-          <path
-            d="M0 880 L240 830 L520 870 L780 820 L1000 860 L1000 1000 L0 1000 Z"
-            fill={isDark ? '#060A1B' : '#818CF8'}
-            fillOpacity={isDark ? 0.33 : 0.14}
-          />
-        </>
-      )}
-    </svg>
+    />
   );
 }
 
