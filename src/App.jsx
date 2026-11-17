@@ -5,6 +5,7 @@ import {
   OrbiaHaptics,
   OrbiaSounds,
   OrbiaConstants,
+  OrbiaClock,
   OrbiaPreviewFormatter,
   CallPermissionAlertOverlay
 } from './OrbiaUiKit.jsx';
@@ -170,6 +171,15 @@ export default function App() {
   const [callPermissionDenial, setCallPermissionDenial] = useState(null);
 
   const serverOffsetRef = useRef(0);
+  const privacyRef = useRef(null);
+  privacyRef.current = privacySettings;
+  const navPrevDepthRef = useRef(0);
+  const NAV_DEPTH = { MessagesList: 0, Conversation: 1, AdminPanel: 1, Details: 2 };
+  const navDepth = NAV_DEPTH[navRoute] ?? 1;
+  const navIsPop = navDepth < navPrevDepthRef.current;
+  useEffect(() => {
+    navPrevDepthRef.current = navDepth;
+  }, [navDepth]);
   const watchedUserUidsRef = useRef(new Set());
   const watchedGroupIdsRef = useRef(new Set());
   const watchedCallPeersRef = useRef(new Set());
@@ -395,9 +405,60 @@ export default function App() {
     const auth = window.firebase.auth();
     const db = window.firebase.database();
 
+    // Statuses are kept raw and re-filtered against SERVER time. Filtering only once when the snapshot arrives
+    // dropped statuses for good if the snapshot came before the server offset was known, and never removed
+    // statuses that expired while the app stayed open.
+    let rawStatuses = {};
+    let statusTicker = null;
+    let lastStatusSig = '';
+    const rebuildStatuses = (force) => {
+      const now = Date.now() + serverOffsetRef.current;
+      const cutoff = now - OrbiaConstants.EXPIRY_24H_MS;
+      const nextStatuses = {};
+      for (const [ownerUid, userBucket] of Object.entries(rawStatuses)) {
+        if (!userBucket || typeof userBucket !== 'object') continue;
+        const arr = [];
+        for (const [stId, stObj] of Object.entries(userBucket)) {
+          if (!stObj || typeof stObj !== 'object') continue;
+          const ts = Number(stObj.ts || stObj.timestamp || 0);
+          if (ts < cutoff) continue;
+          const mediaUrl = stObj.mediaDataUrl || stObj.photo || null;
+          const bgHex = stObj.bgColor || stObj.bg || '#0A84FF';
+          const viewersMap = stObj.viewers || stObj.views || {};
+          arr.push({
+            ...stObj,
+            id: stObj.id || stId,
+            uid: ownerUid,
+            text: stObj.text || '',
+            mediaDataUrl: mediaUrl,
+            photo: mediaUrl,
+            bgColor: bgHex,
+            bg: bgHex,
+            ts,
+            viewers: viewersMap,
+            views: viewersMap
+          });
+        }
+        if (arr.length > 0) {
+          arr.sort((a, b) => a.ts - b.ts);
+          nextStatuses[ownerUid] = arr;
+          watchUserUid(ownerUid);
+        }
+      }
+      const sig = Object.entries(nextStatuses)
+        .map(([uid, list]) => `${uid}:${list.map((x) => x.id).join(',')}`)
+        .join('|');
+      if (force || sig !== lastStatusSig) {
+        lastStatusSig = sig;
+        setStatuses(nextStatuses);
+      }
+    };
+
     const offsetRef = db.ref('.info/serverTimeOffset');
     offsetRef.on('value', (snap) => {
       serverOffsetRef.current = Number(snap.val() || 0);
+      OrbiaClock.setOffset(serverOffsetRef.current);
+      rebuildStatuses(true);
     });
 
     const unsubAuth = auth.onAuthStateChanged((fbUser) => {
@@ -563,41 +624,9 @@ export default function App() {
 
       // 24h Statuses: normalize each owner bucket as a sorted Array so both StatusStoryViewerModal and MessagesListScreen work
       db.ref('statuses').on('value', (snap) => {
-        const raw = snap.val() || {};
-        const now = Date.now() + serverOffsetRef.current;
-        const cutoff = now - OrbiaConstants.EXPIRY_24H_MS;
-        const nextStatuses = {};
-        for (const [ownerUid, userBucket] of Object.entries(raw)) {
-          if (!userBucket || typeof userBucket !== 'object') continue;
-          const arr = [];
-          for (const [stId, stObj] of Object.entries(userBucket)) {
-            if (!stObj || typeof stObj !== 'object') continue;
-            const ts = Number(stObj.ts || stObj.timestamp || 0);
-            if (ts < cutoff) continue;
-            const mediaUrl = stObj.mediaDataUrl || stObj.photo || null;
-            const bgHex = stObj.bgColor || stObj.bg || '#0A84FF';
-            const viewersMap = stObj.viewers || stObj.views || {};
-            arr.push({
-              ...stObj,
-              id: stObj.id || stId,
-              uid: ownerUid,
-              text: stObj.text || '',
-              mediaDataUrl: mediaUrl,
-              photo: mediaUrl,
-              bgColor: bgHex,
-              bg: bgHex,
-              ts,
-              viewers: viewersMap,
-              views: viewersMap
-            });
-          }
-          if (arr.length > 0) {
-            arr.sort((a, b) => a.ts - b.ts);
-            nextStatuses[ownerUid] = arr;
-            watchUserUid(ownerUid);
-          }
-        }
-        setStatuses(nextStatuses);
+        rawStatuses = snap.val() || {};
+        rebuildStatuses(true);
+        if (!statusTicker) statusTicker = setInterval(() => rebuildStatuses(false), 60000);
       });
 
       // Admins & Disabled accounts (disabled/{uid} per database.rules.json)
@@ -631,6 +660,7 @@ export default function App() {
 
     return () => {
       unsubAuth && unsubAuth();
+      if (statusTicker) clearInterval(statusTicker);
     };
   }, [firebaseReady]);
 
@@ -715,9 +745,13 @@ export default function App() {
 
     // Watch messages (chats/{cid}/messages)
     const msgsRef = db.ref(`chats/${cid}/messages`).limitToLast(120);
-    const onMsgs = (snap) => {
+    let lastMsgsSnap = null;
+    const onMsgs = (snap, fromTimer = false) => {
+      lastMsgsSnap = snap;
       const raw = snap.val() || {};
       const clrAt = Number(clearedChats?.[activePeerId] || 0);
+      const nowSrv = Date.now() + serverOffsetRef.current;
+      const autoDelete = Boolean(privacyRef.current?.autoDelete24h);
       const list = [];
 
       for (const [key, m] of Object.entries(raw)) {
@@ -725,6 +759,12 @@ export default function App() {
         if (m.del === true) continue;
         const ts = Number(m.timestamp || m.ts || 0);
         if (clrAt > 0 && ts > 0 && ts <= clrAt + 1200) continue;
+        // "Auto-Delete Messages (24h)": remove anything older than 24h by SERVER time (same rule as the Android app)
+        if (autoDelete && ts > 0 && nowSrv - ts > OrbiaConstants.EXPIRY_24H_MS) {
+          db.ref(`chats/${cid}/messages/${key}`).remove().catch(() => {});
+          db.ref(`chatAudio/${cid}/${key}`).remove().catch(() => {});
+          continue;
+        }
 
         const senderUid = m.uid || m.sender || '';
         const editsList = Array.isArray(m.edits)
@@ -759,9 +799,15 @@ export default function App() {
       list.sort((a, b) => a.timestamp - b.timestamp);
       setActiveChatMessages(list);
 
-      db.ref(`userChats/${myUid}/${activePeerId}/unread`).set(0).catch(() => {});
+      if (!fromTimer) {
+        db.ref(`userChats/${myUid}/${activePeerId}/unread`).set(0).catch(() => {});
+      }
     };
     msgsRef.on('value', onMsgs);
+    // Re-check every 5 minutes so a chat that stays open also expires messages on time
+    const autoDeleteTimer = setInterval(() => {
+      if (lastMsgsSnap && privacyRef.current?.autoDelete24h) onMsgs(lastMsgsSnap, true);
+    }, 5 * 60 * 1000);
 
     const typingRef = db.ref(`chats/${cid}/typing`);
     const onTyping = (snap) => {
@@ -773,6 +819,7 @@ export default function App() {
     activeChatUnsubsRef.current.push(() => {
       myActiveRef.remove().catch(() => {});
       pinRef.off('value', onPin);
+      clearInterval(autoDeleteTimer);
       msgsRef.off('value', onMsgs);
       typingRef.off('value', onTyping);
       if (peerActRef && onPeerAct) peerActRef.off('value', onPeerAct);
@@ -2677,7 +2724,10 @@ export default function App() {
         )}
 
       {/* Primary Navigation Host (MessagesList -> Conversation -> Details -> AdminPanel) */}
-      <div className="orbia-screen-layer">
+      <div
+        key={navRoute}
+        className={`orbia-screen-layer${navIsPop ? ' orbia-screen-layer--pop' : ''}`}
+      >
         {navRoute === 'MessagesList' && (
           <MessagesListScreen
             repository={repository}

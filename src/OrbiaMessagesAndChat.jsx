@@ -5,6 +5,7 @@ import {
   OrbiaSounds,
   OrbiaChatWallpaper,
   OrbiaConstants,
+  OrbiaClock,
   OrbiaPreviewFormatter,
   OrbiaVerifiedBadge,
   OrbiaAvatar,
@@ -39,7 +40,7 @@ function formatCallDurationClock(sec = 0) {
 function formatChatDayHeader(ts) {
   if (!ts || ts <= 0) return { dayPart: '', timePart: '' };
   const d = new Date(ts);
-  const now = new Date();
+  const now = new Date(OrbiaClock.now());
   const timePart = formatClockTimestamp(ts);
   const sameDay =
     d.getFullYear() === now.getFullYear() &&

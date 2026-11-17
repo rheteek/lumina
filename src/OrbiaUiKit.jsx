@@ -587,10 +587,24 @@ function vibrateRaw(pattern) {
   } catch {}
 }
 
-export const OrbiaHaptics = {
-  lightTick() {
-    vibrateRaw(10);
+/**
+ * One shared server clock. Every timestamp in the database is written with the server's clock, so expiry checks and
+ * "5h ago" labels must use this instead of the device clock (a device with a wrong clock would see things expire
+ * too early or too late). App.jsx keeps `offsetMs` up to date from `.info/serverTimeOffset`.
+ */
+export const OrbiaClock = {
+  offsetMs: 0,
+  setOffset(ms) {
+    this.offsetMs = Number(ms) || 0;
   },
+  now() {
+    return Date.now() + this.offsetMs;
+  }
+};
+
+export const OrbiaHaptics = {
+  // Intentionally silent: a tick on every tap made page switching feel buzzy.
+  lightTick() {},
   mediumPin() {
     vibrateRaw(18);
   },
@@ -1064,7 +1078,7 @@ export function formatClockTimestamp(ts) {
 
 export function formatListTimestamp(ts) {
   if (!ts || ts <= 0) return '';
-  const now = Date.now();
+  const now = OrbiaClock.now();
   const diff = now - ts;
   const d = new Date(ts);
   if (diff < 86400000 && d.getDate() === new Date(now).getDate()) {
@@ -1078,7 +1092,7 @@ export function formatListTimestamp(ts) {
 
 export function formatLastSeenText(ts) {
   if (!ts || ts <= 0) return '';
-  const sec = Math.max(0, Math.floor((Date.now() - ts) / 1000));
+  const sec = Math.max(0, Math.floor((OrbiaClock.now() - ts) / 1000));
   if (sec < 60) return 'just now';
   if (sec < 3600) return `${Math.floor(sec / 60)}m ago`;
   if (sec < 86400) return `${Math.floor(sec / 3600)}h ago`;
