@@ -1,3 +1,4 @@
+import { connectMedia } from './rtc.js';
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { ensureFirebaseLoaded } from './firebaseConfig.js';
 import {
@@ -6,8 +7,7 @@ import {
   OrbiaSounds,
   OrbiaConstants,
   OrbiaClock,
-  OrbiaPreviewFormatter,
-  CallPermissionAlertOverlay
+  OrbiaPreviewFormatter
 } from './OrbiaUiKit.jsx';
 import {
   AuthScreen,
@@ -106,7 +106,7 @@ export default function App() {
 
   // Preferences & local stores
   const [themePref, setThemePrefState] = useState(
-    () => localStorage.getItem('orbia.themePref') || 'dark'
+    () => localStorage.getItem('orbia.themePref') || 'system'
   );
   const [soundEnabled, setSoundEnabledState] = useState(
     () => localStorage.getItem('orbia.soundEnabled') !== 'false'
@@ -134,7 +134,7 @@ export default function App() {
   );
   const [drafts, setDrafts] = useState(() => readLocalJson('orbia.drafts', {}));
   const [chatWallpapers, setChatWallpapers] = useState(() =>
-    readLocalJson('orbia.chatWallpapers', { default: 'aurora' })
+    readLocalJson('orbia.chatWallpapers', {})
   );
 
   // Navigation stack: 'MessagesList' | 'Conversation' | 'Details' | 'AdminPanel'
@@ -168,7 +168,7 @@ export default function App() {
     durationSec: 0,
     remoteOffer: null
   });
-  const [callPermissionDenial, setCallPermissionDenial] = useState(null);
+
 
   const serverOffsetRef = useRef(0);
   const privacyRef = useRef(null);
@@ -188,7 +188,9 @@ export default function App() {
   const nfcTimerRef = useRef(null);
   const pcRef = useRef(null);
   const localStreamRef = useRef(null);
-  const remoteStreamRef = useRef(null);
+  const activeCall = useRef(null);
+  const [remoteStream, setRemoteStream] = useState(null);
+  const [localStream, setLocalStream] = useState(null);
   const callSignalUnsubRef = useRef(null);
   const callDurationTimerRef = useRef(null);
   const genericFileCallbackRef = useRef(null);
@@ -324,17 +326,23 @@ export default function App() {
       const calleeUid = val.calleeUid || (callerUid !== myUid ? myUid : '');
       const status = val.status || val.state || '';
       const createdAt = Number(val.createdAt || val.ts || 0);
-      if (callerUid === myUid || calleeUid !== myUid || status !== 'ringing') return;
+      if (window.firebase.auth().currentUser?.uid !== myUid) return;
+      if (callerUid !== peerUid || callerUid === myUid || calleeUid !== myUid || status !== 'ringing') return;
       const now = Date.now() + serverOffsetRef.current;
-      if (createdAt > 0 && Math.abs(now - createdAt) > 90000) return;
+      if (createdAt > 0 && Math.abs(now - createdAt) > 45000) return;
       if (handledCallIdsRef.current.has(callId)) return;
       handledCallIdsRef.current.add(callId);
 
+      if (activeCall.current) {
+        db.ref(`chats/${cid}/calls/${callId}`).update({ status: 'busy', state: 'busy' }).catch(() => {});
+        return;
+      }
+      activeCall.current = { id: callId, published: true };
       watchUserUid(callerUid);
       const isVid = Boolean(val.isVideo || val.type === 'video');
       setCallSession((prev) => {
         if (prev.state !== 'IDLE' && prev.state !== 'ENDED') return prev;
-        OrbiaSounds.startIncomingRingtone();
+
         return {
           state: 'INCOMING_RINGING',
           callId,
@@ -835,7 +843,8 @@ export default function App() {
         if (!fbUser) return DEFAULT_STUN_ICE_SERVERS;
         const idToken = await fbUser.getIdToken(false);
         const r = await fetch('/api/notify?action=turn', {
-          headers: { Authorization: `Bearer ${idToken}` }
+          headers: { Authorization: `Bearer ${idToken}` },
+          signal: AbortSignal.timeout?.(8000)
         });
         if (r.ok) {
           const data = await r.json();
@@ -847,124 +856,125 @@ export default function App() {
       return DEFAULT_STUN_ICE_SERVERS;
     };
 
-    const cleanupCall = () => {
+    function cleanupCall() {
+      activeCall.current = null;
       OrbiaSounds.stopIncomingRingtone();
       clearInterval(callDurationTimerRef.current);
-      if (callSignalUnsubRef.current) {
-        try {
-          callSignalUnsubRef.current();
-        } catch {}
-        callSignalUnsubRef.current = null;
+      callSignalUnsubRef.current?.();
+      callSignalUnsubRef.current = null;
+      pcRef.current = null;
+      localStreamRef.current?.getTracks().forEach(track => track.stop());
+      localStreamRef.current = null;
+      setRemoteStream(null);
+      setLocalStream(null);
+      setCallSession(prev => ({ ...prev, state: 'IDLE', durationSec: 0 }));
+    }
+
+    async function negotiate(session) {
+      const { callId, cid, peerUid, isVideo, isIncoming } = session;
+      const myUid = currentUser.uid;
+      const db = window.firebase.database();
+      const callRef = db.ref(`chats/${cid}/calls/${callId}`);
+      const attempt = activeCall.current;
+      const alive = () => activeCall.current === attempt;
+      let media;
+      let answering = false;
+      let timer;
+      function fail(message) {
+        if (!alive()) return;
+        if (attempt.published) {
+          callRef.update({ status: 'ended', state: 'ended' }).catch(() => {});
+          repository.sendCallSummaryEvent(peerUid, isVideo ? 'video' : 'audio', 'missed', 0, callId, isIncoming ? peerUid : myUid).catch(() => {});
+        }
+        cleanupCall();
+        showToast(message);
+      }
+      function timeout(ms, message) {
+        clearTimeout(timer);
+        timer = setTimeout(() => fail(message), ms);
+      }
+      function connectionChanged(state) {
+        if (!alive()) return;
+        if (state === 'failed') return fail('Call failed. Check your network and try again.');
+        if (state === 'disconnected') {
+          setCallSession(prev => ({ ...prev, state: 'RECONNECTING' }));
+          timeout(15000, 'Call disconnected');
+        }
+        if (state === 'connected') {
+          clearTimeout(timer);
+          setCallSession(prev => ({ ...prev, state: 'CONNECTED' }));
+          clearInterval(callDurationTimerRef.current);
+          callDurationTimerRef.current = setInterval(() => {
+            setCallSession(prev => prev.state === 'CONNECTED'
+              ? { ...prev, durationSec: prev.durationSec + 1 } : prev);
+          }, 1000);
+        }
+      }
+      async function observe(snap) {
+        if (!alive()) return;
+        const val = snap.val();
+        if (!val) return;
+        const status = val.status || val.state;
+        if (['ended','declined','busy','hangup','rejected','missed'].includes(status)) {
+          cleanupCall();
+          showToast(status === 'busy' ? 'Line busy' : 'Call ended');
+        } else if (!isIncoming && val.answer?.sdp && !answering && media) {
+          answering = true;
+          setCallSession(prev => ({ ...prev, state: 'CONNECTING' }));
+          timeout(30000, 'Could not connect the call');
+          try {
+            await media.apply({ type: 'answer', sdp: val.answer.sdp });
+          } catch { fail('Could not connect the call'); }
+        }
+      }
+      const signalError = () => fail('Could not reach the call service');
+      callSignalUnsubRef.current = () => {
+        clearTimeout(timer);
+        callRef.off('value', observe);
+        media?.close();
+      };
+      callRef.on('value', observe, signalError);
+      timeout(45000, 'Call timed out');
+      if (!navigator.mediaDevices?.getUserMedia || !window.RTCPeerConnection) {
+        return fail('Calls require HTTPS and a browser with WebRTC support');
       }
       try {
-        if (pcRef.current) {
-          pcRef.current.close();
-          pcRef.current = null;
-        }
-      } catch {}
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: isVideo });
+        if (!alive()) return stream.getTracks().forEach(track => track.stop());
+        localStreamRef.current = stream;
+        setLocalStream(stream);
+      } catch {
+        return fail(isVideo ? 'Check camera and microphone permissions' : 'Check microphone access and permissions');
+      }
       try {
-        if (localStreamRef.current) {
-          localStreamRef.current.getTracks().forEach((t) => t.stop());
-          localStreamRef.current = null;
-        }
-      } catch {}
-      remoteStreamRef.current = null;
-    };
-
-    const startDurationTimer = () => {
-      clearInterval(callDurationTimerRef.current);
-      callDurationTimerRef.current = setInterval(() => {
-        setCallSession((prev) =>
-          prev.state === 'CONNECTED'
-            ? { ...prev, durationSec: (prev.durationSec || 0) + 1 }
-            : prev
-        );
-      }, 1000);
-    };
-
-    return {
-      attachLocalVideo(el) {
-        if (el && localStreamRef.current && el.srcObject !== localStreamRef.current) {
-          el.srcObject = localStreamRef.current;
-        }
-      },
-      attachRemoteVideo(el) {
-        if (el && remoteStreamRef.current && el.srcObject !== remoteStreamRef.current) {
-          el.srcObject = remoteStreamRef.current;
-        }
-      },
-      async startOutgoingCall(peerUid, isVideo) {
-        if (!currentUser?.uid || !peerUid || OrbiaConstants.isGroup(peerUid)) return;
-        const myUid = currentUser.uid;
-        const cid = OrbiaConstants.chatId(myUid, peerUid);
-        const db = window.firebase?.database?.();
-        if (!db) return;
-
-        watchUserUid(peerUid);
-        try {
-          if (navigator.mediaDevices?.getUserMedia) {
-            localStreamRef.current = await navigator.mediaDevices.getUserMedia({
-              audio: true,
-              video: Boolean(isVideo)
-            });
-          }
-        } catch {}
-
-        const callRef = db.ref(`chats/${cid}/calls`).push();
-        const callId = callRef.key || `call_${Date.now()}`;
-        handledCallIdsRef.current.add(callId);
-
-        setCallSession({
-          state: 'OUTGOING_CALLING',
-          callId,
-          cid,
-          peerUid,
-          isVideo: Boolean(isVideo),
-          isIncoming: false,
-          isMicMuted: false,
-          isSpeakerOn: Boolean(isVideo),
-          isCameraEnabled: Boolean(isVideo),
-          isMinimized: false,
-          durationSec: 0,
-          remoteOffer: null
+        const iceServers = await fetchTurnIceServers();
+        if (!alive()) return;
+        const pc = new RTCPeerConnection({ iceServers });
+        pcRef.current = pc;
+        media = connectMedia({
+          pc, ref: callRef, incoming: isIncoming, stream: localStreamRef.current,
+          onRemote: setRemoteStream, onState: connectionChanged, onError: signalError
         });
-
-        try {
-          const iceServers = await fetchTurnIceServers();
-          const pc = new RTCPeerConnection({ iceServers });
-          pcRef.current = pc;
-
-          if (localStreamRef.current) {
-            localStreamRef.current
-              .getTracks()
-              .forEach((t) => pc.addTrack(t, localStreamRef.current));
-          }
-
-          pc.ontrack = (ev) => {
-            if (ev.streams && ev.streams[0]) {
-              remoteStreamRef.current = ev.streams[0];
-            }
-          };
-
-          const callerCandRef = callRef.child('callerCandidates');
-          pc.onicecandidate = (ev) => {
-            if (ev.candidate) {
-              callerCandRef.push({
-                candidate: ev.candidate.candidate,
-                sdpMid: ev.candidate.sdpMid || '0',
-                sdpMLineIndex: ev.candidate.sdpMLineIndex || 0
-              });
-            }
-          };
-
-          const offer = await pc.createOffer({
-            offerToReceiveAudio: true,
-            offerToReceiveVideo: Boolean(isVideo)
+        if (isIncoming) {
+          const val = (await callRef.once('value')).val();
+          if (!alive()) return;
+          if (!val?.offer?.sdp || (val.status || val.state) !== 'ringing') return cleanupCall();
+          await media.apply({ type: 'offer', sdp: val.offer.sdp });
+          const answer = await pc.createAnswer();
+          await pc.setLocalDescription(answer);
+          if (!alive()) return;
+          await callRef.update({
+            status: 'connected', state: 'connected',
+            answer: { type: 'answer', sdp: answer.sdp }
           });
+        } else {
+          const offer = await pc.createOffer();
           await pc.setLocalDescription(offer);
-
+          if (!alive()) return;
+          attempt.published = true;
+          timeout(45000, 'No answer');
           const svTs = window.firebase.database.ServerValue.TIMESTAMP;
-          await callRef.set({
+          await callRef.update({
             callerUid: myUid,
             caller: myUid,
             callerName: currentUser.name || currentUser.displayName || 'Stealth',
@@ -978,6 +988,7 @@ export default function App() {
             offer: { type: offer.type, sdp: offer.sdp }
           });
 
+          if (!alive()) return;
           const encodedCallMsg = `${OrbiaConstants.CALL_PREFIX}${JSON.stringify({
             type: isVideo ? 'video' : 'audio',
             caller: myUid,
@@ -1011,6 +1022,7 @@ export default function App() {
               window.firebase.database.ServerValue.increment(1)
           });
 
+          if (!alive() || answering) return;
           triggerPushNotification({
             type: 'call',
             recipientUid: peerUid,
@@ -1020,207 +1032,47 @@ export default function App() {
             text: isVideo ? 'Incoming Stealth Video Call' : 'Incoming Stealth Audio Call'
           });
 
-          let appliedAnswer = false;
-          const onCallNode = async (snap) => {
-            const val = snap.val();
-            if (!val) return;
-            const st = val.status || val.state || '';
-            if (st === 'declined' || st === 'rejected' || st === 'ended' || st === 'hangup' || st === 'busy') {
-              cleanupCall();
-              setCallSession((prev) => ({ ...prev, state: 'IDLE', durationSec: 0 }));
-              return;
-            }
-            if (!appliedAnswer && val.answer?.sdp && pcRef.current) {
-              appliedAnswer = true;
-              try {
-                await pcRef.current.setRemoteDescription(
-                  new RTCSessionDescription({
-                    type: val.answer.type || 'answer',
-                    sdp: val.answer.sdp
-                  })
-                );
-                setCallSession((prev) => ({ ...prev, state: 'CONNECTED' }));
-                startDurationTimer();
-              } catch {
-                appliedAnswer = false;
-              }
-            }
-          };
-
-          const calleeCandRef = callRef.child('calleeCandidates');
-          const onCalleeCand = (snap) => {
-            const c = snap.val();
-            if (c?.candidate && pcRef.current) {
-              pcRef.current
-                .addIceCandidate(
-                  new RTCIceCandidate({
-                    candidate: c.candidate,
-                    sdpMid: c.sdpMid || '0',
-                    sdpMLineIndex: Number(c.sdpMLineIndex || 0)
-                  })
-                )
-                .catch(() => {});
-            }
-          };
-
-          callRef.on('value', onCallNode);
-          calleeCandRef.on('child_added', onCalleeCand);
-          callSignalUnsubRef.current = () => {
-            callRef.off('value', onCallNode);
-            calleeCandRef.off('child_added', onCalleeCand);
-          };
-        } catch {}
-      },
-      async acceptIncomingCall() {
-        OrbiaSounds.stopIncomingRingtone();
-        const { callId, cid: sessCid, peerUid, isVideo } = callSession;
-        if (!currentUser?.uid || !peerUid) return;
-        const myUid = currentUser.uid;
-        const cid = sessCid || OrbiaConstants.chatId(myUid, peerUid);
-        const db = window.firebase?.database?.();
-        if (!db || !callId) return;
-
-        try {
-          if (navigator.mediaDevices?.getUserMedia) {
-            localStreamRef.current = await navigator.mediaDevices.getUserMedia({
-              audio: true,
-              video: Boolean(isVideo)
-            });
-          }
-        } catch {}
-
-        try {
-          const callRef = db.ref(`chats/${cid}/calls/${callId}`);
-          const snap = await callRef.once('value');
-          const callVal = snap.val() || {};
-          const offerObj = callVal.offer || callSession.remoteOffer;
-          if (!offerObj?.sdp) return;
-
-          const iceServers = await fetchTurnIceServers();
-          const pc = new RTCPeerConnection({ iceServers });
-          pcRef.current = pc;
-
-          if (localStreamRef.current) {
-            localStreamRef.current
-              .getTracks()
-              .forEach((t) => pc.addTrack(t, localStreamRef.current));
-          }
-
-          pc.ontrack = (ev) => {
-            if (ev.streams && ev.streams[0]) {
-              remoteStreamRef.current = ev.streams[0];
-            }
-          };
-
-          const calleeCandRef = callRef.child('calleeCandidates');
-          pc.onicecandidate = (ev) => {
-            if (ev.candidate) {
-              calleeCandRef.push({
-                candidate: ev.candidate.candidate,
-                sdpMid: ev.candidate.sdpMid || '0',
-                sdpMLineIndex: ev.candidate.sdpMLineIndex || 0
-              });
-            }
-          };
-
-          await pc.setRemoteDescription(
-            new RTCSessionDescription({
-              type: offerObj.type || 'offer',
-              sdp: offerObj.sdp
-            })
-          );
-
-          const answer = await pc.createAnswer();
-          await pc.setLocalDescription(answer);
-
-          await callRef.update({
-            status: 'connected',
-            state: 'connected',
-            answer: { type: answer.type, sdp: answer.sdp }
-          });
-
-          const callerCandRef = callRef.child('callerCandidates');
-          const onCallerCand = (cSnap) => {
-            const c = cSnap.val();
-            if (c?.candidate && pcRef.current) {
-              pcRef.current
-                .addIceCandidate(
-                  new RTCIceCandidate({
-                    candidate: c.candidate,
-                    sdpMid: c.sdpMid || '0',
-                    sdpMLineIndex: Number(c.sdpMLineIndex || 0)
-                  })
-                )
-                .catch(() => {});
-            }
-          };
-
-          const onCallStatus = (sSnap) => {
-            const st = sSnap.val()?.status || sSnap.val()?.state || '';
-            if (st === 'ended' || st === 'hangup' || st === 'declined') {
-              cleanupCall();
-              setCallSession((prev) => ({ ...prev, state: 'IDLE', durationSec: 0 }));
-            }
-          };
-
-          callerCandRef.on('child_added', onCallerCand);
-          callRef.on('value', onCallStatus);
-          callSignalUnsubRef.current = () => {
-            callerCandRef.off('child_added', onCallerCand);
-            callRef.off('value', onCallStatus);
-          };
-        } catch {}
-
-        setCallSession((prev) => ({ ...prev, state: 'CONNECTED' }));
-        startDurationTimer();
-      },
-      declineIncomingCall() {
-        const { callId, cid: sessCid, peerUid, isVideo } = callSession;
-        cleanupCall();
-        if (window.firebase?.database && currentUser?.uid && peerUid) {
-          const myUid = currentUser.uid;
-          const cid = sessCid || OrbiaConstants.chatId(myUid, peerUid);
-          const db = window.firebase.database();
-          if (callId) {
-            db.ref(`chats/${cid}/calls/${callId}`)
-              .update({
-                status: 'declined',
-                state: 'declined',
-                endedAt: window.firebase.database.ServerValue.TIMESTAMP
-              })
-              .catch(() => {});
-          }
-          repository.sendCallSummaryEvent(peerUid, isVideo ? 'video' : 'audio', 'declined', 0, callId);
         }
-        setCallSession((prev) => ({ ...prev, state: 'IDLE', durationSec: 0 }));
+      } catch { signalError(); }
+    }
+
+    return {
+      cleanupCall,
+      localStream,
+      remoteStream,
+      startOutgoingCall(peerUid, isVideo) {
+        if (activeCall.current || !currentUser?.uid || !peerUid || OrbiaConstants.isGroup(peerUid)) return;
+        const cid = OrbiaConstants.chatId(currentUser.uid, peerUid);
+        const callId = window.firebase.database().ref(`chats/${cid}/calls`).push().key;
+        activeCall.current = { id: callId };
+        handledCallIdsRef.current.add(callId);
+        const session = {
+          state: 'OUTGOING_CALLING', callId, cid, peerUid, isVideo, isIncoming: false,
+          isMicMuted: false, isCameraEnabled: isVideo, isMinimized: false, durationSec: 0
+        };
+        setCallSession(session);
+        negotiate(session);
+      },
+      acceptIncomingCall() {
+        if (callSession.state !== 'INCOMING_RINGING' || !activeCall.current || activeCall.current.accepting) return;
+        activeCall.current.accepting = true;
+        setCallSession(prev => ({ ...prev, state: 'CONNECTING' }));
+        negotiate(callSession);
       },
       endActiveCall() {
-        const { callId, cid: sessCid, peerUid, isVideo, durationSec, state: st } = callSession;
+        const { callId, cid, peerUid, isVideo, durationSec, state, isIncoming } = callSession;
+        const published = activeCall.current?.published;
         cleanupCall();
-        if (window.firebase?.database && currentUser?.uid && peerUid && st !== 'IDLE') {
-          const myUid = currentUser.uid;
-          const cid = sessCid || OrbiaConstants.chatId(myUid, peerUid);
-          const db = window.firebase.database();
-          const finalState = durationSec > 0 ? 'ended' : 'declined';
-          if (callId) {
-            db.ref(`chats/${cid}/calls/${callId}`)
-              .update({
-                status: finalState,
-                state: finalState,
-                dur: durationSec || 0,
-                endedAt: window.firebase.database.ServerValue.TIMESTAMP
-              })
-              .catch(() => {});
-          }
-          repository.sendCallSummaryEvent(
-            peerUid,
-            isVideo ? 'video' : 'audio',
-            finalState,
-            durationSec || 0,
-            callId
-          );
-        }
-        setCallSession((prev) => ({ ...prev, state: 'IDLE', durationSec: 0 }));
+        if (!published || !currentUser?.uid) return;
+        const status = state === 'CONNECTED' || durationSec > 0 ? 'ended' : 'declined';
+        window.firebase.database().ref(`chats/${cid}/calls/${callId}`).update({
+          status, state: status, dur: durationSec,
+          endedAt: window.firebase.database.ServerValue.TIMESTAMP
+        }).catch(() => showToast('Could not notify the other person'));
+        repository.sendCallSummaryEvent(
+          peerUid, isVideo ? 'video' : 'audio', status, durationSec, callId,
+          isIncoming ? peerUid : currentUser.uid
+        ).catch(() => showToast('Could not save call history'));
       },
       toggleMuteMic() {
         setCallSession((prev) => {
@@ -1233,9 +1085,6 @@ export default function App() {
           return { ...prev, isMicMuted: next };
         });
       },
-      toggleSpeakerphone() {
-        setCallSession((prev) => ({ ...prev, isSpeakerOn: !prev.isSpeakerOn }));
-      },
       toggleCameraEnabled() {
         setCallSession((prev) => {
           const next = !prev.isCameraEnabled;
@@ -1247,11 +1096,53 @@ export default function App() {
           return { ...prev, isCameraEnabled: next };
         });
       },
-      switchCamera() {
-        OrbiaHaptics.lightTick();
+      async switchCamera() {
+        const stream = localStreamRef.current;
+        const track = stream?.getVideoTracks()[0];
+        const sender = pcRef.current?.getSenders().find(s => s.track === track);
+        if (!track || !sender) return;
+        const facingMode = track.getSettings().facingMode === 'environment' ? 'user' : 'environment';
+        let next;
+        try {
+          [next] = (await navigator.mediaDevices.getUserMedia({ video: { facingMode: { exact: facingMode } } })).getVideoTracks();
+          next.enabled = track.enabled;
+          await sender.replaceTrack(next);
+          if (localStreamRef.current !== stream) return next.stop();
+          track.stop();
+          localStreamRef.current = new MediaStream([...stream.getAudioTracks(), next]);
+          setLocalStream(localStreamRef.current);
+        } catch {
+          next?.stop();
+          showToast('Could not switch cameras');
+        }
       }
     };
-  }, [currentUser, callSession]);
+  }, [currentUser, callSession, localStream, remoteStream]);
+
+  useEffect(() => {
+    if (callSession.state !== 'INCOMING_RINGING') return;
+    const { cid, callId } = callSession;
+    const ref = window.firebase.database().ref(`chats/${cid}/calls/${callId}`);
+    const stop = () => {
+      if (activeCall.current?.id === callId && !activeCall.current.accepting) callManager.cleanupCall();
+    };
+    const observe = snap => {
+      const value = snap.val();
+      if ((value?.status || value?.state) !== 'ringing') stop();
+    };
+    const timer = setTimeout(stop, 45000);
+    ref.on('value', observe, stop);
+    OrbiaSounds.startIncomingRingtone();
+    return () => {
+      clearTimeout(timer);
+      ref.off('value', observe);
+      OrbiaSounds.stopIncomingRingtone();
+    };
+  }, [callSession.state, callSession.callId]);
+
+  useEffect(() => () => {
+    if (activeCall.current) callManager.cleanupCall();
+  }, [currentUser?.uid]);
 
   // Unified Repository instance matching StealthRepository.kt and all React screens
   const repository = useMemo(() => {
@@ -1856,7 +1747,7 @@ export default function App() {
         const cid = OrbiaConstants.chatId(currentUser.uid, peerId);
         await db?.ref(`chats/${cid}/messages/${msgKey}/pollVotes/${currentUser.uid}`).set(optionIdx);
       },
-      async sendCallSummaryEvent(peerId, type, stateStr, durSec, existingCallId = null) {
+      async sendCallSummaryEvent(peerId, type, stateStr, durSec, existingCallId = null, callerUid = currentUser?.uid) {
         if (!currentUser?.uid || !peerId) return;
         const db = getDb();
         if (!db) return;
@@ -1864,7 +1755,7 @@ export default function App() {
         const cid = OrbiaConstants.chatId(myUid, peerId);
         const encoded = `${OrbiaConstants.CALL_PREFIX}${JSON.stringify({
           type,
-          caller: myUid,
+          caller: callerUid,
           state: stateStr,
           dur: durSec
         })}`;
@@ -2725,11 +2616,14 @@ export default function App() {
 
       {/* Primary Navigation Host (MessagesList -> Conversation -> Details -> AdminPanel) */}
       <div
-        key={navRoute}
+        data-route={navRoute}
+        key={['Conversation', 'MessagesList'].includes(navRoute) ? 'inbox' : navRoute}
         className={`orbia-screen-layer${navIsPop ? ' orbia-screen-layer--pop' : ''}`}
       >
-        {navRoute === 'MessagesList' && (
+        {(navRoute === 'MessagesList' || navRoute === 'Conversation') && (
+          <aside className="inbox">
           <MessagesListScreen
+            selectedPeer={navRoute === 'Conversation' ? activePeerId : null}
             repository={repository}
             state={stateBundle}
             activeCallSession={callSession}
@@ -2760,14 +2654,21 @@ export default function App() {
               setReportSheetState({ targetType: type, targetId: id, peerUid: pUid })
             }
           />
+          </aside>
         )}
+        {navRoute === 'MessagesList' && <section className="empty-chat">
+          <img src="/mark.svg" alt="" width="64" />
+          <h2>Start a conversation</h2>
+          <p>Choose a chat or write to someone new.</p>
+          <button onClick={() => { setNewMessageGroupMode(false); setShowNewMessageSheet(true); }}>New message</button>
+        </section>}
 
         {navRoute === 'Conversation' && activePeerId && (
-          <ConversationScreen
+          <ConversationScreen key={activePeerId}
             peerId={activePeerId}
             repository={repository}
             state={stateBundle}
-            onBack={() => setNavRoute('MessagesList')}
+            onBack={() => { setActivePeerId(null); setNavRoute('MessagesList'); }}
             onOpenDetails={() => setNavRoute('Details')}
             onStartAudioCall={() => callManager.startOutgoingCall(activePeerId, false)}
             onStartVideoCall={() => callManager.startOutgoingCall(activePeerId, true)}
@@ -2925,8 +2826,7 @@ export default function App() {
 
       {/* Full-Screen Call Overlay */}
       {callSession.state !== 'IDLE' &&
-        callSession.state !== 'ENDED' &&
-        !callSession.isMinimized && (
+        callSession.state !== 'ENDED' && (
           <FullScreenCallOverlay
             session={callSession}
             peerName={repository.displayNameOf(callSession.peerUid)}
@@ -2936,34 +2836,13 @@ export default function App() {
             )}
             callManager={callManager}
             onAccept={() => callManager.acceptIncomingCall()}
-            onDecline={() => callManager.declineIncomingCall()}
+            onDecline={() => callManager.endActiveCall()}
             onEnd={() => callManager.endActiveCall()}
-            onOpenChat={() => {
-              const pUid = callSession.peerUid;
-              setCallSession((prev) => ({ ...prev, isMinimized: true }));
-              if (pUid) {
-                setActivePeerId(pUid);
-                setNavRoute('Conversation');
-              }
-            }}
             onMinimize={() =>
               setCallSession((prev) => ({ ...prev, isMinimized: true }))
             }
-            onRedial={() =>
-              callManager.startOutgoingCall(callSession.peerUid, callSession.isVideo)
-            }
           />
         )}
-
-      {/* Call Permission Denial Alert */}
-      {callPermissionDenial && (
-        <CallPermissionAlertOverlay
-          title={callPermissionDenial.title}
-          message={callPermissionDenial.message}
-          onNotNow={() => setCallPermissionDenial(null)}
-          onOpenSettings={() => setCallPermissionDenial(null)}
-        />
-      )}
 
       {/* Force App Update Blocking Modal */}
       {appUpdate && (appUpdate.forceUpdate || appUpdate.force) && (
@@ -2981,7 +2860,7 @@ export default function App() {
             transform: 'translateX(-50%)',
             padding: '10px 18px',
             borderRadius: '999px',
-            zIndex: 200,
+            zIndex: 1200,
             boxShadow: '0 8px 24px rgba(0, 0, 0, 0.35)'
           }}
         >

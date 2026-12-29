@@ -143,10 +143,10 @@ export default async function handler(req, res) {
 
   const fb = getFirebaseServices();
 
-  // If TURN is requested and Firebase Admin env vars aren't configured yet, still return STUN/TURN servers gracefully
+  // Never issue paid relay credentials without verifying a Firebase ID token.
   if (!fb) {
     if (action === 'turn') {
-      const iceServers = await buildTurnIceServers('anonymous');
+      const iceServers = DEFAULT_STUN_SERVERS;
       return res.status(200).json({ iceServers, ttl: 3600 });
     }
     return res.status(503).json({

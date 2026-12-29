@@ -1177,7 +1177,7 @@ export function OrbiaAvatar({
             width: `${innerSize}px`,
             height: `${innerSize}px`,
             borderRadius: '50%',
-            background: 'linear-gradient(180deg, #8E8E93 0%, #636366 100%)',
+            background: ['#775dc4', '#327979', '#ad566a', '#526eb0', '#995f3d'][Array.from(name || '').reduce((sum, c) => sum + c.charCodeAt(0), 0) % 5],
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',

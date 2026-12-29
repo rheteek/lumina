@@ -10,7 +10,6 @@ import {
   OrbiaGlassCircleButton,
   OrbiaInsetGroupedSection,
   OrbiaInsetGroupedRow,
-  OrbiaSegmentedControl,
   OrbiaIosSwitch,
   OrbiaSheetModal,
   OrbiaActionSheet,
@@ -94,250 +93,61 @@ export function AuthScreen({ repository }) {
     }
   };
 
-  return (
-    <div
-      className="orbia-scroll"
-      style={{
-        width: '100%',
-        height: '100%',
-        backgroundColor: 'var(--grouped-bg)',
-        display: 'flex',
-        flexDirection: 'column',
-        alignItems: 'center',
-        justifyContent: 'center',
-        padding: '32px 0'
-      }}
-    >
-      <div style={{ width: '100%', maxWidth: '460px', display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
-        <img
-          src="/ic_hat_goggles.png"
-          alt="Stealth Logo"
-          style={{
-            width: '108px',
-            height: '80px',
-            objectFit: 'contain'
-          }}
-        />
-        <div style={{ height: '14px' }} />
-        <div
-          className="orbia-large-title"
-          style={{
-            width: '100%',
-            padding: '0 16px',
-            textAlign: 'center',
-            color: 'var(--text-primary)'
-          }}
-        >
-          {isSignUpMode ? 'Sign Up' : 'Sign In'}
-        </div>
-        <div style={{ height: '20px' }} />
-        <div style={{ width: '100%', padding: '0 16px' }}>
-          <OrbiaSegmentedControl
-            options={['Sign In', 'Sign Up']}
-            selectedOption={selectedTab}
-            onSelect={(next) => {
-              setSelectedTab(next);
-              setStatusMessage(null);
-            }}
-          />
-        </div>
+  const [showPassword, setShowPassword] = useState(false);
+  function field(label, value, setter, placeholder, autoComplete, type = 'text') {
+    return <label className="auth-field">{label}
+      <span>
+        <input value={value} onChange={e => { setter(e.target.value); setStatusMessage(null); }}
+          placeholder={placeholder} autoComplete={autoComplete} autoCapitalize="off"
+          type={type === 'password' && showPassword ? 'text' : type} />
+        {type === 'password' && label === 'Password' &&
+          <button type="button" aria-label={showPassword ? 'Hide password' : 'Show password'}
+            onClick={() => setShowPassword(v => !v)}>
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7">
+              <path d="M2 12Q12 -3 22 12Q12 27 2 12Z"/><circle cx="12" cy="12" r="3"/>
+              {showPassword && <path d="M3 3L21 21"/>}
+            </svg>
+          </button>}
+      </span>
+    </label>;
+  }
 
-        <div style={{ height: '20px' }} />
-
-        {!isSignUpMode ? (
-          <form onSubmit={submitSignIn} style={{ width: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
-            <OrbiaInsetGroupedSection style={{ paddingBottom: '20px' }}>
-              <IosInsetAuthRow
-                value={loginInput}
-                onChange={(v) => {
-                  setLoginInput(v);
-                  setStatusMessage(null);
-                }}
-                placeholder="Username or email"
-                type="text"
-              />
-              <div className="orbia-hairline-divider" />
-              <IosInsetAuthRow
-                value={loginPassword}
-                onChange={(v) => {
-                  setLoginPassword(v);
-                  setStatusMessage(null);
-                }}
-                placeholder="Password"
-                type="password"
-              />
-            </OrbiaInsetGroupedSection>
-
-            <div style={{ width: '100%', padding: '0 16px' }}>
-              <button
-                type="submit"
-                disabled={isBusy}
-                style={{
-                  width: '100%',
-                  height: '50px',
-                  borderRadius: '25px',
-                  backgroundColor: 'var(--accent)',
-                  opacity: isBusy ? 0.55 : 1,
-                  color: '#FFFFFF',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center'
-                }}
-                className="orbia-headline"
-              >
-                Sign In
-              </button>
-            </div>
-
-            {statusMessage ? (
-              <div
-                className="orbia-footnote"
-                style={{
-                  marginTop: '12px',
-                  padding: '0 24px',
-                  color: isStatusError ? 'var(--danger)' : 'var(--success)',
-                  textAlign: 'center'
-                }}
-              >
-                {statusMessage}
-              </div>
-            ) : null}
-
-            <div style={{ height: '16px' }} />
-
-            <button
-              type="button"
-              disabled={isBusy}
-              className="orbia-subhead-medium"
-              style={{
-                color: 'var(--accent)',
-                padding: '6px 12px',
-                borderRadius: '999px'
-              }}
-              onClick={async () => {
-                OrbiaHaptics.lightTick();
-                const res = await repository.sendPasswordReset(loginInput);
-                if (res.ok) {
-                  setIsStatusError(false);
-                  setStatusMessage(`Reset link sent to ${res.email}`);
-                } else {
-                  setIsStatusError(true);
-                  setStatusMessage(res.error || 'Enter your username or email first');
-                }
-              }}
-            >
-              Forgot Password?
-            </button>
-          </form>
-        ) : (
-          <form onSubmit={submitSignUp} style={{ width: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
-            <OrbiaInsetGroupedSection style={{ paddingBottom: '20px' }}>
-              <IosInsetAuthRow
-                value={regName}
-                onChange={(v) => {
-                  setRegName(v);
-                  setStatusMessage(null);
-                }}
-                placeholder="Name"
-              />
-              <div className="orbia-hairline-divider" />
-              <IosInsetAuthRow
-                value={regUsername}
-                onChange={(v) => {
-                  setRegUsername(v.replace(/^@/, '').toLowerCase());
-                  setStatusMessage(null);
-                }}
-                placeholder="Username"
-              />
-              <div className="orbia-hairline-divider" />
-              <IosInsetAuthRow
-                value={regEmail}
-                onChange={(v) => {
-                  setRegEmail(v);
-                  setStatusMessage(null);
-                }}
-                placeholder="Email"
-                type="email"
-              />
-              <div className="orbia-hairline-divider" />
-              <IosInsetAuthRow
-                value={regPassword}
-                onChange={(v) => {
-                  setRegPassword(v);
-                  setStatusMessage(null);
-                }}
-                placeholder="Password"
-                type="password"
-              />
-              <div className="orbia-hairline-divider" />
-              <IosInsetAuthRow
-                value={regPasswordConfirm}
-                onChange={(v) => {
-                  setRegPasswordConfirm(v);
-                  setStatusMessage(null);
-                }}
-                placeholder="Confirm Password"
-                type="password"
-              />
-            </OrbiaInsetGroupedSection>
-
-            <div style={{ width: '100%', padding: '0 16px' }}>
-              <button
-                type="submit"
-                disabled={isBusy}
-                style={{
-                  width: '100%',
-                  height: '50px',
-                  borderRadius: '25px',
-                  backgroundColor: 'var(--accent)',
-                  opacity: isBusy ? 0.55 : 1,
-                  color: '#FFFFFF',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center'
-                }}
-                className="orbia-headline"
-              >
-                Sign Up
-              </button>
-            </div>
-
-            {statusMessage ? (
-              <div
-                className="orbia-footnote"
-                style={{
-                  marginTop: '12px',
-                  padding: '0 24px',
-                  color: isStatusError ? 'var(--danger)' : 'var(--success)',
-                  textAlign: 'center'
-                }}
-              >
-                {statusMessage}
-              </div>
-            ) : null}
-          </form>
-        )}
-      </div>
+  return <main className="welcome">
+    <div className="landscape">
+      <div className="wordmark"><img src="/mark.svg" width="40" alt="" />Stealth</div>
+      <h1>Stay close,<br/>wherever you are.</h1>
     </div>
-  );
-}
-
-function IosInsetAuthRow({ value, onChange, placeholder, type = 'text' }) {
-  return (
-    <div style={{ width: '100%', minHeight: '48px', padding: '12px 16px', display: 'flex', alignItems: 'center' }}>
-      <input
-        type={type}
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        placeholder={placeholder}
-        autoCapitalize="off"
-        autoComplete="off"
-        spellCheck="false"
-        className="orbia-body"
-        style={{ width: '100%', color: 'var(--text-primary)' }}
-      />
-    </div>
-  );
+    <section>
+      <form onSubmit={isSignUpMode ? submitSignUp : submitSignIn}>
+        <h2>{isSignUpMode ? 'Create account' : 'Welcome back'}</h2>
+        <p>{isSignUpMode ? 'Join Stealth to start chatting.' : 'Sign in to continue to Stealth.'}</p>
+        {isSignUpMode ? <>
+          {field('Name', regName, setRegName, 'Your name', 'name')}
+          {field('Username', regUsername, v => setRegUsername(v.replace(/^@/, '').toLowerCase()), 'Choose a username', 'username')}
+          {field('Email', regEmail, setRegEmail, 'Email address', 'email', 'email')}
+          {field('Password', regPassword, setRegPassword, 'At least 8 characters', 'new-password', 'password')}
+          {field('Confirm password', regPasswordConfirm, setRegPasswordConfirm, 'Repeat password', 'new-password', 'password')}
+        </> : <>
+          {field('Username or email', loginInput, setLoginInput, 'Enter username or email', 'username')}
+          {field('Password', loginPassword, setLoginPassword, 'Enter password', 'current-password', 'password')}
+          <button type="button" className="forgot" disabled={isBusy} onClick={async () => {
+            const res = await repository.sendPasswordReset(loginInput);
+            setIsStatusError(!res.ok);
+            setStatusMessage(res.ok ? 'Reset link sent to ' + res.email : res.error || 'Enter your username or email first');
+          }}>Forgot password?</button>
+        </>}
+        {statusMessage && <div role="status" style={{color: isStatusError ? 'var(--danger)' : 'var(--text-primary)'}}>{statusMessage}</div>}
+        <button className="primary" disabled={isBusy}>{isBusy ? 'Please wait…' : isSignUpMode ? 'Create account' : 'Sign in'}</button>
+        <footer>{isSignUpMode ? 'Already have an account?' : 'New to Stealth?'}{' '}
+          <button type="button" disabled={isBusy} onClick={() => {
+            setSelectedTab(isSignUpMode ? 'Sign In' : 'Sign Up');
+            setShowPassword(false);
+            setStatusMessage(null);
+          }}>{isSignUpMode ? 'Sign in' : 'Create account'}</button>
+        </footer>
+      </form>
+    </section>
+  </main>;
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════

@@ -79,6 +79,7 @@ function extractDomainFromUrl(url = '') {
    ═══════════════════════════════════════════════════════════════════════════ */
 
 export function MessagesListScreen({
+  selectedPeer,
   repository,
   state,
   activeCallSession = null,
@@ -491,7 +492,7 @@ export function MessagesListScreen({
             const isSelected = selectedPeers.has(peerId);
 
             return (
-              <AppleMessagesConversationRow
+              <ConversationRow active={selectedPeer === peerId}
                 key={peerId}
                 peerId={peerId}
                 entry={entry}
@@ -1231,7 +1232,8 @@ function SearchPersonQuickSheet({ targetUid, repository, state, onOpenChat, onDi
   );
 }
 
-function AppleMessagesConversationRow({
+function ConversationRow({
+  active,
   entry,
   title,
   photoUrl,
@@ -1410,7 +1412,7 @@ function AppleMessagesConversationRow({
       )}
 
       {/* Foreground Sliding Row */}
-      <div
+      <div className={active ? "chat-row current" : "chat-row"}
         onClick={() => {
           if (offsetX !== 0) {
             setOffsetX(0);
@@ -2072,7 +2074,7 @@ export function ConversationScreen({
   const [showMultiSelectDeleteConfirm, setShowMultiSelectDeleteConfirm] = useState(false);
   const [showPlusDrawer, setShowPlusDrawer] = useState(false);
   const [showSendEffectsSheet, setShowSendEffectsSheet] = useState(false);
-  const [showCallChooserSheet, setShowCallChooserSheet] = useState(false);
+
   const [showPollCreator, setShowPollCreator] = useState(false);
   const [activeScreenEffect, setActiveScreenEffect] = useState(null);
   const [flashedMsgKey, setFlashedMsgKey] = useState(null);
@@ -2129,8 +2131,8 @@ export function ConversationScreen({
 
   const isPeerTyping = repository.isPeerTypingInChat(cid, peerId);
   const wallpaperId =
-    state.chatWallpapers?.[peerId] || state.chatWallpapers?.['default'] || 'aurora';
-  const isDark = state.themePref !== 'light';
+    state.chatWallpapers?.[peerId] || state.chatWallpapers?.['default'];
+  const isDark = document.documentElement.dataset.theme === 'dark';
 
   const visibleMessages = useMemo(() => {
     return (state.activeChatMessages || []).filter(
@@ -2452,15 +2454,6 @@ export function ConversationScreen({
     }
   };
 
-  const lastSeenTs = Number(state.presence?.[peerId]?.lastSeen || 0);
-  const canShowLastSeen =
-    !isGroup && state.privacySettings?.lastSeen !== 'only_me' && lastSeenTs > 0;
-  const headerSubtitle = isPeerTyping
-    ? 'typing…'
-    : canShowLastSeen && !isOnline
-    ? `Last seen ${formatLastSeenText(lastSeenTs)}`
-    : '';
-
   return (
     <div
       style={{
@@ -2483,7 +2476,7 @@ export function ConversationScreen({
       />
 
       {/* Chat Wallpaper Layer */}
-      <OrbiaChatWallpaper wallpaperId={wallpaperId} isDark={isDark} />
+      {wallpaperId && <OrbiaChatWallpaper wallpaperId={wallpaperId} isDark={isDark} />}
 
       {/* Scrollable Message Timeline */}
       <div
@@ -2498,7 +2491,7 @@ export function ConversationScreen({
           position: 'relative',
           zIndex: 2,
           flex: 1,
-          padding: '132px 12px 92px'
+          padding: '88px clamp(14px, 4vw, 72px) 26px'
         }}
       >
         {/* Unknown Sender Screening Banner */}
@@ -2759,157 +2752,23 @@ export function ConversationScreen({
         </div>
       )}
 
-      {/* Top & Bottom Progressive Edge Blur Masks */}
-      <div className="stealth-edge-blur-top" style={{ height: '122px', zIndex: 18 }} />
-      <div className="stealth-edge-blur-bottom" style={{ height: '84px', zIndex: 18 }} />
-
-      {/* Top Floating 3-Part iOS 26/27 Header (HeaderBackGlassPill, 50dp Avatar + Liquid Glass Name Capsule, HeaderVideoCallGlassButton) */}
-      <div
-        style={{
-          position: 'absolute',
-          top: 0,
-          left: 0,
-          right: 0,
-          padding: '8px 14px',
-          display: 'flex',
-          alignItems: 'flex-start',
-          justifyContent: 'space-between',
-          pointerEvents: 'none',
-          zIndex: 25
-        }}
-      >
-        {/* Top-Left Back Pill */}
-        <button
-          type="button"
-          onClick={() => {
-            OrbiaHaptics.lightTick();
-            onBack();
-          }}
-          className="stealth-glass-thin"
-          style={{
-            marginTop: '6px',
-            height: '42px',
-            minWidth: '42px',
-            borderRadius: '999px',
-            padding: '0 10px',
-            display: 'inline-flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            gap: '3px',
-            pointerEvents: 'auto'
-          }}
-        >
-          <OrbiaIcon name="ChevronLeft" size={21} color="var(--text-primary)" />
-          {otherUnreadCount > 0 && (
-            <span
-              className="orbia-caption-semibold"
-              style={{
-                background: isDark ? '#FFFFFF' : 'var(--accent)',
-                color: isDark ? '#000000' : '#FFFFFF',
-                fontWeight: 700,
-                padding: '1.5px 7px',
-                borderRadius: '999px'
-              }}
-            >
-              {otherUnreadCount > 99 ? '99+' : otherUnreadCount}
-            </span>
-          )}
+      <header className="chat-head">
+        <button aria-label="Back to chats" onClick={onBack}>
+          <OrbiaIcon name="ChevronLeft" size={22} color="currentColor" />
         </button>
-
-        {/* Top-Center 50px Avatar + Overlapping Liquid Glass Name Capsule */}
-        <div
-          onClick={() => {
-            OrbiaHaptics.lightTick();
-            onOpenDetails();
-          }}
-          style={{
-            display: 'flex',
-            flexDirection: 'column',
-            alignItems: 'center',
-            cursor: 'pointer',
-            pointerEvents: 'auto'
-          }}
-        >
-          <div
-            style={{
-              width: '54px',
-              height: '54px',
-              borderRadius: '50%',
-              border: '1px solid var(--separator)',
-              overflow: 'hidden'
-            }}
-          >
-            <OrbiaAvatar
-              name={title}
-              photoDataUrl={avatarDataUrl}
-              size={54}
-              isOnline={false}
-              isGroup={isGroup}
-            />
-          </div>
-
-          <div
-            className="stealth-glass-thin"
-            style={{
-              marginTop: '-6px',
-              maxWidth: '232px',
-              borderRadius: '999px',
-              padding: '5.5px 16px',
-              display: 'inline-flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: '5px'
-            }}
-          >
-            <span
-              style={{
-                fontSize: '15px',
-                fontWeight: 800,
-                color: 'var(--text-primary)',
-                overflow: 'hidden',
-                textOverflow: 'ellipsis',
-                whiteSpace: 'nowrap'
-              }}
-            >
-              {title}
-            </span>
-            {isVerified && <OrbiaVerifiedBadge size={14} />}
-            <OrbiaIcon name="ChevronRight" size={12} color="var(--text-secondary)" />
-          </div>
-        </div>
-
-        {/* Top-Right Video Call Liquid Glass Circle */}
-        {!isGroup ? (
-          <button
-            type="button"
-            onClick={() => {
-              OrbiaHaptics.lightTick();
-              setShowCallChooserSheet(true);
-            }}
-            onContextMenu={(e) => {
-              e.preventDefault();
-              OrbiaHaptics.rigidLongPress();
-              onStartVideoCall();
-            }}
-            title="Audio or Video Call"
-            className="stealth-glass-thin"
-            style={{
-              marginTop: '6px',
-              width: '42px',
-              height: '42px',
-              borderRadius: '50%',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              pointerEvents: 'auto'
-            }}
-          >
-            <OrbiaIcon name="Video" size={21} color="var(--text-primary)" />
-          </button>
-        ) : (
-          <div style={{ width: '42px' }} />
-        )}
-      </div>
+        <button className="chat-person" onClick={onOpenDetails}>
+          <OrbiaAvatar name={title} photoDataUrl={avatarDataUrl} size={40} isGroup={isGroup} />
+          <span>
+            <strong>{title}</strong>
+            {isPeerTyping ? <small>Typing…</small> : isOnline && <small>Online</small>}
+          </span>
+          {isVerified && <OrbiaVerifiedBadge size={15} />}
+        </button>
+        {!isGroup && !isPeerBlocked && <>
+          <button aria-label="Voice call" onClick={onStartAudioCall}><OrbiaIcon name="Phone" size={21} color="currentColor" /></button>
+          <button aria-label="Video call" onClick={onStartVideoCall}><OrbiaIcon name="Video" size={22} color="currentColor" /></button>
+        </>}
+      </header>
 
       {/* Bottom Floating Liquid Glass Composer */}
       <div
@@ -3158,7 +3017,7 @@ export function ConversationScreen({
             onSend={finishAndSendVoiceRecording}
           />
         ) : (
-          <div
+          <div className="composer"
             style={{
               padding: '8px 12px',
               display: 'flex',
@@ -3463,22 +3322,6 @@ export function ConversationScreen({
           onCreatePoll={() => {
             setShowPlusDrawer(false);
             setShowPollCreator(true);
-          }}
-        />
-      )}
-
-      {/* Call Type Chooser */}
-      {showCallChooserSheet && (
-        <CallTypeChooserBottomSheet
-          peerName={title}
-          onDismiss={() => setShowCallChooserSheet(false)}
-          onAudioCall={() => {
-            setShowCallChooserSheet(false);
-            onStartAudioCall();
-          }}
-          onVideoCall={() => {
-            setShowCallChooserSheet(false);
-            onStartVideoCall();
           }}
         />
       )}
@@ -4009,7 +3852,7 @@ function MessageRowItem({
                 minWidth: '38px',
                 background: isMine
                   ? 'linear-gradient(180deg, var(--my-bubble-top) 0%, var(--my-bubble-bottom) 100%)'
-                  : 'rgba(58, 58, 68, 0.56)',
+                  : 'var(--received-bubble)',
                 border: isMine ? 'none' : '0.6px solid rgba(255, 255, 255, 0.22)',
                 backdropFilter: isMine ? undefined : 'blur(18px)',
                 WebkitBackdropFilter: isMine ? undefined : 'blur(18px)',
@@ -4583,54 +4426,6 @@ function PlusAppsDrawerBottomSheet({
         ))}
       </div>
     </div>
-  );
-}
-
-function CallTypeChooserBottomSheet({ peerName, onDismiss, onAudioCall, onVideoCall }) {
-  return (
-    <OrbiaSheetModal onDismiss={onDismiss}>
-      <div style={{ padding: '12px 20px 24px' }}>
-        <div className="orbia-headline" style={{ marginBottom: '12px' }}>
-          Start Call with {peerName}
-        </div>
-        <div style={{ display: 'flex', gap: '12px' }}>
-          <button
-            type="button"
-            onClick={onAudioCall}
-            style={{
-              flex: 1,
-              background: 'var(--grouped-surface)',
-              borderRadius: '16px',
-              padding: '16px 12px',
-              display: 'flex',
-              flexDirection: 'column',
-              alignItems: 'center',
-              gap: '6px'
-            }}
-          >
-            <OrbiaIcon name="Phone" size={24} color="var(--accent)" />
-            <span className="orbia-subhead-medium">Stealth Audio</span>
-          </button>
-          <button
-            type="button"
-            onClick={onVideoCall}
-            style={{
-              flex: 1,
-              background: 'var(--grouped-surface)',
-              borderRadius: '16px',
-              padding: '16px 12px',
-              display: 'flex',
-              flexDirection: 'column',
-              alignItems: 'center',
-              gap: '6px'
-            }}
-          >
-            <OrbiaIcon name="Video" size={24} color="var(--accent)" />
-            <span className="orbia-subhead-medium">Stealth Video</span>
-          </button>
-        </div>
-      </div>
-    </OrbiaSheetModal>
   );
 }
 
