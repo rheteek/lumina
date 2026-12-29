@@ -2372,23 +2372,18 @@ function AdminHomeScreen({
 
           <div style={{ height: '10px' }} />
 
-          <div className="orbia-row-scroll" style={{ gap: '8px' }}>
+          <div className="admin-filters">
             {['All', 'Verified', 'Admins', 'Disabled', 'Reported'].map((pill) => {
               const isSelected = activeFilter === pill;
               return (
                 <button
                   key={pill}
                   type="button"
+                  aria-pressed={isSelected}
+                  className="orbia-caption-semibold"
                   onClick={() => {
                     OrbiaHaptics.lightTick();
                     setActiveFilter(pill);
-                  }}
-                  className="orbia-caption-semibold"
-                  style={{
-                    borderRadius: '999px',
-                    padding: '7px 14px',
-                    background: isSelected ? 'var(--accent)' : 'var(--grouped-surface)',
-                    color: isSelected ? '#FFFFFF' : 'var(--text-primary)'
                   }}
                 >
                   {pill}
