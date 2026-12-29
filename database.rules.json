@@ -171,12 +171,6 @@
         ".write": "auth != null"
       }
     },
-    "nfcTap": {
-      ".read": "auth != null",
-      "$uid": {
-        ".write": "auth != null && auth.uid === $uid"
-      }
-    },
     "appUpdate": {
       ".read": "auth != null",
       ".write": "auth != null && root.child('admins/' + auth.uid).val() === true"
@@ -202,7 +196,7 @@
     "reports": {
       ".read": "auth != null && root.child('admins/' + auth.uid).val() === true",
       "$repId": {
-        ".write": "auth != null"
+        ".write": "auth != null && (root.child('admins/' + auth.uid).val() === true || (!data.exists() && newData.child('reporterUid').val() === auth.uid))"
       }
     },
     "chatAudio": {

@@ -1,3 +1,4 @@
+import { checkRelay } from './rtc.js';
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import {
   OrbiaIcon,
@@ -23,6 +24,9 @@ import {
 
 const WallpaperSwatchOptions = [
   { id: 'none', label: 'None' },
+  { id: 'dusk', label: 'Dusk' },
+  { id: 'mist', label: 'Mist' },
+  { id: 'bloom', label: 'Bloom' },
   { id: 'sunset', label: 'Colour' },
   { id: 'twilight', label: 'Sky' },
   { id: 'ocean', label: 'Water' },
@@ -55,7 +59,7 @@ export function DetailsScreen({
   const isBlocked = !!state.blocked[peerId];
   const isFriend = !!state.contacts[peerId];
   const hasIncomingRequest = !!state.incomingRequests[peerId];
-  const activeWallpaperId = state.chatWallpapers[peerId] || state.chatWallpapers['default'] || 'aurora';
+  const activeWallpaperId = state.chatWallpapers[peerId] || state.chatWallpapers['default'] || 'none';
 
   const isGroupAdmin =
     isGroup && groupInfo && (groupInfo.owner === myUid || groupInfo.members?.[myUid] === 'admin');
@@ -92,7 +96,7 @@ export function DetailsScreen({
         m.th
           .split('||')
           .filter(Boolean)
-          .forEach((u) => out.push(u));
+          .forEach((u) => out.push({ url: u, message: m }));
       }
     }
     return out.reverse();
@@ -241,6 +245,7 @@ export function DetailsScreen({
             </div>
           )}
 
+          {!isGroup && peerProfile?.bio && <p className="profile-bio">{peerProfile.bio}</p>}
           {isGroup && groupInfo?.bio ? (
             <div
               className="orbia-footnote"
@@ -548,12 +553,12 @@ export function DetailsScreen({
                           height: '64px',
                           borderRadius: '50%',
                           padding: isSelected ? '3px' : 0,
-                          border: isSelected ? '2.5px solid #FFFFFF' : '0.5px solid var(--separator)',
+                          border: isSelected ? '2.5px solid var(--accent)' : '0.5px solid var(--separator)',
                           overflow: 'hidden'
                         }}
                       >
                         <div style={{ position: 'relative', width: '100%', height: '100%', borderRadius: '50%', overflow: 'hidden' }}>
-                          <OrbiaChatWallpaper wallpaperId={opt.id} isDark={true} />
+                          <OrbiaChatWallpaper wallpaperId={opt.id} isDark={document.documentElement.dataset.theme === 'dark'} />
                         </div>
                       </div>
                       <span
@@ -619,10 +624,10 @@ export function DetailsScreen({
               <EmptySharedMediaCard text="No Shared Photos" />
             ) : (
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '4px' }}>
-                {sharedPhotos.map((photoUrl, idx) => (
+                {sharedPhotos.map(({url: photoUrl, message}, idx) => (
                   <div
                     key={idx}
-                    onClick={() => onOpenPhotoViewer(photoUrl)}
+                    onClick={() => onOpenPhotoViewer(photoUrl, message)}
                     style={{
                       aspectRatio: '1 / 1',
                       borderRadius: '12px',
@@ -1085,7 +1090,7 @@ export function SettingsSheet({
   const myEmail = state.currentUser?.email || '';
   const myPhoto = state.photos[myUid];
   const myVerified = !!(state.currentUser?.verified || state.currentUser?.badge);
-  const defaultWallpaper = state.chatWallpapers['default'] || 'aurora';
+  const defaultWallpaper = state.chatWallpapers['default'] || 'none';
 
   const [showEditProfileModal, setShowEditProfileModal] = useState(false);
   const [showPhotoActionSheet, setShowPhotoActionSheet] = useState(false);
@@ -1097,6 +1102,8 @@ export function SettingsSheet({
   const [showSignOutConfirm, setShowSignOutConfirm] = useState(false);
   const [showDeleteAccountConfirm, setShowDeleteAccountConfirm] = useState(false);
 
+  const myBio = state.currentUser?.bio || '';
+  const [draftBio, setDraftBio] = useState(myBio);
   const [draftName, setDraftName] = useState(myName);
   const [draftUsername, setDraftUsername] = useState(myUsername);
   const [statusError, setStatusError] = useState(null);
@@ -1120,10 +1127,8 @@ export function SettingsSheet({
   const currentThemeLabel =
     state.themePref === 'light' ? 'Light' : state.themePref === 'dark' ? 'Dark' : 'System';
 
-  const isDarkTheme = state.themePref !== 'light';
-  const atmosphericBg = isDarkTheme
-    ? 'linear-gradient(180deg, #1A3A5F 0%, #1A2D46 50%, #0E1724 100%)'
-    : 'linear-gradient(180deg, #DCE8F8 0%, #EEF3FA 50%, #F5F7FB 100%)';
+  const isDarkTheme = currentThemeLabel === 'Dark' || (currentThemeLabel === 'System' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+  const atmosphericBg = 'var(--grouped-bg)';
 
   return (
     <OrbiaSheetModal onDismiss={onDismiss} fullHeight={true}>
@@ -1154,6 +1159,10 @@ export function SettingsSheet({
             type="button"
             onClick={() => {
               OrbiaHaptics.lightTick();
+              setDraftBio(myBio);
+              setDraftName(myName);
+              setDraftUsername(myUsername);
+              setStatusError(null);
               setShowEditProfileModal(true);
             }}
             className="stealth-glass-thin orbia-body-semibold"
@@ -1191,6 +1200,7 @@ export function SettingsSheet({
             />
             <button
               type="button"
+              aria-label="Change profile photo"
               onClick={() => setShowPhotoActionSheet(true)}
               style={{
                 position: 'absolute',
@@ -1232,6 +1242,7 @@ export function SettingsSheet({
               @{myUsername}
             </div>
           )}
+          {myBio && <p className="profile-bio">{myBio}</p>}
           {myEmail && (
             <div
               className="orbia-caption"
@@ -1353,19 +1364,19 @@ export function SettingsSheet({
                           height: '64px',
                           borderRadius: '50%',
                           padding: selected ? '3px' : 0,
-                          border: selected ? '2.5px solid #FFFFFF' : '0.5px solid var(--separator)',
+                          border: selected ? '2.5px solid var(--accent)' : '0.5px solid var(--separator)',
                           overflow: 'hidden'
                         }}
                       >
                         <div style={{ position: 'relative', width: '100%', height: '100%', borderRadius: '50%', overflow: 'hidden' }}>
-                          <OrbiaChatWallpaper wallpaperId={opt.id} isDark={true} />
+                          <OrbiaChatWallpaper wallpaperId={opt.id} isDark={document.documentElement.dataset.theme === 'dark'} />
                         </div>
                       </div>
                       <span
                         className="orbia-caption"
                         style={{
                           marginTop: '5px',
-                          color: selected ? '#FFFFFF' : 'var(--text-secondary)'
+                          color: selected ? 'var(--accent)' : 'var(--text-secondary)'
                         }}
                       >
                         {opt.label}
@@ -1592,6 +1603,10 @@ export function SettingsSheet({
                       return;
                     }
                   }
+                  if (draftBio.trim() !== myBio) {
+                    try { await repository.updateMyBio(draftBio); }
+                    catch { setStatusError('Could not save your bio. Please retry.'); return; }
+                  }
                   setShowEditProfileModal(false);
                 }}
                 className="orbia-body-semibold"
@@ -1610,7 +1625,7 @@ export function SettingsSheet({
                   ? 'Admin account: 14-day @username change cooldown is bypassed.'
                   : cooldownRemainingDays > 0
                   ? `Your @username can be changed again in ${cooldownRemainingDays} day(s) (14-day cooldown).`
-                  : 'Usernames must be 3–20 lowercase letters, numbers, dots, or underscores.'
+                  : 'Use 3–20 lowercase letters, numbers or underscores.'
               }
               style={{ padding: 0 }}
             >
@@ -1643,6 +1658,11 @@ export function SettingsSheet({
               </div>
             </OrbiaInsetGroupedSection>
 
+            <label className="bio-field">Public bio
+              <textarea rows={3} value={draftBio} maxLength={160} placeholder="A little about you"
+                onChange={e => setDraftBio(e.target.value)} />
+              <small>{draftBio.length} / 160</small>
+            </label>
             {statusError && (
               <div className="orbia-footnote" style={{ color: 'var(--danger)', marginTop: '10px' }}>
                 {statusError}
@@ -1909,7 +1929,12 @@ export function MiniCallTopBar({ peerName, durationSec = 0, isVideo = false, onR
 
 function StreamVideo({ stream, local = false }) {
   const ref = useRef(null);
-  useEffect(() => { ref.current.srcObject = stream; }, [stream]);
+  useEffect(() => {
+    const el = ref.current;
+    el.muted = true;
+    el.srcObject = new MediaStream(stream.getVideoTracks());
+    return () => { el.srcObject = null; };
+  }, [stream]);
   const mirror = local && stream.getVideoTracks()[0]?.getSettings().facingMode !== 'environment';
   return <video autoPlay muted playsInline ref={ref} className={local ? 'self-view' : 'remote-view'}
     style={{ transform: mirror ? 'scaleX(-1)' : undefined }} />;
@@ -1919,15 +1944,17 @@ export function FullScreenCallOverlay({
   session, peerName, peerPhotoDataUrl, isVerified, callManager, onAccept, onDecline, onEnd, onMinimize
 }) {
   const { remoteStream, localStream } = callManager;
+  const remoteAudio = remoteStream?.getAudioTracks()[0];
   const audio = useRef(null);
   const [blocked, setBlocked] = useState(false);
   useEffect(() => {
     const el = audio.current;
-    if (!remoteStream) return;
-    el.srcObject = remoteStream;
-    el.play().catch(() => { if (el.srcObject === remoteStream) setBlocked(true); });
+    if (!remoteAudio) return;
+    const playback = new MediaStream([remoteAudio]);
+    el.srcObject = playback;
+    el.play().catch(() => { if (el.srcObject === playback) setBlocked(true); });
     return () => { el.srcObject = null; };
-  }, [remoteStream]);
+  }, [remoteAudio]);
 
   const incoming = session.state === 'INCOMING_RINGING';
   const status = {
@@ -2004,9 +2031,9 @@ export function ReportSheet({ targetType, targetId, peerUid, repository, state, 
                 onClick={async () => {
                   setIsSubmitting(true);
                   OrbiaHaptics.warningDestructive();
-                  await repository.submitReport(targetType, targetId, peerUid, selectedReason, notes);
+                  const sent = await repository.submitReport(targetType, targetId, peerUid, selectedReason, notes);
                   setIsSubmitting(false);
-                  setIsSubmitted(true);
+                  setIsSubmitted(Boolean(sent));
                 }}
                 className="orbia-body-semibold"
                 style={{ color: 'var(--danger)' }}
@@ -2140,8 +2167,7 @@ export function AdminPanelScreen({ repository, state, onClose }) {
   const [showAppUpdatePublisher, setShowAppUpdatePublisher] = useState(false);
 
   useEffect(() => {
-    repository.watchAllUsersForAdmin();
-    repository.loadAdminReportsInbox();
+    return repository.watchAdminPanel();
   }, []);
 
   const currentRoute = routeStack[routeStack.length - 1];
@@ -2150,7 +2176,7 @@ export function AdminPanelScreen({ repository, state, onClose }) {
   };
 
   return (
-    <div style={{ width: '100%', height: '100%', background: 'var(--grouped-bg)', display: 'flex', flexDirection: 'column' }}>
+    <div className="admin-panel">
       {currentRoute.type === 'Home' && (
         <AdminHomeScreen
           repository={repository}
@@ -2199,6 +2225,7 @@ function AdminHomeScreen({
   onOpenAppUpdateSheet,
   onSelectUser
 }) {
+  const [relayStatus, setRelayStatus] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [activeFilter, setActiveFilter] = useState('All');
 
@@ -2216,8 +2243,8 @@ function AdminHomeScreen({
           (u.username || '').toLowerCase().includes(q) ||
           (u.email || '').toLowerCase().includes(q);
         const isUserAdmin =
-          state.adminUids?.has(u.uid) || (u.email || '').toLowerCase() === 'admin@cognito.app';
-        const isUserDisabled = state.disabledUids?.has(u.uid);
+          state.adminUids?.[u.uid] === true;
+        const isUserDisabled = Boolean(state.disabledUids?.[u.uid]);
         const matchesPill =
           activeFilter === 'Verified'
             ? !!(u.verified || u.badge)
@@ -2253,7 +2280,7 @@ function AdminHomeScreen({
           style={{ minHeight: '44px', padding: '0 6px', display: 'flex', alignItems: 'center', color: 'var(--accent)' }}
         >
           <OrbiaIcon name="ChevronLeft" size={24} color="var(--accent)" />
-          <span className="orbia-body">Settings</span>
+          <span className="orbia-body">Back</span>
         </button>
         <span className="orbia-headline">Admin Panel</span>
         <button
@@ -2296,6 +2323,16 @@ function AdminHomeScreen({
                 </span>
               )
             }
+          />
+          <div className="orbia-hairline-divider" />
+          <OrbiaInsetGroupedRow
+            title="Test call relay"
+            subtitle={relayStatus || 'Check TURN connectivity without calling anyone'}
+            onClick={async () => {
+              if (relayStatus === 'Checking…') return;
+              setRelayStatus('Checking…');
+              setRelayStatus(await checkRelay());
+            }}
           />
           <div className="orbia-hairline-divider" />
           <OrbiaInsetGroupedRow
@@ -2369,8 +2406,8 @@ function AdminHomeScreen({
           ) : (
             filteredUsers.map((user, idx) => {
               const isUserAdmin =
-                state.adminUids?.has(user.uid) || (user.email || '').toLowerCase() === 'admin@cognito.app';
-              const isUserDisabled = state.disabledUids?.has(user.uid);
+                state.adminUids?.[user.uid] === true;
+              const isUserDisabled = Boolean(state.disabledUids?.[user.uid]);
               const isUserReported = reportedUserSet.has(user.uid);
 
               return (
@@ -2454,8 +2491,8 @@ function AdminUserDetailScreen({ targetUid, repository, state, onBack }) {
   const user = state.users[targetUid] || { uid: targetUid, name: repository.displayNameOf(targetUid) };
   const isVerified = !!(user.verified || user.badge);
   const isUserAdmin =
-    state.adminUids?.has(targetUid) || (user.email || '').toLowerCase() === 'admin@cognito.app';
-  const isDisabled = state.disabledUids?.has(targetUid);
+    state.adminUids?.[targetUid] === true;
+  const isDisabled = Boolean(state.disabledUids?.[targetUid]);
   const userReports = (state.adminReports || []).filter(
     (r) => r.peerUid === targetUid || r.targetId === targetUid
   );
@@ -2545,8 +2582,13 @@ function AdminUserDetailScreen({ targetUid, repository, state, onBack }) {
             title="Admin Role"
             trailing={
               <OrbiaIosSwitch
+                disabled={targetUid === state.currentUser.uid}
                 checked={isUserAdmin}
-                onCheckedChange={(next) => repository.setUserAdminRole(targetUid, next)}
+                onCheckedChange={(next) => {
+                  if (window.confirm(next ? 'Grant this user admin access?' : 'Remove admin access?')) {
+                    repository.setUserAdminRole(targetUid, next);
+                  }
+                }}
               />
             }
           />
@@ -2556,10 +2598,11 @@ function AdminUserDetailScreen({ targetUid, repository, state, onBack }) {
             isDestructive={isDisabled}
             trailing={
               <OrbiaIosSwitch
+                disabled={targetUid === state.currentUser.uid}
                 checked={isDisabled}
                 onCheckedChange={(next) => {
                   OrbiaHaptics.warningDestructive();
-                  repository.setUserDisabled(targetUid, next);
+                  if (!next || window.confirm('Disable this account?')) repository.setUserDisabled(targetUid, next);
                 }}
               />
             }
@@ -2754,7 +2797,8 @@ function AdminReportsScreen({ repository, state, onBack, onOpenReportedUser }) {
                       type="button"
                       onClick={async () => {
                         OrbiaHaptics.warningDestructive();
-                        if (targetUid) await repository.setUserDisabled(targetUid, true);
+                        if (!targetUid || !window.confirm('Disable this account and close the report?')) return;
+                        if (!await repository.setUserDisabled(targetUid, true)) return;
                         await repository.dismissAdminReport(report.id);
                       }}
                       className="orbia-caption-semibold"
@@ -2821,13 +2865,12 @@ function AdminAppUpdateSheet({ repository, state, onDismiss }) {
                 setErrorMsg('Enter a valid numeric version code.');
                 return;
               }
-              if (!versionName.trim() || !apkUrl.startsWith('http')) {
+              if (!versionName.trim() || !/^https:\/\/[^\s/]+/i.test(apkUrl.trim())) {
                 setErrorMsg('Enter a version name and a valid https:// APK URL.');
                 return;
               }
               OrbiaHaptics.reactionSuccess();
-              await repository.publishAppUpdate(code, versionName.trim(), apkUrl.trim(), notes.trim(), forceUpdate);
-              onDismiss();
+              if (await repository.publishAppUpdate(code, versionName.trim(), apkUrl.trim(), notes.trim(), forceUpdate)) onDismiss();
             }}
             className="orbia-body-semibold"
             style={{ color: 'var(--accent)' }}
@@ -2899,8 +2942,7 @@ function AdminAppUpdateSheet({ repository, state, onDismiss }) {
                 isDestructive={true}
                 onClick={async () => {
                   OrbiaHaptics.warningDestructive();
-                  await repository.clearAppUpdate();
-                  onDismiss();
+                  if (await repository.clearAppUpdate()) onDismiss();
                 }}
               />
             </OrbiaInsetGroupedSection>

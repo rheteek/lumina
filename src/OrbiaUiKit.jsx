@@ -314,17 +314,6 @@ export function OrbiaIcon({ name, size = 20, color = 'currentColor', style = {},
           />
         </svg>
       );
-    case 'NfcWaves':
-      return (
-        <svg {...svgProps}>
-          <path
-            d="M5.5 15.5C7.5 13.5 7.5 10.5 5.5 8.5M9.2 17.8C12.5 14.5 12.5 9.5 9.2 6.2M13 20C17.5 15.5 17.5 8.5 13 4M16.8 21.8C22.2 16.4 22.2 7.6 16.8 2.2"
-            stroke={color}
-            strokeWidth="1.9"
-            strokeLinecap="round"
-          />
-        </svg>
-      );
     case 'PollBars':
       return (
         <svg {...svgProps}>
@@ -620,9 +609,6 @@ export const OrbiaHaptics = {
   warningDestructive() {
     vibrateRaw([0, 30, 55, 45]);
   },
-  risingNameDropWave() {
-    vibrateRaw([0, 35, 45, 50, 45, 70, 40, 110]);
-  }
 };
 
 let ringtoneTimer = null;
@@ -816,8 +802,11 @@ export function normalizeWallpaperId(raw) {
   const v = (raw || '').trim();
   if (v.startsWith('data:image/') || v.startsWith('https://')) return v;
   switch (v.toLowerCase()) {
+    case 'dusk':
+    case 'mist':
+    case 'bloom':
     case 'none':
-      return 'none';
+      return v.toLowerCase();
     case 'colour':
     case 'color':
     case 'sunset':
@@ -876,17 +865,9 @@ export function OrbiaChatWallpaper({ wallpaperId = 'aurora', isDark = true }) {
     zIndex: 0
   };
 
-  if (id === 'none') {
-    return (
-      <div
-        style={{
-          ...baseStyle,
-          background: isDark
-            ? 'linear-gradient(180deg, #14243B 0%, #0E1A2B 50%, #09111D 100%)'
-            : 'linear-gradient(180deg, #EEF3FA 0%, #F5F7FB 50%, #FFFFFF 100%)'
-        }}
-      />
-    );
+  if (id === 'none') return <div style={{ ...baseStyle, background: 'var(--bg)' }} />;
+  if (['dusk', 'mist', 'bloom'].includes(id)) {
+    return <div className={`wallpaper ${id}`} style={baseStyle} />;
   }
 
   if (id === 'sunset') {
@@ -989,8 +970,6 @@ export const OrbiaConstants = {
   CALL_RING_TIMEOUT_MS: 45000,
   PRESENCE_FRESH_MS: 60000,
   PRESENCE_HEARTBEAT_MS: 22000,
-  NFC_HEARTBEAT_MS: 6000,
-  NFC_PEER_FRESH_MS: 35000,
   TYPING_FRESH_MS: 5000,
   HEART_HOLD_FRESH_MS: 12000,
   HEART_MUTUAL_WINDOW_MS: 10000,
@@ -1339,9 +1318,9 @@ export function OrbiaSegmentedControl({ options = [], selectedOption, onSelect, 
   );
 }
 
-export function OrbiaIosSwitch({ checked = false, onCheckedChange }) {
+export function OrbiaIosSwitch({ checked = false, onCheckedChange, disabled = false }) {
   return (
-    <div
+    <button type="button" disabled={disabled}
       role="switch"
       aria-checked={checked}
       className={`orbia-ios-switch ${checked ? 'checked' : ''}`}
@@ -1351,8 +1330,8 @@ export function OrbiaIosSwitch({ checked = false, onCheckedChange }) {
         onCheckedChange && onCheckedChange(!checked);
       }}
     >
-      <div className="orbia-ios-switch-thumb" />
-    </div>
+      <span className="orbia-ios-switch-thumb" />
+    </button>
   );
 }
 

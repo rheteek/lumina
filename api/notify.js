@@ -21,7 +21,7 @@ const DEFAULT_DATABASE_URL =
   'https://lumina-chat-21207-default-rtdb.asia-southeast1.firebasedatabase.app';
 
 function getFirebaseServices() {
-  if (!admin.apps.length) {
+  if (!admin.apps.some(app => app.name === '[DEFAULT]')) {
     let projectId = process.env.FIREBASE_PROJECT_ID || DEFAULT_PROJECT_ID;
     let clientEmail = process.env.FIREBASE_CLIENT_EMAIL || '';
     let privateKey = process.env.FIREBASE_PRIVATE_KEY || '';
@@ -141,22 +141,13 @@ export default async function handler(req, res) {
   const body = typeof req.body === 'object' && req.body ? req.body : {};
   const action = req.query?.action || body.action || 'notify';
 
-  const fb = getFirebaseServices();
-
-  // Never issue paid relay credentials without verifying a Firebase ID token.
-  if (!fb) {
-    if (action === 'turn') {
-      const iceServers = DEFAULT_STUN_SERVERS;
-      return res.status(200).json({ iceServers, ttl: 3600 });
-    }
-    return res.status(503).json({
-      ok: false,
-      error:
-        'Firebase Admin credentials (FIREBASE_CLIENT_EMAIL / FIREBASE_PRIVATE_KEY) are not configured in Vercel Environment Variables.'
-    });
+  // ID token verification only needs the Firebase project ID and Google's
+  // public keys. Keep this app separate from the privileged push client.
+  const forRelay = action === 'turn';
+  const fb = forRelay ? null : getFirebaseServices();
+  if (!forRelay && !fb) {
+    return res.status(503).json({ ok: false, error: 'Push notifications require Firebase Admin credentials.' });
   }
-
-  const { auth, db, messaging } = fb;
 
   const authHeader = req.headers.authorization || '';
   const idToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
@@ -166,6 +157,12 @@ export default async function handler(req, res) {
 
   let decoded;
   try {
+    let auth = fb?.auth;
+    if (forRelay) {
+      const verifier = admin.apps.find(app => app.name === 'relay-verifier') ||
+        admin.initializeApp({ projectId: process.env.FIREBASE_PROJECT_ID || DEFAULT_PROJECT_ID }, 'relay-verifier');
+      auth = verifier.auth();
+    }
     decoded = await auth.verifyIdToken(idToken);
   } catch (err) {
     return res.status(401).json({ error: 'Invalid Firebase ID token' });
@@ -174,10 +171,13 @@ export default async function handler(req, res) {
   const callerUid = decoded.uid;
 
   // 1. Short-lived TURN credential endpoint
-  if (action === 'turn') {
+  if (forRelay) {
+    res.setHeader('Cache-Control', 'private, no-store');
     const iceServers = await buildTurnIceServers(callerUid);
     return res.status(200).json({ iceServers, ttl: 3600 });
   }
+
+  const { db, messaging } = fb;
 
   // 2. Push notification endpoint for messages & calls
   const {

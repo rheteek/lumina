@@ -466,446 +466,6 @@ export function NewMessageSheet({
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════
-   3. NAMEDROP SCREEN (Exact 1:1 port of NameDropScreen.kt — Round 3 Item A4)
-   ═══════════════════════════════════════════════════════════════════════════ */
-
-export function NameDropScreen({
-  repository,
-  state,
-  initialDiscoveredPeerUid = null,
-  onOpenConversation,
-  onDismiss
-}) {
-  const myUid = state.currentUser?.uid || '';
-  const nearbyPeers = useMemo(() => {
-    return Object.values(state.nfcRadarPeers || {})
-      .filter((p) => p.uid && p.uid !== myUid)
-      .slice(0, 6);
-  }, [state.nfcRadarPeers, myUid]);
-
-  const [selectedPeerUid, setSelectedPeerUid] = useState(initialDiscoveredPeerUid);
-  const [isWavePlaying, setIsWavePlaying] = useState(false);
-
-  const triggerWaveForPeer = (peerUid) => {
-    if (!peerUid) return;
-    repository.watchUser(peerUid);
-    setIsWavePlaying(true);
-    OrbiaHaptics.risingNameDropWave();
-    setTimeout(() => {
-      setSelectedPeerUid(peerUid);
-      setIsWavePlaying(false);
-    }, 560);
-  };
-
-  useEffect(() => {
-    if (initialDiscoveredPeerUid) {
-      triggerWaveForPeer(initialDiscoveredPeerUid);
-    }
-  }, [initialDiscoveredPeerUid]);
-
-  useEffect(() => {
-    const targetingMe = nearbyPeers.find((p) => p.targetUid === myUid);
-    if (targetingMe && selectedPeerUid !== targetingMe.uid) {
-      triggerWaveForPeer(targetingMe.uid);
-    }
-  }, [nearbyPeers, myUid]);
-
-  useEffect(() => {
-    repository.startNfcRadarPresence();
-    return () => {
-      repository.stopNfcRadarPresence();
-    };
-  }, []);
-
-  const hasWebNfc = typeof window !== 'undefined' && ('NDEFReader' in window || !!window.CognitoAndroid);
-  const myHandle = state.currentUser?.username ? `@${state.currentUser.username}` : state.currentUser?.name || '';
-
-  const discoveredPeerProfile = selectedPeerUid ? state.users[selectedPeerUid] : null;
-  const radarFallback = selectedPeerUid ? state.nfcRadarPeers[selectedPeerUid] : null;
-  const peerName = discoveredPeerProfile?.name || radarFallback?.name || 'Orbia User';
-  const peerUsername = discoveredPeerProfile?.username || radarFallback?.username || '';
-  const isContact = selectedPeerUid && !!state.contacts[selectedPeerUid];
-  const isRequested = Boolean(selectedPeerUid && (typeof state.sentRequests?.has === 'function' ? state.sentRequests.has(selectedPeerUid) : state.sentRequests?.[selectedPeerUid]));
-  const hasIncomingReq = selectedPeerUid && !!state.incomingRequests[selectedPeerUid];
-
-  return (
-    <div
-      style={{
-        position: 'fixed',
-        inset: 0,
-        zIndex: 950,
-        background: 'linear-gradient(180deg, #070C18 0%, #03050A 50%, #000000 100%)',
-        display: 'flex',
-        flexDirection: 'column',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        overflow: 'hidden'
-      }}
-    >
-      {/* Wave Glow Overlay */}
-      {isWavePlaying && (
-        <div
-          style={{
-            position: 'absolute',
-            inset: 0,
-            background: 'radial-gradient(circle at 50% 45%, rgba(10,132,255,0.45), rgba(94,92,230,0.22), transparent 70%)',
-            pointerEvents: 'none',
-            zIndex: 1
-          }}
-        />
-      )}
-
-      {/* 1. Top Section (36dp glass close button in top-right + centered NFC icon & title) */}
-      <div style={{ width: '100%', padding: '16px 16px 0 16px', position: 'relative', zIndex: 2 }}>
-        <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-          <OrbiaGlassCircleButton
-            icon="Xmark"
-            contentDescription="Close"
-            size={36}
-            iconSize={16}
-            tint="#FFFFFF"
-            onClick={onDismiss}
-          />
-        </div>
-        <div
-          style={{
-            display: 'flex',
-            flexDirection: 'column',
-            alignItems: 'center',
-            marginTop: '-16px'
-          }}
-        >
-          <OrbiaIcon name="NfcWaves" size={28} color="#0A84FF" />
-          <div style={{ height: '10px' }} />
-          <div className="orbia-title" style={{ color: '#FFFFFF', textAlign: 'center' }}>
-            Bring phones together
-          </div>
-          <div style={{ height: '6px' }} />
-          <div
-            className="orbia-subhead"
-            style={{
-              color: '#8E8E93',
-              textAlign: 'center',
-              padding: '0 32px',
-              maxWidth: '380px'
-            }}
-          >
-            Hold the top of your phone near another Orbia user
-          </div>
-        </div>
-      </div>
-
-      {/* 2. Middle Radar Section (280dp radar Box with 3 guide circles at 70/105/140dp + 2 animated pulse rings + 84dp Avatar) */}
-      <div
-        style={{
-          flex: 1,
-          width: '100%',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          position: 'relative',
-          zIndex: 2
-        }}
-      >
-        <div style={{ position: 'relative', width: '280px', height: '280px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-          {/* 3 static guide circles: 70dp (140px), 105dp (210px), 140dp (280px) */}
-          {[140, 210, 280].map((diam) => (
-            <div
-              key={diam}
-              style={{
-                position: 'absolute',
-                left: '50%',
-                top: '50%',
-                width: `${diam}px`,
-                height: `${diam}px`,
-                transform: 'translate(-50%, -50%)',
-                borderRadius: '50%',
-                border: '1px solid rgba(255, 255, 255, 0.08)',
-                pointerEvents: 'none'
-              }}
-            />
-          ))}
-
-          {/* 2 animated pulse rings expanding from 46dp to 140dp over 2.4s */}
-          {[0, 1.2].map((delaySec) => (
-            <div
-              key={delaySec}
-              style={{
-                position: 'absolute',
-                left: '50%',
-                top: '50%',
-                width: '280px',
-                height: '280px',
-                borderRadius: '50%',
-                border: '1.5px solid #0A84FF',
-                animation: `orbiaRadarRingExpand 2.4s cubic-bezier(0.0, 0.0, 0.2, 1) ${delaySec}s infinite`,
-                pointerEvents: 'none'
-              }}
-            />
-          ))}
-
-          {/* My 84dp avatar at exact center */}
-          <div
-            style={{
-              width: '84px',
-              height: '84px',
-              borderRadius: '50%',
-              border: '2px solid rgba(255, 255, 255, 0.30)',
-              animation: 'orbiaBreathScale 1.2s ease-in-out infinite alternate',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              zIndex: 3
-            }}
-          >
-            <OrbiaAvatar
-              name={state.currentUser?.name || 'Me'}
-              photoDataUrl={state.photos[myUid]}
-              size={80}
-              isOnline={false}
-            />
-          </div>
-
-          {/* Nearby users placed along the 105dp middle guide circle */}
-          {nearbyPeers.map((peerEntry, index) => {
-            const pProf = state.users[peerEntry.uid];
-            const pName = pProf?.name || peerEntry.name || 'User';
-            const pUn = pProf?.username || peerEntry.username || '';
-            const angleDeg = -90 + (360 / Math.max(1, nearbyPeers.length)) * index;
-            const rad = (angleDeg * Math.PI) / 180;
-            const offsetX = Math.round(Math.cos(rad) * 105);
-            const offsetY = Math.round(Math.sin(rad) * 105);
-
-            return (
-              <div
-                key={peerEntry.uid}
-                onClick={() => {
-                  OrbiaHaptics.mediumPin();
-                  repository.sendNfcConnectRequest(peerEntry.uid);
-                  triggerWaveForPeer(peerEntry.uid);
-                }}
-                style={{
-                  position: 'absolute',
-                  left: `calc(50% + ${offsetX}px)`,
-                  top: `calc(50% + ${offsetY}px)`,
-                  transform: 'translate(-50%, -50%)',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  alignItems: 'center',
-                  cursor: 'pointer',
-                  zIndex: 4
-                }}
-              >
-                <div
-                  style={{
-                    width: '44px',
-                    height: '44px',
-                    borderRadius: '50%',
-                    border: '1.5px solid #0A84FF',
-                    overflow: 'hidden'
-                  }}
-                >
-                  <OrbiaAvatar
-                    name={pName}
-                    photoDataUrl={state.photos[peerEntry.uid]}
-                    size={41}
-                    isOnline={true}
-                  />
-                </div>
-                <span
-                  style={{
-                    marginTop: '3px',
-                    fontSize: '11px',
-                    fontWeight: 500,
-                    color: '#FFFFFF',
-                    maxWidth: '90px',
-                    overflow: 'hidden',
-                    textOverflow: 'ellipsis',
-                    whiteSpace: 'nowrap'
-                  }}
-                >
-                  {pUn ? `@${pUn}` : pName}
-                </span>
-              </div>
-            );
-          })}
-
-          {/* Fixed downward offset below outer ring so avatar center never shifts */}
-          <div
-            style={{
-              position: 'absolute',
-              left: '50%',
-              top: 'calc(50% + 160px)',
-              transform: 'translateX(-50%)',
-              display: 'flex',
-              flexDirection: 'column',
-              alignItems: 'center',
-              width: '260px'
-            }}
-          >
-            {myHandle && (
-              <div className="orbia-subhead-medium" style={{ fontWeight: 600, color: '#FFFFFF' }}>
-                {myHandle}
-              </div>
-            )}
-            <div className="orbia-footnote" style={{ color: '#8E8E93', marginTop: '2px' }}>
-              {nearbyPeers.length === 0 ? 'Searching...' : `${nearbyPeers.length} nearby — tap to connect`}
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* 3. Bottom NFC Status Card */}
-      {!hasWebNfc ? (
-        <div style={{ width: '100%', padding: '0 16px 16px 16px', maxWidth: '520px', zIndex: 2 }}>
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              background: 'rgba(28, 28, 30, 0.92)',
-              borderRadius: '16px',
-              border: '0.5px solid rgba(255, 255, 255, 0.10)',
-              padding: '14px'
-            }}
-          >
-            <OrbiaIcon name="NfcWaves" size={20} color="#8E8E93" />
-            <div style={{ marginLeft: '12px', flex: 1 }}>
-              <div className="orbia-subhead-medium" style={{ fontWeight: 600, color: '#FFFFFF' }}>
-                This device has no NFC
-              </div>
-              <div className="orbia-footnote" style={{ color: '#8E8E93', marginTop: '2px' }}>
-                Nearby discovery still works while this screen is open
-              </div>
-            </div>
-          </div>
-        </div>
-      ) : (
-        <div style={{ height: '24px' }} />
-      )}
-
-      {/* Discovered Contact Card sliding in from top */}
-      {selectedPeerUid && (
-        <div
-          style={{
-            position: 'absolute',
-            top: '68px',
-            left: '20px',
-            right: '20px',
-            maxWidth: '440px',
-            margin: '0 auto',
-            zIndex: 10
-          }}
-        >
-          <div
-            className="orbia-glass-surface"
-            style={{
-              borderRadius: '28px',
-              padding: '22px',
-              display: 'flex',
-              flexDirection: 'column',
-              alignItems: 'center'
-            }}
-          >
-            <div style={{ width: '100%', display: 'flex', justifyContent: 'flex-end' }}>
-              <OrbiaGlassCircleButton
-                icon="Xmark"
-                contentDescription="Close Card"
-                size={30}
-                iconSize={13}
-                tint="var(--text-secondary)"
-                onClick={() => setSelectedPeerUid(null)}
-              />
-            </div>
-
-            <OrbiaAvatar
-              name={peerName}
-              photoDataUrl={state.photos[selectedPeerUid]}
-              size={80}
-              isOnline={repository.isUserOnline(selectedPeerUid)}
-            />
-            <div style={{ height: '12px' }} />
-
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-              <span className="orbia-title" style={{ fontSize: '21px', color: '#FFFFFF' }}>
-                {peerName}
-              </span>
-              {(discoveredPeerProfile?.verified || discoveredPeerProfile?.badge) && (
-                <span style={{ marginLeft: '6px', display: 'flex' }}>
-                  <OrbiaVerifiedBadge size={16} />
-                </span>
-              )}
-            </div>
-
-            {peerUsername && (
-              <div className="orbia-subhead" style={{ color: '#8E8E93', marginTop: '2px' }}>
-                @{peerUsername}
-              </div>
-            )}
-
-            <div style={{ height: '18px' }} />
-
-            <div style={{ display: 'flex', width: '100%', gap: '10px' }}>
-              {!isContact && (
-                <button
-                  type="button"
-                  disabled={isRequested}
-                  onClick={async () => {
-                    OrbiaHaptics.mediumPin();
-                    if (hasIncomingReq) {
-                      await repository.acceptFollowRequest(selectedPeerUid);
-                    } else {
-                      await repository.sendFollowRequest(selectedPeerUid);
-                    }
-                  }}
-                  style={{
-                    flex: 1,
-                    height: '44px',
-                    borderRadius: '999px',
-                    background: 'rgba(255, 255, 255, 0.14)',
-                    color: '#FFFFFF',
-                    fontSize: '15px',
-                    fontWeight: 600
-                  }}
-                >
-                  {hasIncomingReq ? 'Accept Contact' : isRequested ? 'Requested' : 'Add Contact'}
-                </button>
-              )}
-
-              <button
-                type="button"
-                onClick={async () => {
-                  OrbiaHaptics.lightTick();
-                  if (!isContact && !isRequested) {
-                    if (hasIncomingReq) {
-                      await repository.acceptFollowRequest(selectedPeerUid);
-                    } else {
-                      await repository.sendFollowRequest(selectedPeerUid);
-                    }
-                  }
-                  onDismiss();
-                  onOpenConversation(selectedPeerUid);
-                }}
-                style={{
-                  flex: 1,
-                  height: '44px',
-                  borderRadius: '999px',
-                  background: '#0A84FF',
-                  color: '#FFFFFF',
-                  fontSize: '15px',
-                  fontWeight: 600
-                }}
-              >
-                Message
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-    </div>
-  );
-}
-
-/* ═══════════════════════════════════════════════════════════════════════════
    4. STATUS STORY VIEWER & COMPOSER (Exact 1:1 port of StatusStoryModal.kt)
    ═══════════════════════════════════════════════════════════════════════════ */
 
@@ -1446,7 +1006,15 @@ export function StatusStoryComposerModal({ repository, onPickPhoto, onDismiss })
    5. FULL-SCREEN PHOTO VIEWER (Exact 1:1 port of PhotoViewerOverlay.kt)
    ═══════════════════════════════════════════════════════════════════════════ */
 
-export function PhotoViewerOverlay({ photoDataUrl, title = 'Photo', isSquareProfile = false, onDismiss }) {
+export function PhotoViewerOverlay({ photoDataUrl, title = 'Photo', isSquareProfile = false, message, onDelete, canUnsend, onDismiss }) {
+  const [confirming, setConfirming] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  async function remove(everyone) {
+    if (deleting) return;
+    setDeleting(true);
+    if (await onDelete(everyone)) onDismiss();
+    else setDeleting(false);
+  }
   const [scale, setScale] = useState(1);
   const [showChrome, setShowChrome] = useState(true);
   const [savedBannerText, setSavedBannerText] = useState(null);
@@ -1586,7 +1154,7 @@ export function PhotoViewerOverlay({ photoDataUrl, title = 'Photo', isSquareProf
             display: 'flex',
             justifyContent: 'space-between',
             alignItems: 'center',
-            padding: '18px 24px',
+            padding: '18px 12px',
             background: 'rgba(0,0,0,0.45)',
             marginTop: 'auto'
           }}
@@ -1622,8 +1190,18 @@ export function PhotoViewerOverlay({ photoDataUrl, title = 'Photo', isSquareProf
             }}
           >
             <OrbiaIcon name="DownloadArrow" size={18} color="#FFFFFF" />
-            <span className="orbia-subhead-medium">Save to Photos</span>
+            <span className="orbia-subhead-medium">Save</span>
           </button>
+          {message && <button className="delete-photo" onClick={() => setConfirming(true)}>
+            <OrbiaIcon name="Trash" size={18} color="currentColor" /> Delete
+          </button>}
+          {confirming && <div className="photo-confirm" role="alertdialog" aria-label="Delete photo message">
+            <strong>Delete this message?</strong>
+            <p>This includes all photos and text in the message. Delete for me keeps it visible to others.</p>
+            <button disabled={deleting} onClick={() => remove(false)}>Delete for me</button>
+            {canUnsend && <button disabled={deleting} onClick={() => remove(true)}>Unsend for everyone</button>}
+            <button disabled={deleting} onClick={() => setConfirming(false)}>Cancel</button>
+          </div>}
         </div>
       )}
     </div>
@@ -2101,7 +1679,7 @@ export function TapbackCornerBadge({ reactions = {}, myUid, isMine = false, onCl
       >
         {distinctEmojis.map((em) => (
           <span
-            key={em}
+            key={em} className="reaction-pop"
             style={{
               fontSize: '13.5px',
               color: iReacted && isMine ? '#FFFFFF' : 'var(--text-primary)'

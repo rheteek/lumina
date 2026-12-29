@@ -717,3 +717,79 @@ button:focus-visible {outline:3px solid var(--accent);outline-offset:2px}
 .chat-person>span {min-width:0}
 .chat-person strong,.chat-person small {display:block}
 .chat-person small {font-size:12px;margin-top:3px;color:var(--text-secondary)}
+
+/* Inbox, profiles and chat surfaces */
+.inbox-brand, .inbox-profile, .search-people {display:flex;align-items:center;gap:10px}
+.inbox-brand {font-size:19px;font-weight:700;letter-spacing:-.65px}
+.inbox .orbia-glass-circle-btn {box-shadow:none;background:var(--grouped-bg);border:0}
+.inbox .orbia-large-title {font-size:28px;letter-spacing:-1px}
+.inbox-profile {width:100%;pointer-events:auto;background:var(--grouped-bg);padding:10px 14px;border-radius:18px;text-align:left}
+.inbox-profile span {flex:1;min-width:0}
+.inbox-profile strong,.inbox-profile small {display:block;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+.inbox-profile strong {font-size:15px}
+.inbox-profile small {color:var(--text-secondary);margin-top:2px}
+.search-people {margin:2px 16px 12px;padding:0 14px;height:44px;width:calc(100% - 32px);background:var(--grouped-bg);border-radius:14px;font-size:15px;color:var(--text-secondary)}
+.inbox-profile:hover,.search-people:hover {background:var(--wash)}
+.orbia-scroll {min-height:0;overscroll-behavior:contain}
+.orbia-sheet-modal {background:var(--grouped-bg)}
+.orbia-sheet-modal:not(.full-height)>div:last-child {overflow-y:auto!important;flex:0 1 auto!important}
+.orbia-sheet-modal:not(.full-height)>div:last-child>div {flex-shrink:0}
+.orbia-ios-switch:disabled {opacity:.48;cursor:default}
+.orbia-grouped-row {overflow-wrap:anywhere}
+.orbia-grouped-row>.orbia-body {max-width:56%;text-align:right}
+.profile-bio {font-size:15px;line-height:1.45;max-width:min(390px,92%);overflow-wrap:anywhere;margin:10px auto;white-space:pre-wrap;text-align:center}
+.bio-field {display:block;font-size:14px;margin:16px;color:var(--text-secondary)}
+.bio-field textarea {background:var(--bg);color:var(--text-primary);resize:vertical;padding:12px 14px;border-radius:14px;width:100%;display:block;margin:6px 0;font-size:16px}
+.bio-field textarea:focus {outline:2px solid var(--accent)}
+.bio-field small {display:block;text-align:right}
+.admin-panel {width:100%;height:100%;min-height:0;background:var(--grouped-bg);overflow:hidden}
+.admin-panel .orbia-scroll {width:min(100%,800px);margin-inline:auto}
+.admin-panel input {min-width:0}
+.admin-panel .orbia-row-scroll button {flex:none;min-height:36px}
+.admin-panel .orbia-grouped-row {min-height:52px}
+.admin-panel .orbia-grouped-card {box-shadow:none}
+[data-route=Details] .orbia-scroll {width:min(100%,780px);margin-inline:auto}
+.wallpaper.dusk {background:linear-gradient(#f5f2ff22,#f8f5ff66),url(/dusk.svg) center/cover}
+.wallpaper.mist {background:radial-gradient(ellipse at 90% 25%,#95d6d3,transparent 60%),linear-gradient(140deg,#dfebfc,#f5fafa 55%,#adccef)}
+.wallpaper.bloom {background:radial-gradient(circle at 20% 70%,#fad0be,transparent 56%),radial-gradient(circle at 80% 10%,#bcabff,transparent 55%),#fbe6f0}
+[data-theme=dark] .wallpaper {filter:brightness(.46) saturate(.85)}
+.with-wallpaper {background:color-mix(in srgb,var(--bg) 18%,transparent)}
+.with-wallpaper .chat-time,.with-wallpaper .message-meta {width:fit-content!important;margin:6px auto;padding:5px 12px!important;border-radius:22px;background:var(--bg);color:var(--text-secondary)!important}
+.timeline {min-width:0}
+.timeline img[alt=Attachment] {max-width:min(248px,62vw)!important;min-width:min(180px,56vw)!important}
+.delete-photo {display:flex;gap:6px;align-items:center;color:#ff948e;font-size:15px;font-weight:600;padding:12px 6px}
+.photo-confirm {position:fixed;inset:auto 12px max(12px,env(safe-area-inset-bottom));margin:auto;max-width:410px;background:var(--bg);color:var(--text-primary);border-radius:22px;text-align:center;padding:20px;box-shadow:0 0 0 100vmax #0008}
+.photo-confirm p {font-size:14px;line-height:1.5;color:var(--text-secondary)}
+.photo-confirm button {display:block;width:100%;padding:14px 0;font-size:16px;color:var(--danger);border-top:1px solid var(--separator)}
+.photo-confirm button:last-child {color:var(--accent)}
+@keyframes emoji-wave {
+  0% {transform:scale(.55) rotate(-12deg);opacity:0}
+  36% {transform:translateY(-6px) scale(1.16) rotate(10deg);opacity:1}
+  58% {transform:scale(.96) rotate(-7deg)}
+  78% {transform:translateY(-2px) rotate(4deg)}
+  100% {transform:none}
+}
+@keyframes message-enter {from {opacity:0;transform:translateY(6px) scale(.985)}}
+@media(prefers-reduced-motion:no-preference) {
+  .emoji-message span,.reaction-pop {display:inline-block;transform-origin:center bottom;animation:emoji-wave .68s ease-out}
+  .reaction-pop {animation-duration:.4s}
+  .timeline [id^="msg-row-"],.call-screen,.photo-confirm,.admin-panel>div {animation:message-enter .22s ease-out}
+  .chat-row,.chat-head button,.inbox-profile,.search-people {transition:background-color .17s ease}
+  .chat-head button:active,.call-controls button:active,.inbox-profile:active {transform:scale(.96)}
+}
+@media(min-width:820px) {
+  .orbia-overlay-backdrop:has(>.orbia-sheet-modal) {justify-content:center;padding:16px}
+  .orbia-sheet-modal {border-radius:24px;max-height:min(860px,92dvh)}
+  .orbia-sheet-modal.full-height {height:min(860px,92dvh)}
+  .orbia-sheet-grabber {visibility:hidden}
+  .chat-row {border-radius:16px;margin:0 8px;width:calc(100% - 16px)!important}
+}
+@media(max-width:380px) {
+  .admin-panel .orbia-headline {font-size:15px}
+  .admin-panel button {font-size:14px}
+}
+.with-wallpaper .message-meta {margin:5px 0!important}
+.attachments {gap:10px;padding:8px 14px;background:var(--bg)}
+.attachments>div {position:relative;flex:none}
+.attachments img {width:76px;height:76px;border-radius:14px;object-fit:cover}
+.attachments button {position:absolute;right:2px;top:2px;background:#191627cb;border-radius:50%;width:32px;height:32px;display:grid;place-items:center}

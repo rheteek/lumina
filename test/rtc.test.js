@@ -50,3 +50,27 @@ for (const incoming of [true, false]) {
     assert.equal(pc.onicecandidate, null);
   });
 }
+
+test('late video and replacement tracks update playback without duplicate audio', t => {
+  const original = globalThis.MediaStream;
+  globalThis.MediaStream = class {
+    constructor(tracks) { this.tracks = tracks; }
+  };
+  t.after(() => {
+    if (original) globalThis.MediaStream = original;
+    else delete globalThis.MediaStream;
+  });
+  const pc = { close() {} };
+  const streams = [];
+  const media = connectMedia({
+    pc, ref: { child: () => ({ on() {}, off() {} }) },
+    stream: { getTracks: () => [] },
+    onRemote: stream => streams.push(stream)
+  });
+  const audio = { kind: 'audio' };
+  const video = { kind: 'video' };
+  const replacement = { kind: 'audio', id: 'replacement' };
+  for (const track of [audio, video, replacement]) pc.ontrack({ track });
+  assert.deepEqual(streams.map(s => s.tracks), [[audio], [audio, video], [replacement, video]]);
+  media.close();
+});

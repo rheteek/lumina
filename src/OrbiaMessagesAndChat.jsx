@@ -87,7 +87,6 @@ export function MessagesListScreen({
   onOpenConversation,
   onOpenNewMessage,
   onOpenNewGroup,
-  onOpenNameDrop,
   onOpenSettings,
   onOpenAdminPanel,
   onOpenStatusViewer,
@@ -256,6 +255,10 @@ export function MessagesListScreen({
             {filterMode === 'UNREAD' ? 'Unread' : 'Messages'}
           </h1>
         </div>
+
+        <button className="search-people" onClick={() => setIsSearchExpanded(true)}>
+          <OrbiaIcon name="Search" size={18} color="currentColor" /> Search people
+        </button>
 
         {/* App Update Notice Banner */}
         {showUpdateBanner && (
@@ -608,22 +611,10 @@ export function MessagesListScreen({
           />
         )}
 
-        {/* Center Collapsed Title */}
-        <div
-          className="orbia-headline"
-          style={{
-            opacity: showCollapsedCenterTitle || isEditMode ? 1 : 0,
-            transition: 'opacity 150ms ease',
-            pointerEvents: 'none'
-          }}
-        >
-          {isEditMode
-            ? selectedPeers.size > 0
-              ? `${selectedPeers.size} Selected`
-              : 'Select Messages'
-            : filterMode === 'UNREAD'
-            ? 'Unread'
-            : 'Messages'}
+        <div className="inbox-brand">
+          {isEditMode ? `${selectedPeers.size} selected` : showCollapsedCenterTitle ?
+            (filterMode === 'UNREAD' ? 'Unread' : 'Messages') :
+            <><img src="/mark.svg" width="30" height="30" alt="" />Stealth</>}
         </div>
 
         {/* Top-Right Round Glass Compose Button */}
@@ -699,28 +690,11 @@ export function MessagesListScreen({
             pointerEvents: 'none'
           }}
         >
-          <div
-            className="stealth-glass-thin"
-            onClick={() => {
-              OrbiaHaptics.lightTick();
-              setIsSearchExpanded(true);
-            }}
-            style={{
-              height: '42px',
-              borderRadius: '999px',
-              padding: '0 16px',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '8px',
-              cursor: 'pointer',
-              pointerEvents: 'auto'
-            }}
-          >
-            <OrbiaIcon name="Search" size={17} color="var(--text-secondary)" />
-            <span className="orbia-body" style={{ color: 'var(--text-secondary)' }}>
-              Search People
-            </span>
-          </div>
+          <button className="inbox-profile" onClick={onOpenSettings} aria-label="Profile and settings">
+            <OrbiaAvatar name={state.currentUser.name} photoDataUrl={state.photos[myUid]} size={36} />
+            <span><strong>{state.currentUser.name}</strong><small>Profile and settings</small></span>
+            <OrbiaIcon name="ChevronRight" size={18} color="var(--text-secondary)" />
+          </button>
         </div>
       )}
 
@@ -811,14 +785,6 @@ export function MessagesListScreen({
               onClick: () => {
                 setShowComposeMenu(false);
                 onOpenNewGroup();
-              }
-            },
-            {
-              title: 'Scan Nearby People',
-              icon: 'NfcWaves',
-              onClick: () => {
-                setShowComposeMenu(false);
-                onOpenNameDrop();
               }
             },
             {
@@ -2481,7 +2447,7 @@ export function ConversationScreen({
       {/* Scrollable Message Timeline */}
       <div
         ref={timelineRef}
-        className="orbia-scroll"
+        className={`orbia-scroll timeline ${wallpaperId && wallpaperId !== "none" ? "with-wallpaper" : ""}`}
         onScroll={(e) => {
           const el = e.currentTarget;
           const dist = el.scrollHeight - el.scrollTop - el.clientHeight;
@@ -2616,7 +2582,7 @@ export function ConversationScreen({
           return (
             <React.Fragment key={msg.key}>
               {showTimeHeader && timePart && (
-                <div
+                <div className="chat-time"
                   style={{
                     width: '100%',
                     padding: '10px 0',
@@ -2694,7 +2660,7 @@ export function ConversationScreen({
                       OrbiaHaptics.rigidLongPress();
                       setActiveMessageMenu(msg);
                     }}
-                    onOpenPhoto={onOpenPhotoViewer}
+                    onOpenPhoto={url => onOpenPhotoViewer(url, msg)}
                     onTogglePlayVoice={() => handleTogglePlayVoice(msg)}
                     onCycleVoiceSpeed={handleCycleVoiceSpeed}
                     onVotePoll={(optIdx) => repository.votePoll(peerId, msg.key, optIdx)}
@@ -2874,30 +2840,16 @@ export function ConversationScreen({
 
         {/* Pending Photo Attachment Preview */}
         {pendingPhotoDataUrl && (
-          <div
-            style={{
-              padding: '6px 16px',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '10px'
-            }}
-          >
-            <img
-              src={pendingPhotoDataUrl.split('||')[0]}
-              alt="Pending"
-              style={{
-                width: '64px',
-                height: '64px',
-                borderRadius: '16px',
-                objectFit: 'cover'
-              }}
-            />
-            <span className="orbia-footnote" style={{ flex: 1, color: 'var(--text-secondary)' }}>
-              Photo ready to send
-            </span>
-            <button type="button" onClick={() => setPendingPhotoDataUrl(null)}>
-              <OrbiaIcon name="Xmark" size={20} color="var(--danger)" />
-            </button>
+          <div className="orbia-row-scroll attachments">
+            {pendingPhotoDataUrl.split('||').map((url, index, photos) => (
+              <div key={index}>
+                <img src={url} alt={`Attachment ${index + 1}`} />
+                <button type="button" aria-label={`Remove photo ${index + 1}`}
+                  onClick={() => setPendingPhotoDataUrl(photos.filter((_, i) => i !== index).join('||') || null)}>
+                  <OrbiaIcon name="Xmark" size={15} color="white" />
+                </button>
+              </div>
+            ))}
           </div>
         )}
 
@@ -3196,7 +3148,7 @@ export function ConversationScreen({
             activeMessageMenu.th
               ? () => {
                   const firstUrl = activeMessageMenu.th.split('||')[0];
-                  onOpenPhotoViewer(firstUrl);
+                  onOpenPhotoViewer(firstUrl, activeMessageMenu);
                 }
               : null
           }
@@ -3216,11 +3168,11 @@ export function ConversationScreen({
       {/* Mandatory Single Message Delete / Undo Send Confirmation Sheet */}
       {pendingSingleDeleteMsg && (
         <OrbiaActionSheet
-          title="Delete Message?"
-          message="This message will be permanently deleted."
+          title="Unsend message?"
+          message="This will remove the message for everyone."
           actions={[
             {
-              label: 'Delete Message',
+              label: 'Unsend for everyone',
               isDestructive: true,
               onClick: () => {
                 const key = pendingSingleDeleteMsg.key;
@@ -3239,7 +3191,7 @@ export function ConversationScreen({
           title={`Delete ${selectedMsgKeys.size} ${
             selectedMsgKeys.size === 1 ? 'Message' : 'Messages'
           }?`}
-          message="Selected messages will be removed from this conversation."
+          message="This hides the selected messages only for you."
           actions={[
             {
               label: `Delete ${selectedMsgKeys.size} ${
@@ -3713,7 +3665,8 @@ function MessageRowItem({
                   alt="Attachment"
                   onClick={(e) => {
                     e.stopPropagation();
-                    onOpenPhoto(photos[0]);
+                    if (isMultiSelectMode) onToggleSelect();
+                    else onOpenPhoto(photos[0]);
                   }}
                   onDoubleClick={(e) => {
                     e.stopPropagation();
@@ -3740,7 +3693,8 @@ function MessageRowItem({
                       alt="Attachment"
                       onClick={(e) => {
                         e.stopPropagation();
-                        onOpenPhoto(u);
+                        if (isMultiSelectMode) onToggleSelect();
+                        else onOpenPhoto(u);
                       }}
                       style={{
                         width: '118px',
@@ -3791,10 +3745,10 @@ function MessageRowItem({
               !isPoll &&
               trimmedClean.length > 0 &&
               trimmedClean.length <= 14 &&
-              /^[\p{Extended_Pictographic}\u200D\uFE0F\uFE0E\s]+$/u.test(trimmedClean);
+              /^[\p{Extended_Pictographic}\p{Emoji_Modifier}\p{Regional_Indicator}\u200D\uFE0F\uFE0E\s]+$/u.test(trimmedClean);
             if (isPureEmoji) {
               return (
-                <div
+                <div className="emoji-message"
                   onDoubleClick={(e) => {
                     e.stopPropagation();
                     onDoubleTapHeart();
@@ -3816,7 +3770,7 @@ function MessageRowItem({
                     cursor: 'pointer'
                   }}
                 >
-                  {trimmedClean}
+                  <span>{trimmedClean}</span>
                 </div>
               );
             }
@@ -3915,9 +3869,9 @@ function MessageRowItem({
         </div>
       </div>
 
-      {/* Footer Meta: Sent with Effect / Edited / Read or Delivered */}
+      {/* Message delivery and edit information */}
       {(effectId || message.edited || (isMine && isMyLastMessage)) && (
-        <div
+        <div className="message-meta"
           style={{
             display: 'flex',
             alignItems: 'center',
@@ -4007,6 +3961,9 @@ function RichMessageTextContent({ text, effectId, invisibleRevealed, isMine }) {
                 {tok}
               </span>
             );
+          }
+          if (/^[\p{Extended_Pictographic}\p{Emoji_Modifier}\p{Regional_Indicator}\u200D\uFE0F\uFE0E]+$/u.test(tok)) {
+            return <span className="reaction-pop" key={i}>{tok}</span>;
           }
           return <React.Fragment key={i}>{tok}</React.Fragment>;
         })}

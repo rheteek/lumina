@@ -1,4 +1,4 @@
-import { connectMedia } from './rtc.js';
+import { connectMedia, microphone, getIceServers, hasRelay } from './rtc.js';
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { ensureFirebaseLoaded } from './firebaseConfig.js';
 import {
@@ -12,7 +12,6 @@ import {
 import {
   AuthScreen,
   NewMessageSheet,
-  NameDropScreen,
   StatusStoryViewerModal,
   StatusStoryComposerModal,
   PhotoViewerOverlay
@@ -98,9 +97,9 @@ export default function App() {
   const [activePinnedMessage, setActivePinnedMessage] = useState(null);
   const [readReceipts, setReadReceipts] = useState({});
   const [typingMap, setTypingMap] = useState({});
-  const [nfcRadarPeers, setNfcRadarPeers] = useState({});
   const [adminUids, setAdminUids] = useState({});
   const [disabledUids, setDisabledUids] = useState({});
+  const [adminUsers, setAdminUsers] = useState({});
   const [adminReports, setAdminReports] = useState([]);
   const [appUpdate, setAppUpdate] = useState(null);
 
@@ -144,8 +143,6 @@ export default function App() {
   // Modal sheets & overlays
   const [showNewMessageSheet, setShowNewMessageSheet] = useState(false);
   const [newMessageGroupMode, setNewMessageGroupMode] = useState(false);
-  const [showNameDropModal, setShowNameDropModal] = useState(false);
-  const [nameDropInitialUid, setNameDropInitialUid] = useState(null);
   const [showSettingsSheet, setShowSettingsSheet] = useState(false);
   const [statusViewerOwnerUid, setStatusViewerOwnerUid] = useState(null);
   const [showStatusComposer, setShowStatusComposer] = useState(false);
@@ -185,7 +182,6 @@ export default function App() {
   const watchedCallPeersRef = useRef(new Set());
   const handledCallIdsRef = useRef(new Set());
   const activeChatUnsubsRef = useRef([]);
-  const nfcTimerRef = useRef(null);
   const pcRef = useRef(null);
   const localStreamRef = useRef(null);
   const activeCall = useRef(null);
@@ -249,7 +245,7 @@ export default function App() {
       const val = snap.val();
       if (val) {
         setUsers((prev) => {
-          const next = { ...prev, [uid]: { uid, ...val } };
+          const next = { ...prev, [uid]: { ...val, uid } };
           writeLocalJson('orbia.cachedUsers', next);
           return next;
         });
@@ -764,7 +760,7 @@ export default function App() {
 
       for (const [key, m] of Object.entries(raw)) {
         if (!m || typeof m !== 'object') continue;
-        if (m.del === true) continue;
+        if (m.del === true || m.deletedBy?.[myUid]) continue;
         const ts = Number(m.timestamp || m.ts || 0);
         if (clrAt > 0 && ts > 0 && ts <= clrAt + 1200) continue;
         // "Auto-Delete Messages (24h)": remove anything older than 24h by SERVER time (same rule as the Android app)
@@ -837,25 +833,6 @@ export default function App() {
 
   // WebRTC Call Manager (exact signaling parity with WebRtcCallManager.kt under chats/{cid}/calls/{callId})
   const callManager = useMemo(() => {
-    const fetchTurnIceServers = async () => {
-      try {
-        const fbUser = window.firebase?.auth?.()?.currentUser;
-        if (!fbUser) return DEFAULT_STUN_ICE_SERVERS;
-        const idToken = await fbUser.getIdToken(false);
-        const r = await fetch('/api/notify?action=turn', {
-          headers: { Authorization: `Bearer ${idToken}` },
-          signal: AbortSignal.timeout?.(8000)
-        });
-        if (r.ok) {
-          const data = await r.json();
-          if (Array.isArray(data?.iceServers) && data.iceServers.length > 0) {
-            return data.iceServers;
-          }
-        }
-      } catch {}
-      return DEFAULT_STUN_ICE_SERVERS;
-    };
-
     function cleanupCall() {
       activeCall.current = null;
       OrbiaSounds.stopIncomingRingtone();
@@ -879,14 +856,18 @@ export default function App() {
       const alive = () => activeCall.current === attempt;
       let media;
       let answering = false;
+      let connectedAt = 0;
+      let networkError = 'Call failed. Check your network and try again.';
       let timer;
       function fail(message) {
         if (!alive()) return;
-        if (attempt.published) {
-          callRef.update({ status: 'ended', state: 'ended' }).catch(() => {});
-          repository.sendCallSummaryEvent(peerUid, isVideo ? 'video' : 'audio', 'missed', 0, callId, isIncoming ? peerUid : myUid).catch(() => {});
-        }
         cleanupCall();
+        if (attempt.published) {
+          const dur = connectedAt ? Math.floor((Date.now() - connectedAt) / 1000) : 0;
+          callRef.update({ status: 'ended', state: 'ended', dur }).catch(() => {});
+          repository.sendCallSummaryEvent(peerUid, isVideo ? 'video' : 'audio', connectedAt ? 'ended' : 'missed',
+            dur, callId, isIncoming ? peerUid : myUid).catch(() => {});
+        }
         showToast(message);
       }
       function timeout(ms, message) {
@@ -895,12 +876,13 @@ export default function App() {
       }
       function connectionChanged(state) {
         if (!alive()) return;
-        if (state === 'failed') return fail('Call failed. Check your network and try again.');
+        if (state === 'failed') return fail(networkError);
         if (state === 'disconnected') {
           setCallSession(prev => ({ ...prev, state: 'RECONNECTING' }));
           timeout(15000, 'Call disconnected');
         }
         if (state === 'connected') {
+          connectedAt ||= Date.now();
           clearTimeout(timer);
           setCallSession(prev => ({ ...prev, state: 'CONNECTED' }));
           clearInterval(callDurationTimerRef.current);
@@ -921,7 +903,7 @@ export default function App() {
         } else if (!isIncoming && val.answer?.sdp && !answering && media) {
           answering = true;
           setCallSession(prev => ({ ...prev, state: 'CONNECTING' }));
-          timeout(30000, 'Could not connect the call');
+          timeout(30000, networkError);
           try {
             await media.apply({ type: 'answer', sdp: val.answer.sdp });
           } catch { fail('Could not connect the call'); }
@@ -938,8 +920,12 @@ export default function App() {
       if (!navigator.mediaDevices?.getUserMedia || !window.RTCPeerConnection) {
         return fail('Calls require HTTPS and a browser with WebRTC support');
       }
+      const servers = getIceServers().catch(() => DEFAULT_STUN_ICE_SERVERS);
       try {
-        const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: isVideo });
+        const stream = await navigator.mediaDevices.getUserMedia({
+          audio: microphone,
+          video: isVideo && { facingMode: 'user', width: { ideal: 960 }, height: { ideal: 540 } }
+        });
         if (!alive()) return stream.getTracks().forEach(track => track.stop());
         localStreamRef.current = stream;
         setLocalStream(stream);
@@ -947,7 +933,8 @@ export default function App() {
         return fail(isVideo ? 'Check camera and microphone permissions' : 'Check microphone access and permissions');
       }
       try {
-        const iceServers = await fetchTurnIceServers();
+        const iceServers = await servers;
+        if (!hasRelay(iceServers)) networkError = 'Direct call failed. The server has no TURN relay available.';
         if (!alive()) return;
         const pc = new RTCPeerConnection({ iceServers });
         pcRef.current = pc;
@@ -959,6 +946,7 @@ export default function App() {
           const val = (await callRef.once('value')).val();
           if (!alive()) return;
           if (!val?.offer?.sdp || (val.status || val.state) !== 'ringing') return cleanupCall();
+          timeout(30000, networkError);
           await media.apply({ type: 'offer', sdp: val.offer.sdp });
           const answer = await pc.createAnswer();
           await pc.setLocalDescription(answer);
@@ -998,6 +986,7 @@ export default function App() {
           const preview =
             (isVideo ? 'Incoming video call|' : 'Incoming voice call|') + callId;
 
+          // Chat previews are optional. A failed history write must not disconnect media.
           await db.ref().update({
             [`chats/${cid}/messages/${callId}`]: {
               uid: myUid,
@@ -1020,7 +1009,7 @@ export default function App() {
             [`userChats/${peerUid}/${myUid}/lastSender`]: myUid,
             [`userChats/${peerUid}/${myUid}/unread`]:
               window.firebase.database.ServerValue.increment(1)
-          });
+          }).catch(() => { if (alive()) showToast('Could not save call history'); });
 
           if (!alive() || answering) return;
           triggerPushNotification({
@@ -1041,7 +1030,11 @@ export default function App() {
       localStream,
       remoteStream,
       startOutgoingCall(peerUid, isVideo) {
-        if (activeCall.current || !currentUser?.uid || !peerUid || OrbiaConstants.isGroup(peerUid)) return;
+        if (activeCall.current) {
+          setCallSession(prev => ({ ...prev, isMinimized: false }));
+          return;
+        }
+        if (!currentUser?.uid || !peerUid || OrbiaConstants.isGroup(peerUid)) return;
         const cid = OrbiaConstants.chatId(currentUser.uid, peerUid);
         const callId = window.firebase.database().ref(`chats/${cid}/calls`).push().key;
         activeCall.current = { id: callId };
@@ -1375,7 +1368,6 @@ export default function App() {
             };
             await db.ref(`presence/${currentUser.uid}`).set(offData).catch(() => {});
             await db.ref(`presencePub/${currentUser.uid}`).set(offData).catch(() => {});
-            await db.ref(`nfcTap/${currentUser.uid}`).remove().catch(() => {});
           }
           writeLocalJson('orbia.cachedCurrentUser', null);
           await getAuth()?.signOut();
@@ -1811,13 +1803,16 @@ export default function App() {
         });
       },
       async deleteMessageForMe(peerId, msgKey) {
-        if (!currentUser?.uid) return;
-        const db = getDb();
-        const cid = OrbiaConstants.chatId(currentUser.uid, peerId);
-        await db?.ref().update({
-          [`chats/${cid}/messages/${msgKey}`]: null,
-          [`chatAudio/${cid}/${msgKey}`]: null
-        });
+        const uid = currentUser?.uid;
+        if (!uid || !msgKey) return false;
+        const cid = OrbiaConstants.chatId(uid, peerId);
+        try {
+          await getDb().ref(`chats/${cid}/messages/${msgKey}/deletedBy/${uid}`).set(true);
+          return true;
+        } catch {
+          showToast('Could not delete the message. Try again.');
+          return false;
+        }
       },
       async togglePinMessage(peerId, msgKey, pinned) {
         if (!currentUser?.uid) return;
@@ -2157,73 +2152,18 @@ export default function App() {
         await getDb()?.ref(`statuses/${currentUser.uid}/${storyId}`).remove();
       },
 
-      // NFC / NameDrop Radar (nfcTap/{uid} matching database.rules.json & StealthRepository.kt)
-      startNfcRadarPresence() {
-        if (!currentUser?.uid || !getDb()) return;
-        const db = getDb();
-        const myUid = currentUser.uid;
-        const myNfcRef = db.ref(`nfcTap/${myUid}`);
-        try {
-          myNfcRef.onDisconnect().remove();
-        } catch {}
-
-        const writePulse = () => {
-          myNfcRef
-            .set({
-              uid: myUid,
-              name: this.displayNameOf(myUid),
-              username: currentUser.username || '',
-              ts: window.firebase.database.ServerValue.TIMESTAMP
-            })
-            .catch(() => {});
-        };
-        writePulse();
-        clearInterval(nfcTimerRef.current);
-        nfcTimerRef.current = setInterval(writePulse, OrbiaConstants.NFC_HEARTBEAT_MS);
-
-        db.ref('nfcTap').on('value', (snap) => {
-          const map = snap.val() || {};
-          const now = this.nowServerMs();
-          const fresh = {};
-          for (const [pUid, entry] of Object.entries(map)) {
-            if (!entry || pUid === myUid || blocked[pUid]) continue;
-            if (Math.abs(now - Number(entry.ts || 0)) < OrbiaConstants.NFC_PEER_FRESH_MS) {
-              fresh[pUid] = { uid: pUid, ...entry };
-              watchUserUid(pUid);
-            }
-          }
-          setNfcRadarPeers(fresh);
-        });
-      },
-      stopNfcRadarPresence() {
-        clearInterval(nfcTimerRef.current);
-        if (currentUser?.uid) {
-          getDb()?.ref(`nfcTap/${currentUser.uid}`).remove().catch(() => {});
-        }
-      },
-      async sendNfcConnectRequest(targetUid) {
-        if (!currentUser?.uid || !targetUid) return;
-        const db = getDb();
-        const myUid = currentUser.uid;
-        await db
-          ?.ref(`nfcTap/${myUid}`)
-          .set({
-            uid: myUid,
-            name: this.displayNameOf(myUid),
-            username: currentUser.username || '',
-            targetUid,
-            ts: window.firebase.database.ServerValue.TIMESTAMP
-          })
-          .catch(() => {});
-        await this.sendFollowRequest(targetUid);
-      },
-
       // Profile & Settings
       async updateMyProfileName(newName) {
         if (!currentUser?.uid || !newName.trim()) return;
         const clean = newName.trim().slice(0, 40);
         await getDb()?.ref(`users/${currentUser.uid}/name`).set(clean);
         showToast('Name updated');
+      },
+      async updateMyBio(text) {
+        const uid = currentUser?.uid;
+        if (!uid) throw new Error('Sign in to edit your profile');
+        await getDb().ref(`users/${uid}/bio`).set(text.trim().slice(0, 160));
+        showToast('Bio saved');
       },
       async updateMyProfilePhoto(dataUrl) {
         if (!currentUser?.uid) return;
@@ -2251,9 +2191,10 @@ export default function App() {
         if (!OrbiaConstants.USERNAME_REGEX.test(clean)) {
           return { ok: false, error: 'Use 3–20 letters, numbers, dot or underscore.' };
         }
-        const profile = users[targetUid] || currentUser;
+        const profile = adminUsers[targetUid] || users[targetUid] || (targetUid === currentUser.uid ? currentUser : null);
+        if (!profile) return { ok: false, error: 'User not found' };
         const oldUname = profile?.username;
-        if (clean === oldUname) return { ok: true };
+        if (clean === oldUname) return { ok: true, username: clean };
 
         const changedAt = Number(profile?.usernameChangedAt || profile?.lastUsernameChange || 0);
         if (!bypassCooldown && changedAt > 0) {
@@ -2269,29 +2210,34 @@ export default function App() {
         }
 
         const db = getDb();
-        const taken = await db?.ref(`usernames/${clean}`).once('value');
-        if (taken?.exists() && taken.val() !== targetUid) {
-          return { ok: false, error: 'That username is already taken.' };
+        if (!db || clean.includes('.')) return { ok: false, error: 'Use letters, digits or underscores.' };
+        try {
+          const taken = await db.ref(`usernames/${clean}`).once('value');
+          if (taken.exists() && taken.val() !== targetUid) {
+            return { ok: false, error: 'That username is already taken.' };
+          }
+          const svTs = window.firebase.database.ServerValue.TIMESTAMP;
+          const changes = {
+            [`users/${targetUid}/username`]: clean,
+            [`users/${targetUid}/usernameChangedAt`]: svTs,
+            [`users/${targetUid}/lastUsernameChange`]: svTs,
+            [`usernames/${clean}`]: targetUid
+          };
+          if (profile?.email) {
+            changes[`usernames/__em_${clean}`] = profile.email;
+            changes[`usernameEmails/${clean}`] = profile.email;
+          }
+          if (oldUname && /^[a-zA-Z0-9_]+$/.test(oldUname)) {
+            changes[`usernames/${oldUname}`] = null;
+            changes[`usernames/__em_${oldUname}`] = null;
+            changes[`usernameEmails/${oldUname}`] = null;
+          }
+          await db.ref().update(changes);
+          showToast('Username updated');
+          return { ok: true, username: clean };
+        } catch {
+          return { ok: false, error: 'Username could not be updated. Check your access.' };
         }
-
-        const svTs = window.firebase.database.ServerValue.TIMESTAMP;
-        await db?.ref(`users/${targetUid}`).update({
-          username: clean,
-          usernameChangedAt: svTs,
-          lastUsernameChange: svTs
-        });
-        await db?.ref(`usernames/${clean}`).set(targetUid).catch(() => {});
-        if (profile?.email) {
-          await db?.ref(`usernames/__em_${clean}`).set(profile.email).catch(() => {});
-          await db?.ref(`usernameEmails/${clean}`).set(profile.email).catch(() => {});
-        }
-        if (oldUname && oldUname !== clean) {
-          await db?.ref(`usernames/${oldUname}`).remove().catch(() => {});
-          await db?.ref(`usernames/__em_${oldUname}`).remove().catch(() => {});
-          await db?.ref(`usernameEmails/${oldUname}`).remove().catch(() => {});
-        }
-        showToast('Username updated');
-        return { ok: true };
       },
       setThemePref(pref) {
         localStorage.setItem('orbia.themePref', pref);
@@ -2342,14 +2288,14 @@ export default function App() {
       setChatWallpaper(peerIdOrDefault, wallpaperId) {
         const target = peerIdOrDefault || 'default';
         setChatWallpapers((prev) => {
-          const next = { ...prev, [target]: wallpaperId, default: wallpaperId };
+          const next = { ...prev, [target]: wallpaperId };
           writeLocalJson('orbia.chatWallpapers', next);
           return next;
         });
         if (currentUser?.uid) {
           const db = getDb();
-          db?.ref(`settings/${currentUser.uid}/chatBgs/${target}`).set(wallpaperId).catch(() => {});
-          db?.ref(`settings/${currentUser.uid}/chatBgs/default`).set(wallpaperId).catch(() => {});
+          db?.ref(`settings/${currentUser.uid}/chatBgs/${target}`).set(wallpaperId)
+            .catch(() => showToast('Wallpaper saved on this device only'));
         }
         showToast('Wallpaper updated');
       },
@@ -2374,51 +2320,65 @@ export default function App() {
           notes: (notes || '').trim().slice(0, 300),
           ts: this.nowServerMs()
         };
-        await db?.ref(`statusMeta/admin_reports/${repId}`).set(payload).catch(() => {});
-        await db?.ref(`reports/${repId}`).set(payload).catch(() => {});
-        showToast('Report submitted');
+        try {
+          await db.ref(`reports/${repId}`).set(payload);
+          showToast('Report submitted');
+          return true;
+        } catch {
+          showToast('Could not submit report. Try again.');
+          return false;
+        }
       },
-      watchAllUsersForAdmin() {
+      watchAdminPanel() {
         const db = getDb();
-        if (!db) return;
-        db.ref('users').on('value', (snap) => {
-          const map = snap.val() || {};
-          const enriched = {};
-          for (const [u, obj] of Object.entries(map)) {
-            if (obj && typeof obj === 'object') enriched[u] = { uid: u, ...obj };
-          }
-          setUsers((prev) => ({ ...prev, ...enriched }));
-        });
-      },
-      loadAdminReportsInbox() {
-        const db = getDb();
-        if (!db) return;
-        const handleReports = (snap) => {
-          const map = snap.val() || {};
-          const list = Object.entries(map)
-            .map(([id, r]) => ({ id, ...r }))
-            .sort((a, b) => Number(b.ts || 0) - Number(a.ts || 0));
-          setAdminReports(list);
+        if (!db || adminUids[currentUser?.uid] !== true) return;
+        const people = db.ref('users');
+        const inbox = db.ref('reports').limitToLast(100);
+        const failed = () => showToast('Could not load admin data. Check your access.');
+        const loadPeople = snap => {
+          const map = Object.entries(snap.val() || {}).filter(([, user]) => user && typeof user === 'object');
+          setAdminUsers(Object.fromEntries(map.map(([uid, user]) => [uid, { ...user, uid }])));
         };
-        db.ref('statusMeta/admin_reports').limitToLast(50).on('value', handleReports);
+        const loadReports = snap => {
+          setAdminReports(Object.entries(snap.val() || {})
+            .map(([id, r]) => ({ ...r, id }))
+            .sort((a, b) => Number(b.ts || 0) - Number(a.ts || 0)));
+        };
+        people.on('value', loadPeople, failed);
+        inbox.on('value', loadReports, failed);
+        return () => {
+          people.off('value', loadPeople);
+          inbox.off('value', loadReports);
+          setAdminUsers({});
+          setAdminReports([]);
+        };
       },
       async dismissAdminReport(reportId) {
-        const db = getDb();
-        await db?.ref(`statusMeta/admin_reports/${reportId}`).remove().catch(() => {});
-        await db?.ref(`reports/${reportId}`).remove().catch(() => {});
+        return this.adminWrite({ [`reports/${reportId}`]: null });
       },
-      async setUserVerifiedBadge(targetUid, verified) {
-        const db = getDb();
-        await db?.ref(`users/${targetUid}/verified`).set(verified ? true : null);
-        await db?.ref(`users/${targetUid}/badge`).set(verified ? true : null);
+      async adminWrite(changes) {
+        if (adminUids[currentUser?.uid] !== true) return false;
+        try {
+          await getDb().ref().update(changes);
+          return true;
+        } catch {
+          showToast('Admin change failed. Check your access and connection.');
+          return false;
+        }
       },
-      async setUserAdminRole(targetUid, isAdminRole) {
-        if (isAdminRole) await getDb()?.ref(`admins/${targetUid}`).set(true);
-        else await getDb()?.ref(`admins/${targetUid}`).remove();
+      setUserVerifiedBadge(uid, verified) {
+        return this.adminWrite({
+          [`users/${uid}/verified`]: verified || null,
+          [`users/${uid}/badge`]: verified || null
+        });
       },
-      async setUserDisabled(targetUid, disabled) {
-        if (disabled) await getDb()?.ref(`disabled/${targetUid}`).set(true);
-        else await getDb()?.ref(`disabled/${targetUid}`).remove();
+      setUserAdminRole(uid, granted) {
+        if (uid === currentUser.uid) return false;
+        return this.adminWrite({ [`admins/${uid}`]: granted || null });
+      },
+      setUserDisabled(uid, disabled) {
+        if (uid === currentUser.uid || !adminUsers[uid]) return false;
+        return this.adminWrite({ [`disabled/${uid}`]: disabled || null });
       },
       async publishAppUpdate(arg1, arg2, arg3, arg4, arg5) {
         const hasVersionCode = typeof arg5 !== 'undefined';
@@ -2428,7 +2388,7 @@ export default function App() {
         const notes = hasVersionCode ? arg4 : arg3;
         const force = Boolean(hasVersionCode ? arg5 : arg4);
 
-        await getDb()?.ref('appUpdate').set({
+        const saved = await this.adminWrite({ appUpdate: {
           versionCode,
           versionName: (versionName || '').trim(),
           apkUrl: (apkUrl || '').trim(),
@@ -2437,12 +2397,14 @@ export default function App() {
           force,
           forceUpdate: force,
           ts: window.firebase.database.ServerValue.TIMESTAMP
-        });
-        showToast('App update published');
+        } });
+        if (saved) showToast('App update published');
+        return saved;
       },
       async clearAppUpdate() {
-        await getDb()?.ref('appUpdate').remove();
-        showToast('App update cleared');
+        const saved = await this.adminWrite({ appUpdate: null });
+        if (saved) showToast('App update cleared');
+        return saved;
       }
     };
   }, [
@@ -2457,23 +2419,15 @@ export default function App() {
     activeChatMessages,
     peerPrivacy,
     adminUids,
+    adminUsers,
     activePeerId,
     typingMap
   ]);
 
-  const isAdmin = useMemo(() => {
-    if (!currentUser?.uid) return false;
-    const uname = (currentUser.username || '').toLowerCase();
-    const email = (currentUser.email || '').toLowerCase();
-    return (
-      Boolean(adminUids[currentUser.uid]) ||
-      Boolean(currentUser.isAdmin) ||
-      email === 'admin@cognito.app' ||
-      uname === 'admin' ||
-      uname === 'hrithik' ||
-      uname === 'orbia'
-    );
-  }, [currentUser, adminUids]);
+  const isAdmin = adminUids[currentUser?.uid] === true;
+  useEffect(() => {
+    if (!isAdmin && navRoute === 'AdminPanel') setNavRoute('MessagesList');
+  }, [isAdmin, navRoute]);
 
   const isMyAccountDisabled = Boolean(
     currentUser?.uid && disabledUids[currentUser.uid]
@@ -2495,7 +2449,6 @@ export default function App() {
       activeChatMessages,
       activePinnedMessage,
       readReceipts,
-      nfcRadarPeers,
       adminUids,
       disabledUids,
       adminReports,
@@ -2527,7 +2480,6 @@ export default function App() {
       activeChatMessages,
       activePinnedMessage,
       readReceipts,
-      nfcRadarPeers,
       adminUids,
       disabledUids,
       adminReports,
@@ -2642,10 +2594,6 @@ export default function App() {
               setNewMessageGroupMode(true);
               setShowNewMessageSheet(true);
             }}
-            onOpenNameDrop={() => {
-              setNameDropInitialUid(null);
-              setShowNameDropModal(true);
-            }}
             onOpenSettings={() => setShowSettingsSheet(true)}
             onOpenAdminPanel={() => setNavRoute('AdminPanel')}
             onOpenStatusViewer={(ownerUid) => setStatusViewerOwnerUid(ownerUid)}
@@ -2672,8 +2620,9 @@ export default function App() {
             onOpenDetails={() => setNavRoute('Details')}
             onStartAudioCall={() => callManager.startOutgoingCall(activePeerId, false)}
             onStartVideoCall={() => callManager.startOutgoingCall(activePeerId, true)}
-            onOpenPhotoViewer={(url) =>
+            onOpenPhotoViewer={(url, message) =>
               setPhotoViewerState({
+                message, peerId: activePeerId,
                 photoDataUrl: url,
                 title: repository.displayNameOf(activePeerId)
               })
@@ -2696,8 +2645,9 @@ export default function App() {
             onBack={() => setNavRoute('Conversation')}
             onStartAudioCall={() => callManager.startOutgoingCall(activePeerId, false)}
             onStartVideoCall={() => callManager.startOutgoingCall(activePeerId, true)}
-            onOpenPhotoViewer={(url) =>
+            onOpenPhotoViewer={(url, message) =>
               setPhotoViewerState({
+                message, peerId: activePeerId,
                 photoDataUrl: url,
                 title: repository.displayNameOf(activePeerId)
               })
@@ -2717,10 +2667,10 @@ export default function App() {
           />
         )}
 
-        {navRoute === 'AdminPanel' && (
+        {isAdmin && navRoute === 'AdminPanel' && (
           <AdminPanelScreen
             repository={repository}
-            state={stateBundle}
+            state={{ ...stateBundle, users: adminUsers }}
             onClose={() => setNavRoute('MessagesList')}
           />
         )}
@@ -2739,20 +2689,6 @@ export default function App() {
             setNavRoute('Conversation');
           }}
           onDismiss={() => setShowNewMessageSheet(false)}
-        />
-      )}
-
-      {showNameDropModal && (
-        <NameDropScreen
-          repository={repository}
-          state={stateBundle}
-          initialDiscoveredPeerUid={nameDropInitialUid}
-          onOpenConversation={(peerId) => {
-            setShowNameDropModal(false);
-            setActivePeerId(peerId);
-            setNavRoute('Conversation');
-          }}
-          onDismiss={() => setShowNameDropModal(false)}
         />
       )}
 
@@ -2808,6 +2744,24 @@ export default function App() {
             photoDataUrl={cleanUrl}
             title={isSquareProfile ? 'Profile Photo' : photoViewerState.title}
             isSquareProfile={isSquareProfile}
+            message={photoViewerState.message}
+            onDelete={async (everyone) => {
+              const { message, peerId } = photoViewerState;
+              if (!everyone) return repository.deleteMessageForMe(peerId, message.key);
+              if (message.uid !== currentUser.uid || repository.nowServerMs() - message.timestamp > OrbiaConstants.UNSEND_WINDOW_MS) {
+                showToast('The undo send window has expired');
+                return false;
+              }
+              try {
+                await repository.unsendMessage(peerId, message.key);
+                return true;
+              } catch {
+                showToast('Could not unsend. Try again.');
+                return false;
+              }
+            }}
+            canUnsend={photoViewerState.message?.uid === currentUser.uid &&
+              repository.nowServerMs() - photoViewerState.message.timestamp <= OrbiaConstants.UNSEND_WINDOW_MS}
             onDismiss={() => setPhotoViewerState(null)}
           />
         );
@@ -2861,10 +2815,14 @@ export default function App() {
             padding: '10px 18px',
             borderRadius: '999px',
             zIndex: 1200,
+            pointerEvents: 'none',
+            width: 'max-content',
+            maxWidth: '90vw',
+            textAlign: 'center',
             boxShadow: '0 8px 24px rgba(0, 0, 0, 0.35)'
           }}
         >
-          <span className="orbia-footnote" style={{ fontWeight: 600 }}>
+          <span role="status" className="orbia-footnote" style={{ fontWeight: 600 }}>
             {toastMessage}
           </span>
         </div>
