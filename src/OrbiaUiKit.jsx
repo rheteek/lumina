@@ -802,6 +802,7 @@ export function normalizeWallpaperId(raw) {
   const v = (raw || '').trim();
   if (v.startsWith('data:image/') || v.startsWith('https://')) return v;
   switch (v.toLowerCase()) {
+    case 'moonlake':
     case 'dusk':
     case 'mist':
     case 'bloom':
@@ -866,7 +867,7 @@ export function OrbiaChatWallpaper({ wallpaperId = 'aurora', isDark = true }) {
   };
 
   if (id === 'none') return <div style={{ ...baseStyle, background: 'var(--bg)' }} />;
-  if (['dusk', 'mist', 'bloom'].includes(id)) {
+  if (['moonlake', 'dusk', 'mist', 'bloom'].includes(id)) {
     return <div className={`wallpaper ${id}`} style={baseStyle} />;
   }
 

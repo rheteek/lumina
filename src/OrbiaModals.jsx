@@ -114,7 +114,7 @@ export function AuthScreen({ repository }) {
 
   return <main className="welcome">
     <div className="landscape">
-      <div className="wordmark"><img src="/mark.svg" width="40" alt="" />Stealth</div>
+      <div className="wordmark"><img src="/mark.svg" width="40" alt="" /><span className="brand-script">Stealth</span></div>
       <h1>Stay close,<br/>wherever you are.</h1>
     </div>
     <section>
@@ -225,7 +225,7 @@ export function NewMessageSheet({
         const createdGid = res.gid || res.groupId;
         if (messageText.trim()) {
           OrbiaSounds.playSentSwoosh();
-          await repository.sendMessage(createdGid, messageText);
+          if (!await repository.sendMessage(createdGid, messageText)) repository.saveDraft(createdGid, messageText);
         }
         setIsSending(false);
         onDismiss();
@@ -238,7 +238,10 @@ export function NewMessageSheet({
       const peerId = selectedUids[0];
       if (messageText.trim()) {
         OrbiaSounds.playSentSwoosh();
-        await repository.sendMessage(peerId, messageText);
+        if (!await repository.sendMessage(peerId, messageText)) {
+          setIsSending(false);
+          return;
+        }
       }
       setIsSending(false);
       onDismiss();

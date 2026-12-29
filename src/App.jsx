@@ -1,3 +1,4 @@
+import { ChatError, createReader, placeholder, prepareChat, publishDevice } from './encryption.js';
 import { connectMedia, microphone, getIceServers, hasRelay } from './rtc.js';
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { ensureFirebaseLoaded } from './firebaseConfig.js';
@@ -76,22 +77,34 @@ export default function App() {
   const [firebaseReady, setFirebaseReady] = useState(false);
 
   // Core reactive state matching StealthRepository.kt StateFlows
-  const [currentUser, setCurrentUser] = useState(() =>
-    readLocalJson('orbia.cachedCurrentUser', null)
-  );
-  const [authInitializing, setAuthInitializing] = useState(
-    () => !readLocalJson('orbia.cachedCurrentUser', null)
-  );
-  const [users, setUsers] = useState(() => readLocalJson('orbia.cachedUsers', {}));
-  const [photos, setPhotos] = useState(() => readLocalJson('orbia.cachedPhotos', {}));
+  const [currentUser, setCurrentUser] = useState(null);
+  const [authInitializing, setAuthInitializing] = useState(true);
+  const [deviceId, setDeviceId] = useState('');
+  const [users, setUsers] = useState({});
+  const [photos, setPhotos] = useState({});
   const [presence, setPresence] = useState({});
-  const [contacts, setContacts] = useState(() => readLocalJson('orbia.cachedContacts', {}));
+  const [contacts, setContacts] = useState({});
   const [incomingRequests, setIncomingRequests] = useState({});
   const [sentRequests, setSentRequests] = useState(() => attachSetCompat({}));
   const [blocked, setBlocked] = useState({});
   const [clearedChats, setClearedChats] = useState({});
-  const [userChats, setUserChats] = useState(() => readLocalJson('orbia.cachedUserChats', {}));
-  const [groups, setGroups] = useState(() => readLocalJson('orbia.cachedGroups', {}));
+  const [serverChats, setUserChats] = useState({});
+  // Keep unread state per browser. A shared inbox counter would reveal when
+  // someone opened a conversation even with receipts turned off.
+  const [localReads, setLocalReads] = useState({});
+  const userChats = useMemo(() => Object.fromEntries(Object.entries(serverChats).map(([peer, entry]) => {
+    const marker = localReads[peer];
+    if (!marker || marker.ts < entry.ts) return [peer, entry];
+    return [peer, { ...entry, manualUnread: marker.unread, unread: marker.unread ? 1 : 0, readTs: marker.ts }];
+  })), [serverChats, localReads]);
+  const updateLocalReads = (uid, updates) => {
+    if (window.firebase.auth().currentUser?.uid !== uid) return;
+    const path = 'stealth.read.' + uid;
+    const next = { ...readLocalJson(path, {}), ...updates };
+    writeLocalJson(path, next);
+    setLocalReads(next);
+  };
+  const [groups, setGroups] = useState({});
   const [statuses, setStatuses] = useState({});
   const [activeChatMessages, setActiveChatMessages] = useState([]);
   const [activePinnedMessage, setActivePinnedMessage] = useState(null);
@@ -114,14 +127,14 @@ export default function App() {
     () => localStorage.getItem('orbia.vibrateEnabled') !== 'false'
   );
   const [readReceiptsEnabled, setReadReceiptsEnabledState] = useState(
-    () => localStorage.getItem('orbia.readReceipts') !== 'false'
+    () => localStorage.getItem('orbia.readReceipts') === 'true'
   );
   const [showPreviews, setShowPreviewsState] = useState(
     () => localStorage.getItem('orbia.showPreviews') !== 'false'
   );
   const [privacySettings, setPrivacySettingsState] = useState(() =>
     readLocalJson('orbia.privacySettings', {
-      lastSeenVisibility: 'everyone',
+      lastSeenVisibility: 'only_me',
       photoVisibility: 'everyone',
       emailVisibility: 'everyone',
       autoDelete24h: false
@@ -131,7 +144,7 @@ export default function App() {
   const [pinnedPeers, setPinnedPeers] = useState(() =>
     readLocalJson('orbia.pinnedPeers', [])
   );
-  const [drafts, setDrafts] = useState(() => readLocalJson('orbia.drafts', {}));
+  const [drafts, setDrafts] = useState({});
   const [chatWallpapers, setChatWallpapers] = useState(() =>
     readLocalJson('orbia.chatWallpapers', {})
   );
@@ -212,6 +225,10 @@ export default function App() {
 
   // Load Firebase compat SDK
   useEffect(() => {
+    localStorage.removeItem('orbia.drafts');
+    for (const name of ['UserChats', 'CurrentUser', 'Users', 'Groups', 'Contacts', 'Photos']) {
+      localStorage.removeItem('orbia.cached' + name);
+    }
     OrbiaSounds.preload();
     let mounted = true;
     ensureFirebaseLoaded()
@@ -244,11 +261,7 @@ export default function App() {
     db.ref(`users/${uid}`).on('value', (snap) => {
       const val = snap.val();
       if (val) {
-        setUsers((prev) => {
-          const next = { ...prev, [uid]: { ...val, uid } };
-          writeLocalJson('orbia.cachedUsers', next);
-          return next;
-        });
+        setUsers(prev => ({ ...prev, [uid]: { ...val, uid } }));
         if (val.privacy && typeof val.privacy === 'object') {
           setPeerPrivacy((prev) => ({
             ...prev,
@@ -294,11 +307,7 @@ export default function App() {
         if (gVal.photo) {
           setPhotos((prev) => ({ ...prev, [gid]: gVal.photo }));
         }
-        setGroups((prev) => {
-          const next = { ...prev, [gid]: { id: gid, ...gVal } };
-          writeLocalJson('orbia.cachedGroups', next);
-          return next;
-        });
+        setGroups(prev => ({ ...prev, [gid]: { id: gid, ...gVal } }));
         Object.keys(gVal.members || {}).forEach(watchUserUid);
       }
     });
@@ -392,7 +401,7 @@ export default function App() {
           cid,
           callId,
           isVideo,
-          senderName,
+          senderName: type === 'message' ? 'Stealth' : senderName,
           text,
           messageKey
         })
@@ -402,7 +411,8 @@ export default function App() {
 
   // Firebase Auth & Core Realtime Listeners
   useEffect(() => {
-    if (!firebaseReady || !window.firebase?.auth) {
+    if (!firebaseReady) return;
+    if (!window.firebase?.auth) {
       setAuthInitializing(false);
       return;
     }
@@ -468,11 +478,24 @@ export default function App() {
     const unsubAuth = auth.onAuthStateChanged((fbUser) => {
       if (!fbUser) {
         setCurrentUser(null);
-        writeLocalJson('orbia.cachedCurrentUser', null);
+        setDeviceId('');
+        setDrafts({});
+        setActiveChatMessages([]);
+        setActivePeerId(null);
+        setNavRoute('MessagesList');
+        setUserChats({});
+        setLocalReads({});
+        setReadReceipts({});
+        setContacts({});
+        setPhotoViewerState(null);
         setAuthInitializing(false);
         return;
       }
       const uid = fbUser.uid;
+      setLocalReads(readLocalJson('stealth.read.' + uid, {}));
+      publishDevice(db, uid).then(id => {
+        if (auth.currentUser?.uid === uid) setDeviceId(id);
+      }).catch(() => showToast('Encryption unavailable. Enable secure browser storage and reload.'));
       const initialUser = {
         uid,
         email: fbUser.email || '',
@@ -481,7 +504,6 @@ export default function App() {
       };
       setCurrentUser((prev) => {
         const merged = { ...(prev || {}), ...initialUser };
-        writeLocalJson('orbia.cachedCurrentUser', merged);
         return merged;
       });
       setAuthInitializing(false);
@@ -492,37 +514,15 @@ export default function App() {
       }).catch(() => {});
       watchUserUid(uid);
 
-      // Presence heartbeat (presence/{uid} + presencePub/{uid})
-      const myPresRef = db.ref(`presence/${uid}`);
-      const myPubPresRef = db.ref(`presencePub/${uid}`);
-      const updateMyPres = (online) => {
-        const payload = {
-          online,
-          lastSeen: window.firebase.database.ServerValue.TIMESTAMP
-        };
-        myPresRef.set(payload).catch(() => {});
-        myPubPresRef.set(payload).catch(() => {});
-      };
-      updateMyPres(true);
-      try {
-        const offPayload = {
-          online: false,
-          lastSeen: window.firebase.database.ServerValue.TIMESTAMP
-        };
-        myPresRef.onDisconnect().set(offPayload);
-        myPubPresRef.onDisconnect().set(offPayload);
-      } catch {}
-
-      const hbInterval = setInterval(
-        () => updateMyPres(true),
-        OrbiaConstants.PRESENCE_HEARTBEAT_MS
-      );
+      // No periodic presence beacon. Remove stale last-seen timestamps.
+      db.ref(`presence/${uid}`).remove().catch(() => {});
+      db.ref(`presencePub/${uid}`).remove().catch(() => {});
 
       // Listen to user's own profile
       db.ref(`users/${uid}`).on('value', (snap) => {
         const val = snap.val() || {};
         setCurrentUser((prev) => {
-          if (!prev) return null;
+          if (!prev || prev.uid !== uid) return prev;
           const next = {
             ...prev,
             ...val,
@@ -530,7 +530,6 @@ export default function App() {
             name: val.name || val.displayName || prev.name || prev.displayName,
             displayName: val.name || val.displayName || prev.displayName
           };
-          writeLocalJson('orbia.cachedCurrentUser', next);
           return next;
         });
       });
@@ -566,7 +565,6 @@ export default function App() {
       db.ref(`contacts/${uid}`).on('value', (snap) => {
         const map = snap.val() || {};
         setContacts(map);
-        writeLocalJson('orbia.cachedContacts', map);
         Object.keys(map).forEach((peerId) => {
           watchUserUid(peerId);
           watchPeerCalls(uid, peerId);
@@ -595,6 +593,7 @@ export default function App() {
 
       // UserChats: normalize both Kotlin (last, ts, from, unread, pinned) and React (lastMsg, lastTime, lastSender)
       db.ref(`userChats/${uid}`).on('value', (snap) => {
+        if (auth.currentUser?.uid !== uid) return;
         const raw = snap.val() || {};
         const normalized = {};
         for (const [peerId, entry] of Object.entries(raw)) {
@@ -623,7 +622,7 @@ export default function App() {
           }
         }
         setUserChats(normalized);
-        writeLocalJson('orbia.cachedUserChats', normalized);
+
       });
 
       // 24h Statuses: normalize each owner bucket as a sorted Array so both StatusStoryViewerModal and MessagesListScreen work
@@ -659,7 +658,7 @@ export default function App() {
         });
       });
 
-      return () => clearInterval(hbInterval);
+
     });
 
     return () => {
@@ -690,16 +689,10 @@ export default function App() {
 
     watchUserUid(activePeerId);
 
-    // Reset unread count in userChats
-    db.ref(`userChats/${myUid}/${activePeerId}/unread`).set(0).catch(() => {});
-    db.ref(`userChats/${myUid}/${activePeerId}/manualUnread`).remove().catch(() => {});
-
-    // Mark active in chat with onDisconnect cleanup (chats/{cid}/active/{myUid})
     const myActiveRef = db.ref(`chats/${cid}/active/${myUid}`);
-    try {
-      myActiveRef.onDisconnect().remove();
-    } catch {}
-    myActiveRef.set(window.firebase.database.ServerValue.TIMESTAMP).catch(() => {});
+    if (readReceiptsEnabled) {
+      try { myActiveRef.onDisconnect().remove(); } catch {}
+    }
 
     // Watch pinned message (chats/{cid}/pinnedMsg)
     const pinRef = db.ref(`chats/${cid}/pinnedMsg`);
@@ -716,15 +709,13 @@ export default function App() {
 
     // Watch peer active & peer unread for Read Receipts in 1:1 chats
     let peerActRef = null;
-    let peerUnreadRef = null;
     let onPeerAct = null;
-    let onPeerUnread = null;
 
     if (!isGrp) {
       peerActRef = db.ref(`chats/${cid}/active/${activePeerId}`);
       onPeerAct = (snap) => {
         if (snap.exists() && snap.val()) {
-          const now = Date.now() + serverOffsetRef.current;
+          const now = Number(snap.val());
           setReadReceipts((prev) => ({
             ...prev,
             [cid]: { ...(prev[cid] || {}), [activePeerId]: now }
@@ -733,24 +724,16 @@ export default function App() {
       };
       peerActRef.on('value', onPeerAct);
 
-      peerUnreadRef = db.ref(`userChats/${activePeerId}/${myUid}/unread`);
-      onPeerUnread = (snap) => {
-        const unreadVal = Number(snap.val() || 0);
-        if (unreadVal === 0) {
-          const now = Date.now() + serverOffsetRef.current;
-          setReadReceipts((prev) => ({
-            ...prev,
-            [cid]: { ...(prev[cid] || {}), [activePeerId]: now }
-          }));
-        }
-      };
-      peerUnreadRef.on('value', onPeerUnread);
     }
 
     // Watch messages (chats/{cid}/messages)
     const msgsRef = db.ref(`chats/${cid}/messages`).limitToLast(120);
     let lastMsgsSnap = null;
-    const onMsgs = (snap, fromTimer = false) => {
+    setActiveChatMessages([]);
+    const decrypt = createReader(db, myUid, cid);
+    let generation = 0;
+    const onMsgs = async (snap, fromTimer = false) => {
+      const version = ++generation;
       lastMsgsSnap = snap;
       const raw = snap.val() || {};
       const clrAt = Number(clearedChats?.[activePeerId] || 0);
@@ -801,12 +784,22 @@ export default function App() {
       }
 
       list.sort((a, b) => a.timestamp - b.timestamp);
-      setActiveChatMessages(list);
-
-      if (!fromTimer) {
-        db.ref(`userChats/${myUid}/${activePeerId}/unread`).set(0).catch(() => {});
+      const messages = await Promise.all(list.map(decrypt));
+      if (version !== generation || window.firebase.auth().currentUser?.uid !== myUid) return;
+      setActiveChatMessages(messages);
+      if (!fromTimer) markVisible(messages.at(-1));
+    };
+    let latest;
+    const markVisible = (message) => {
+      latest = message;
+      if (!message || message.locked || document.visibilityState !== 'visible') return;
+      updateLocalReads(myUid, { [activePeerId]: { ts: message.timestamp, unread: false } });
+      if (readReceiptsEnabled && !isGrp && message.uid === activePeerId) {
+        myActiveRef.set(window.firebase.database.ServerValue.TIMESTAMP).catch(() => {});
       }
     };
+    const onVisibility = () => markVisible(latest);
+    document.addEventListener('visibilitychange', onVisibility);
     msgsRef.on('value', onMsgs);
     // Re-check every 5 minutes so a chat that stays open also expires messages on time
     const autoDeleteTimer = setInterval(() => {
@@ -821,15 +814,16 @@ export default function App() {
     typingRef.on('value', onTyping);
 
     activeChatUnsubsRef.current.push(() => {
-      myActiveRef.remove().catch(() => {});
+      document.removeEventListener('visibilitychange', onVisibility);
+      if (readReceiptsEnabled) myActiveRef.remove().catch(() => {});
       pinRef.off('value', onPin);
       clearInterval(autoDeleteTimer);
       msgsRef.off('value', onMsgs);
       typingRef.off('value', onTyping);
       if (peerActRef && onPeerAct) peerActRef.off('value', onPeerAct);
-      if (peerUnreadRef && onPeerUnread) peerUnreadRef.off('value', onPeerUnread);
+      generation++;
     });
-  }, [currentUser?.uid, activePeerId, clearedChats]);
+  }, [currentUser?.uid, activePeerId, clearedChats, readReceiptsEnabled]);
 
   // WebRTC Call Manager (exact signaling parity with WebRtcCallManager.kt under chats/{cid}/calls/{callId})
   const callManager = useMemo(() => {
@@ -1332,7 +1326,7 @@ export default function App() {
             usernameChangedAt: svTs,
             createdAt: svTs
           };
-          await db.ref(`users/${uid}`).set(profile);
+          await db.ref(`users/${uid}`).update(profile);
           await db.ref(`usernames/${cleanUname}`).set(uid).catch(() => {});
           await db.ref(`usernames/__em_${cleanUname}`).set(cleanEmail).catch(() => {});
           await db.ref(`usernameEmails/${cleanUname}`).set(cleanEmail).catch(() => {});
@@ -1360,16 +1354,6 @@ export default function App() {
       },
       async signOut() {
         try {
-          const db = getDb();
-          if (db && currentUser?.uid) {
-            const offData = {
-              online: false,
-              lastSeen: window.firebase.database.ServerValue.TIMESTAMP
-            };
-            await db.ref(`presence/${currentUser.uid}`).set(offData).catch(() => {});
-            await db.ref(`presencePub/${currentUser.uid}`).set(offData).catch(() => {});
-          }
-          writeLocalJson('orbia.cachedCurrentUser', null);
           await getAuth()?.signOut();
           setCurrentUser(null);
           setNavRoute('MessagesList');
@@ -1496,222 +1480,64 @@ export default function App() {
       },
 
       // Messaging & Conversations (writes both Kotlin and React fields)
+      async encryptedWrite(peerId, action) {
+        const uid = currentUser?.uid;
+        if (!uid || !peerId || getAuth()?.currentUser?.uid !== uid) return false;
+        try {
+          const db = getDb();
+          const group = OrbiaConstants.isGroup(peerId);
+          const chat = await prepareChat(db, uid, peerId, group);
+          const cid = OrbiaConstants.chatId(uid, peerId);
+          if (getAuth()?.currentUser?.uid !== uid) return false;
+          await action({ db, uid, cid, group, ...chat });
+          return true;
+        } catch (error) {
+          showToast(error instanceof ChatError ? error.message : 'Secure send failed. Check your connection and browser storage.');
+          return false;
+        }
+      },
       async sendMessage(peerId, text, options = {}) {
-        if (!currentUser?.uid || !peerId) return;
-        const db = getDb();
-        if (!db) return;
-        const myUid = currentUser.uid;
-        const myName = currentUser.name || currentUser.displayName || 'Stealth';
-        const isGrp = OrbiaConstants.isGroup(peerId);
-        if (!isGrp && !contacts[peerId]) {
+        if (!OrbiaConstants.isGroup(peerId) && !contacts[peerId]) {
           showToast('Add this person as a contact to send messages');
-          return;
+          return false;
         }
-        const cid = OrbiaConstants.chatId(myUid, peerId);
-        const svTs = window.firebase.database.ServerValue.TIMESTAMP;
-
-        if (!isGrp) {
-          db.ref(`chats/${cid}/typing/${myUid}`).remove().catch(() => {});
-        }
-
-        const msgRef = db.ref(`chats/${cid}/messages`).push();
-        const key = msgRef.key || `m_${Date.now()}`;
-        const optimisticTs = this.nowServerMs();
-        const optPreview =
-          options.photoDataUrl && !text
-            ? '📷 Photo'
-            : OrbiaPreviewFormatter.cleanPreviewText(text || '');
-
-        if (activePeerId === peerId) {
-          const optMsg = {
-            key,
-            uid: myUid,
-            sender: myUid,
-            text: text || '',
-            timestamp: optimisticTs,
-            ...(options.photoDataUrl ? { th: options.photoDataUrl } : {}),
-            ...(options.replyToMessage
-              ? {
-                  replyTo: options.replyToMessage.key,
-                  replyText: OrbiaPreviewFormatter.cleanPreviewText(
-                    options.replyToMessage.text || 'Photo'
-                  ).slice(0, 200),
-                  replyUid: options.replyToMessage.uid || options.replyToMessage.sender || myUid
-                }
-              : {})
+        return this.encryptedWrite(peerId, async ({ db, uid, cid, group, members, encrypt }) => {
+          const key = db.ref(`chats/${cid}/messages`).push().key;
+          const timestamp = window.firebase.database.ServerValue.TIMESTAMP;
+          const reply = options.replyToMessage;
+          const body = { text: text || '', th: options.photoDataUrl, voice: options.voice };
+          if (reply) {
+            body.replyTo = reply.key;
+            body.replyUid = reply.uid || reply.sender;
+            body.replyText = OrbiaPreviewFormatter.cleanPreviewText(reply.text || 'Photo').slice(0, 200);
+            body.replySender = this.displayNameOf(body.replyUid);
+          }
+          const sealed = await encrypt([cid, key, uid, 'message'], body);
+          const updates = {
+            [`chats/${cid}/messages/${key}`]: { uid, sender: uid, timestamp, text: placeholder, sealed }
           };
-          setActiveChatMessages((prev) =>
-            prev.some((m) => m.key === key) ? prev : [...prev, optMsg]
-          );
-        }
-        setUserChats((prev) => ({
-          ...prev,
-          [peerId]: {
-            ...(prev[peerId] || {}),
-            peerId,
-            last: optPreview,
-            lastMsg: optPreview,
-            ts: optimisticTs,
-            lastTime: optimisticTs,
-            from: myUid,
-            lastSender: myUid,
-            unread: 0
+          for (const member of members) {
+            const path = `userChats/${member}/${group || member === uid ? peerId : uid}`;
+            for (const [name, value] of Object.entries({
+              last: placeholder, lastMsg: placeholder, ts: timestamp, lastTime: timestamp,
+              from: uid, lastSender: uid,
+              unread: member === uid ? 0 : 1
+            })) updates[`${path}/${name}`] = value;
           }
-        }));
-        const replyObj = options.replyToMessage;
-        const payload = {
-          uid: myUid,
-          sender: myUid,
-          text: text || '',
-          timestamp: svTs,
-          ...(options.photoDataUrl ? { th: options.photoDataUrl } : {}),
-          ...(replyObj
-            ? {
-                replyTo: replyObj.key,
-                replyText: OrbiaPreviewFormatter.cleanPreviewText(
-                  replyObj.text || 'Photo'
-                ).slice(0, 200),
-                replyUid: replyObj.uid || replyObj.sender || myUid,
-                replySender: this.displayNameOf(replyObj.uid || replyObj.sender || myUid)
-              }
-            : {})
-        };
-
-        const preview =
-          options.photoDataUrl && !text
-            ? '📷 Photo'
-            : OrbiaPreviewFormatter.cleanPreviewText(text || '');
-
-        const updates = {
-          [`chats/${cid}/messages/${key}`]: payload,
-          [`userChats/${myUid}/${peerId}/last`]: preview,
-          [`userChats/${myUid}/${peerId}/lastMsg`]: preview,
-          [`userChats/${myUid}/${peerId}/ts`]: svTs,
-          [`userChats/${myUid}/${peerId}/lastTime`]: svTs,
-          [`userChats/${myUid}/${peerId}/from`]: myUid,
-          [`userChats/${myUid}/${peerId}/lastSender`]: myUid,
-          [`userChats/${myUid}/${peerId}/unread`]: 0
-        };
-
-        if (isGrp) {
-          const members = Object.keys(groups[peerId]?.members || { [myUid]: 'admin' });
-          for (const mUid of members) {
-            if (mUid !== myUid) {
-              updates[`userChats/${mUid}/${peerId}/last`] = preview;
-              updates[`userChats/${mUid}/${peerId}/lastMsg`] = preview;
-              updates[`userChats/${mUid}/${peerId}/ts`] = svTs;
-              updates[`userChats/${mUid}/${peerId}/lastTime`] = svTs;
-              updates[`userChats/${mUid}/${peerId}/from`] = myUid;
-              updates[`userChats/${mUid}/${peerId}/lastSender`] = myUid;
-              updates[`userChats/${mUid}/${peerId}/senderName`] = myName;
-              updates[`userChats/${mUid}/${peerId}/unread`] =
-                window.firebase.database.ServerValue.increment(1);
-            }
-          }
-        } else {
-          updates[`userChats/${peerId}/${myUid}/last`] = preview;
-          updates[`userChats/${peerId}/${myUid}/lastMsg`] = preview;
-          updates[`userChats/${peerId}/${myUid}/ts`] = svTs;
-          updates[`userChats/${peerId}/${myUid}/lastTime`] = svTs;
-          updates[`userChats/${peerId}/${myUid}/from`] = myUid;
-          updates[`userChats/${peerId}/${myUid}/lastSender`] = myUid;
-          updates[`userChats/${peerId}/${myUid}/senderName`] = myName;
-          updates[`userChats/${peerId}/${myUid}/unread`] =
-            window.firebase.database.ServerValue.increment(1);
-        }
-
-        await db.ref().update(updates);
-
-        triggerPushNotification({
-          type: 'message',
-          recipientUid: isGrp ? '' : peerId,
-          groupId: isGrp ? peerId : '',
-          cid,
-          text: preview,
-          messageKey: key
+          await db.ref().update(updates);
+          triggerPushNotification({
+            type: 'message', recipientUid: group ? '' : peerId, groupId: group ? peerId : '',
+            cid, text: placeholder, messageKey: key
+          });
         });
       },
-      async sendVoiceNoteMessage(peerId, durationSec, barsCsv, base64Audio, replyToMessage = null) {
-        if (!currentUser?.uid || !peerId) return;
-        const db = getDb();
-        if (!db) return;
-        const myUid = currentUser.uid;
-        const myName = currentUser.name || currentUser.displayName || 'Stealth';
-        const isGrp = OrbiaConstants.isGroup(peerId);
-        const cid = OrbiaConstants.chatId(myUid, peerId);
-        const svTs = window.firebase.database.ServerValue.TIMESTAMP;
+      async sendVoiceNoteMessage(peerId, durationSec, barsCsv, voice, replyToMessage = null) {
+        if (!voice) {
+          showToast('No audio recorded. Check microphone permissions.');
+          return false;
+        }
         const text = `${OrbiaConstants.AUDIO_MSG_PREFIX}${durationSec}|${barsCsv}`;
-
-        const msgRef = db.ref(`chats/${cid}/messages`).push();
-        const msgKey = msgRef.key || `m_${Date.now()}`;
-        if (base64Audio) {
-          await db.ref(`chatAudio/${cid}/${msgKey}`).set(base64Audio);
-        }
-
-        const preview = 'Voice message';
-        const updates = {
-          [`chats/${cid}/messages/${msgKey}`]: {
-            uid: myUid,
-            sender: myUid,
-            text,
-            timestamp: svTs,
-            ...(replyToMessage
-              ? {
-                  replyTo: replyToMessage.key,
-                  replyText: OrbiaPreviewFormatter.cleanPreviewText(replyToMessage.text || ''),
-                  replyUid: replyToMessage.uid || replyToMessage.sender || myUid,
-                  replySender: this.displayNameOf(
-                    replyToMessage.uid || replyToMessage.sender || myUid
-                  )
-                }
-              : {})
-          },
-          [`userChats/${myUid}/${peerId}/last`]: preview,
-          [`userChats/${myUid}/${peerId}/lastMsg`]: preview,
-          [`userChats/${myUid}/${peerId}/ts`]: svTs,
-          [`userChats/${myUid}/${peerId}/lastTime`]: svTs,
-          [`userChats/${myUid}/${peerId}/from`]: myUid,
-          [`userChats/${myUid}/${peerId}/lastSender`]: myUid,
-          [`userChats/${myUid}/${peerId}/unread`]: 0
-        };
-
-        if (isGrp) {
-          const members = Object.keys(groups[peerId]?.members || { [myUid]: 'admin' });
-          for (const mUid of members) {
-            if (mUid !== myUid) {
-              updates[`userChats/${mUid}/${peerId}/last`] = preview;
-              updates[`userChats/${mUid}/${peerId}/lastMsg`] = preview;
-              updates[`userChats/${mUid}/${peerId}/ts`] = svTs;
-              updates[`userChats/${mUid}/${peerId}/lastTime`] = svTs;
-              updates[`userChats/${mUid}/${peerId}/from`] = myUid;
-              updates[`userChats/${mUid}/${peerId}/lastSender`] = myUid;
-              updates[`userChats/${mUid}/${peerId}/senderName`] = myName;
-              updates[`userChats/${mUid}/${peerId}/unread`] =
-                window.firebase.database.ServerValue.increment(1);
-            }
-          }
-        } else {
-          updates[`userChats/${peerId}/${myUid}/last`] = preview;
-          updates[`userChats/${peerId}/${myUid}/lastMsg`] = preview;
-          updates[`userChats/${peerId}/${myUid}/ts`] = svTs;
-          updates[`userChats/${peerId}/${myUid}/lastTime`] = svTs;
-          updates[`userChats/${peerId}/${myUid}/from`] = myUid;
-          updates[`userChats/${peerId}/${myUid}/lastSender`] = myUid;
-          updates[`userChats/${peerId}/${myUid}/senderName`] = myName;
-          updates[`userChats/${peerId}/${myUid}/unread`] =
-            window.firebase.database.ServerValue.increment(1);
-        }
-
-        await db.ref().update(updates);
-
-        triggerPushNotification({
-          type: 'message',
-          recipientUid: isGrp ? '' : peerId,
-          groupId: isGrp ? peerId : '',
-          cid,
-          text: preview,
-          messageKey: msgKey
-        });
+        return this.sendMessage(peerId, text, { voice, replyToMessage });
       },
       async fetchVoiceNoteBase64(cidOrPeerId, msgKey) {
         try {
@@ -1734,10 +1560,10 @@ export default function App() {
         await this.sendMessage(peerId, text);
       },
       async votePoll(peerId, msgKey, optionIdx) {
-        if (!currentUser?.uid) return;
-        const db = getDb();
-        const cid = OrbiaConstants.chatId(currentUser.uid, peerId);
-        await db?.ref(`chats/${cid}/messages/${msgKey}/pollVotes/${currentUser.uid}`).set(optionIdx);
+        return this.encryptedWrite(peerId, async ({ db, uid, cid, encrypt }) => {
+          const vote = await encrypt([cid, msgKey, uid, 'vote'], optionIdx);
+          await db.ref(`chats/${cid}/messages/${msgKey}/pollVotes/${uid}`).set(vote);
+        });
       },
       async sendCallSummaryEvent(peerId, type, stateStr, durSec, existingCallId = null, callerUid = currentUser?.uid) {
         if (!currentUser?.uid || !peerId) return;
@@ -1769,29 +1595,28 @@ export default function App() {
         }
       },
       async toggleReaction(peerId, msgKey, emoji) {
-        if (!currentUser?.uid) return;
-        const db = getDb();
-        const myUid = currentUser.uid;
-        const cid = OrbiaConstants.chatId(myUid, peerId);
-        const ref = db?.ref(`chats/${cid}/messages/${msgKey}/reactions/${myUid}`);
-        if (!ref) return;
-        const snap = await ref.once('value');
-        if (snap.val() === emoji) await ref.remove();
-        else await ref.set(emoji);
+        return this.encryptedWrite(peerId, async ({ db, uid, cid, encrypt }) => {
+          const msg = activeChatMessages.find(m => m.key === msgKey);
+          const value = msg?.reactions?.[uid] === emoji ? null :
+            await encrypt([cid, msgKey, uid, 'reaction'], emoji);
+          await db.ref(`chats/${cid}/messages/${msgKey}/reactions/${uid}`).set(value);
+        });
       },
-      async editMessage(peerId, msgKey, newText, previousRawText = '') {
-        if (!currentUser?.uid) return;
-        const db = getDb();
-        const cid = OrbiaConstants.chatId(currentUser.uid, peerId);
-        const now = this.nowServerMs();
-        const msgRef = db?.ref(`chats/${cid}/messages/${msgKey}`);
-        if (!msgRef) return;
-        if (previousRawText) {
-          await msgRef
-            .child('edits')
-            .push({ text: OrbiaPreviewFormatter.stripEffectTag(previousRawText), ts: now });
-        }
-        await msgRef.update({ text: newText, edited: now });
+      async editMessage(peerId, msgKey, text) {
+        const msg = activeChatMessages.find(m => m.key === msgKey);
+        if (!msg || msg.locked || msg.uid !== currentUser?.uid) return false;
+        return this.encryptedWrite(peerId, async ({ db, uid, cid, encrypt }) => {
+          const { th, voice, replyText, replyUid, replyTo, replySender } = msg;
+          const edited = this.nowServerMs();
+          const edits = [...msg.edits, { text: msg.text, ts: edited }];
+          const sealed = await encrypt([cid, msgKey, uid, 'message'], {
+            text, th, voice, replyText, replyUid, replyTo, replySender, edits
+          });
+          await db.ref(`chats/${cid}/messages/${msgKey}`).update({
+            sealed, edited, text: placeholder, th: null, replyText: null, edits: null,
+            editHistory: null, replyToObj: null, replyTo: null, replySender: null, replyUid: null
+          });
+        });
       },
       async unsendMessage(peerId, msgKey) {
         if (!currentUser?.uid) return;
@@ -1825,21 +1650,10 @@ export default function App() {
           const msgObj = activeChatMessages.find((m) => m.key === msgKey);
           await db?.ref(`chats/${cid}/pinnedMsg`).set({
             key: msgKey,
-            text: msgObj?.text || '📷 Photo',
+            text: placeholder,
             uid: msgObj?.uid || msgObj?.sender || currentUser.uid,
             ts: window.firebase.database.ServerValue.TIMESTAMP
           });
-        }
-      },
-      setTypingStatus(peerId, isTyping) {
-        if (!currentUser?.uid || !peerId || OrbiaConstants.isGroup(peerId)) return;
-        const db = getDb();
-        const cid = OrbiaConstants.chatId(currentUser.uid, peerId);
-        const ref = db?.ref(`chats/${cid}/typing/${currentUser.uid}`);
-        if (isTyping) {
-          ref?.set(window.firebase.database.ServerValue.TIMESTAMP).catch(() => {});
-        } else {
-          ref?.remove().catch(() => {});
         }
       },
       saveDraft(peerId, text) {
@@ -1847,7 +1661,7 @@ export default function App() {
           const next = { ...prev };
           if (text) next[peerId] = text;
           else delete next[peerId];
-          writeLocalJson('orbia.drafts', next);
+
           return next;
         });
       },
@@ -1890,26 +1704,15 @@ export default function App() {
       },
       async toggleConversationUnread(peerId, unread) {
         if (!currentUser?.uid) return;
-        await getDb()
-          ?.ref(`userChats/${currentUser.uid}/${peerId}`)
-          .update({
-            unread: unread ? 1 : 0,
-            manualUnread: Boolean(unread)
-          });
+        updateLocalReads(currentUser.uid, {
+          [peerId]: { ts: userChats[peerId]?.ts || 0, unread: Boolean(unread) }
+        });
       },
       async markAllConversationsRead() {
         if (!currentUser?.uid) return;
-        const db = getDb();
-        const now = this.nowServerMs();
-        const updates = {};
-        for (const pId of Object.keys(userChats || {})) {
-          updates[`userChats/${currentUser.uid}/${pId}/unread`] = 0;
-          updates[`userChats/${currentUser.uid}/${pId}/readTs`] = now;
-          updates[`userChats/${currentUser.uid}/${pId}/manualUnread`] = null;
-        }
-        if (Object.keys(updates).length > 0) {
-          await db?.ref().update(updates);
-        }
+        updateLocalReads(currentUser.uid, Object.fromEntries(
+          Object.entries(userChats).map(([peer, entry]) => [peer, { ts: entry.ts, unread: false }])
+        ));
       },
       async clearChatHistory(peerId) {
         if (!currentUser?.uid) return;
@@ -2141,7 +1944,7 @@ export default function App() {
         showToast('Status posted');
       },
       async markStatusStoryViewed(ownerUid, storyId) {
-        if (!currentUser?.uid || !ownerUid || !storyId || ownerUid === currentUser.uid) return;
+        if (!readReceiptsEnabled || !currentUser?.uid || !ownerUid || !storyId || ownerUid === currentUser.uid) return;
         await getDb()
           ?.ref(`statuses/${ownerUid}/${storyId}/viewers/${currentUser.uid}`)
           .set(window.firebase.database.ServerValue.TIMESTAMP)
@@ -2237,6 +2040,21 @@ export default function App() {
           return { ok: true, username: clean };
         } catch {
           return { ok: false, error: 'Username could not be updated. Check your access.' };
+        }
+      },
+      async setBrowserExcluded(id, excluded) {
+        const uid = currentUser?.uid;
+        if (!uid || !deviceId || deviceId === id || currentUser.chatKeys?.[deviceId]?.excluded ||
+            !currentUser.chatKeys?.[id] || getAuth()?.currentUser?.uid !== uid) return;
+        const question = excluded
+          ? 'Exclude this browser from future encrypted messages? Messages already sent will stay readable there. This does not sign it out.'
+          : 'Include this browser in future messages? Compare its fingerprint before continuing.';
+        if (!window.confirm(question)) return;
+        try {
+          await getDb().ref(`users/${uid}/chatKeys/${id}/excluded`).set(excluded);
+          showToast(excluded ? 'Browser excluded from future messages' : 'Browser enabled');
+        } catch {
+          showToast('Could not update this browser. Try again.');
         }
       },
       setThemePref(pref) {
@@ -2409,6 +2227,7 @@ export default function App() {
     };
   }, [
     currentUser,
+    deviceId,
     users,
     photos,
     presence,
@@ -2421,6 +2240,7 @@ export default function App() {
     adminUids,
     adminUsers,
     activePeerId,
+    readReceiptsEnabled,
     typingMap
   ]);
 
@@ -2436,6 +2256,7 @@ export default function App() {
   const stateBundle = useMemo(
     () => ({
       currentUser,
+      deviceId,
       users,
       photos,
       presence,
@@ -2467,6 +2288,7 @@ export default function App() {
     }),
     [
       currentUser,
+      deviceId,
       users,
       photos,
       presence,

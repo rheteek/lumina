@@ -2,7 +2,6 @@ import firebase from 'firebase/compat/app';
 import 'firebase/compat/auth';
 import 'firebase/compat/database';
 
-const GA_MEASUREMENT_ID = "G-X40VLSVKGK";
 
 export const FIREBASE_CONFIG = {
   apiKey:            "AIzaSyBzUaAuJ0_EG-fcKrCGXHMCFcx7vzUIjmw",
@@ -12,7 +11,6 @@ export const FIREBASE_CONFIG = {
   storageBucket:     "lumina-chat-21207.firebasestorage.app",
   messagingSenderId: "1008255883121",
   appId:             "1:1008255883121:web:b92e1601299f0f9319c8d0",
-  measurementId:     GA_MEASUREMENT_ID,
 };
 
 if (typeof window !== 'undefined') {

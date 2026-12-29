@@ -172,7 +172,6 @@ export function MessagesListScreen({
   const showStatusRow = Boolean(myStatusBucket) || peerStatusBuckets.length > 0;
 
   const collapseProgress = Math.min(1, Math.max(0, scrollTop / 46));
-  const showCollapsedCenterTitle = collapseProgress > 0.72;
 
   const updateInfo = state.appUpdate;
   const showUpdateBanner =
@@ -202,8 +201,8 @@ export function MessagesListScreen({
         style={{
           width: '100%',
           height: '100%',
-          paddingTop: '62px',
-          paddingBottom: '96px'
+          paddingTop: '72px',
+          paddingBottom: isEditMode ? '80px' : '16px'
         }}
       >
         {/* Active Call Mini Green Capsule */}
@@ -243,19 +242,7 @@ export function MessagesListScreen({
             </div>
           )}
 
-        {/* Collapsible Large Title */}
-        <div
-          style={{
-            padding: '4px 16px 8px',
-            opacity: Math.max(0, 1 - collapseProgress * 1.25),
-            transform: `translateY(${-collapseProgress * 10}px)`
-          }}
-        >
-          <h1 className="orbia-large-title" style={{ margin: 0 }}>
-            {filterMode === 'UNREAD' ? 'Unread' : 'Messages'}
-          </h1>
-        </div>
-
+        {filterMode === 'UNREAD' && <h2 className="unread-heading">Unread</h2>}
         <button className="search-people" onClick={() => setIsSearchExpanded(true)}>
           <OrbiaIcon name="Search" size={18} color="currentColor" /> Search people
         </button>
@@ -556,9 +543,8 @@ export function MessagesListScreen({
         )}
       </div>
 
-      {/* Top & Bottom Progressive Edge Blur Masks */}
+      {/* Top edge blur */}
       <div className="stealth-edge-blur-top" style={{ height: '64px', zIndex: 20 }} />
-      <div className="stealth-edge-blur-bottom" style={{ height: '82px', zIndex: 20 }} />
 
       {/* Top Floating Blurred Glass Bar */}
       <div
@@ -612,9 +598,8 @@ export function MessagesListScreen({
         )}
 
         <div className="inbox-brand">
-          {isEditMode ? `${selectedPeers.size} selected` : showCollapsedCenterTitle ?
-            (filterMode === 'UNREAD' ? 'Unread' : 'Messages') :
-            <><img src="/mark.svg" width="30" height="30" alt="" />Stealth</>}
+          {isEditMode ? `${selectedPeers.size} selected` :
+            <><img src="/mark.svg" width="32" height="32" alt="" /><span className="brand-script">Stealth</span></>}
         </div>
 
         {/* Top-Right Round Glass Compose Button */}
@@ -631,8 +616,8 @@ export function MessagesListScreen({
         />
       </div>
 
-      {/* Bottom Floating Glass Search Pill OR Edit Mode Action Bar */}
-      {isEditMode ? (
+      {/* Selection toolbar */}
+      {isEditMode && (
         <div
           className="stealth-glass-thin"
           style={{
@@ -676,24 +661,6 @@ export function MessagesListScreen({
             }}
           >
             Delete{selectedPeers.size > 0 ? ` (${selectedPeers.size})` : ''}
-          </button>
-        </div>
-      ) : (
-        <div
-          style={{
-            position: 'absolute',
-            left: 0,
-            right: 0,
-            bottom: 0,
-            padding: '8px 16px 14px',
-            zIndex: 25,
-            pointerEvents: 'none'
-          }}
-        >
-          <button className="inbox-profile" onClick={onOpenSettings} aria-label="Profile and settings">
-            <OrbiaAvatar name={state.currentUser.name} photoDataUrl={state.photos[myUid]} size={36} />
-            <span><strong>{state.currentUser.name}</strong><small>Profile and settings</small></span>
-            <OrbiaIcon name="ChevronRight" size={18} color="var(--text-secondary)" />
           </button>
         </div>
       )}
@@ -2097,7 +2064,7 @@ export function ConversationScreen({
 
   const isPeerTyping = repository.isPeerTypingInChat(cid, peerId);
   const wallpaperId =
-    state.chatWallpapers?.[peerId] || state.chatWallpapers?.['default'];
+    state.chatWallpapers?.[peerId] || state.chatWallpapers?.['default'] || 'moonlake';
   const isDark = document.documentElement.dataset.theme === 'dark';
 
   const visibleMessages = useMemo(() => {
@@ -2115,7 +2082,7 @@ export function ConversationScreen({
   }, [visibleMessages, myUid]);
 
   const pinnedMessage = useMemo(
-    () => state.activePinnedMessage || visibleMessages.find((m) => m.pinned),
+    () => visibleMessages.find(m => m.key === state.activePinnedMessage?.key) || visibleMessages.find(m => m.pinned) || state.activePinnedMessage,
     [state.activePinnedMessage, visibleMessages]
   );
 
@@ -2304,7 +2271,7 @@ export function ConversationScreen({
     setVoiceProgress(0);
 
     try {
-      const base64 = await repository.fetchVoiceNoteBase64(cid, msg.key);
+      const base64 = msg.sealed ? msg.voice : await repository.fetchVoiceNoteBase64(cid, msg.key);
       if (base64) {
         const src = base64.startsWith('data:') ? base64 : `data:audio/mp4;base64,${base64}`;
         const audio = new Audio(src);
@@ -2372,14 +2339,19 @@ export function ConversationScreen({
     e.target.value = '';
   };
 
-  const triggerSend = (effectId = null) => {
+  const [sending, setSending] = useState(false);
+  const triggerSend = async (effectId = null) => {
+    if (sending) return;
     const trimmed = inputText.trim();
     if (!trimmed && !pendingPhotoDataUrl) return;
 
     if (editingMessage) {
       if (trimmed) {
         OrbiaHaptics.lightTick();
-        repository.editMessage(peerId, editingMessage.key, trimmed, editingMessage.text);
+        setSending(true);
+        const ok = await repository.editMessage(peerId, editingMessage.key, trimmed);
+        setSending(false);
+        if (!ok) return;
       }
       setEditingMessage(null);
       setInputText('');
@@ -2390,18 +2362,18 @@ export function ConversationScreen({
     const finalText = effectId ? `[effect:${effectId}]${trimmed}` : trimmed;
     if (effectId === 'slam') OrbiaHaptics.heavySlamThud();
     else OrbiaHaptics.lightTick();
-    OrbiaSounds.playSentSwoosh();
-
-    repository.sendMessage(peerId, finalText, {
+    setSending(true);
+    const sent = await repository.sendMessage(peerId, finalText, {
       photoDataUrl: pendingPhotoDataUrl,
       replyToMessage: replyTarget
     });
-
+    setSending(false);
+    if (!sent) return;
+    OrbiaSounds.playSentSwoosh();
     setInputText('');
     repository.saveDraft(peerId, '');
     setPendingPhotoDataUrl(null);
     setReplyTarget(null);
-    repository.setTypingStatus(peerId, false);
 
     if (
       effectId &&
@@ -2596,6 +2568,11 @@ export function ConversationScreen({
                 </div>
               )}
 
+              {!msg.sealed && (!prev || prev.sealed || OrbiaPreviewFormatter.parseCallPayload(prev.text || '')) &&
+                !OrbiaPreviewFormatter.parseCallPayload(msg.text || '') &&
+                <div className="legacy-note">Unencrypted messages</div>}
+              {msg.sealed && prev && !prev.sealed && !OrbiaPreviewFormatter.parseCallPayload(prev.text || '') &&
+                <div className="legacy-note">End-to-end encryption</div>}
               {isUnsending ? (
                 <UnsendPuffCollapseEffect
                   isMine={isMine}
@@ -2726,7 +2703,13 @@ export function ConversationScreen({
           <OrbiaAvatar name={title} photoDataUrl={avatarDataUrl} size={40} isGroup={isGroup} />
           <span>
             <strong>{title}</strong>
-            {isPeerTyping ? <small>Typing…</small> : isOnline && <small>Online</small>}
+            <small className="encryption-status">
+              <svg width="11" height="12" viewBox="0 0 16 18" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
+                <rect x="2" y="7" width="12" height="9" rx="2"/><path d="M5 7V5a3 3 0 0 1 6 0v2"/>
+              </svg>
+              {state.currentUser.chatKeys?.[state.deviceId]?.excluded ? 'Browser excluded' :
+                state.deviceId ? 'Encrypted sending' : 'Key pending'}
+            </small>
           </span>
           {isVerified && <OrbiaVerifiedBadge size={15} />}
         </button>
@@ -3022,12 +3005,12 @@ export function ConversationScreen({
             >
               <textarea
                 rows={1}
+                readOnly={sending}
                 value={inputText}
                 onChange={(e) => {
                   const val = e.target.value;
                   setInputText(val);
                   repository.saveDraft(peerId, val);
-                  repository.setTypingStatus(peerId, val.trim().length > 0);
                 }}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' && !e.shiftKey) {
@@ -3048,6 +3031,7 @@ export function ConversationScreen({
               {inputText.trim().length > 0 || pendingPhotoDataUrl || editingMessage ? (
                 <button
                   type="button"
+                  disabled={sending} aria-label="Send message"
                   onClick={() => triggerSend(null)}
                   onContextMenu={(e) => {
                     e.preventDefault();
@@ -3106,7 +3090,7 @@ export function ConversationScreen({
           isPinned={Boolean(activeMessageMenu.pinned)}
           myCurrentReaction={activeMessageMenu.reactions?.[myUid] || null}
           canEdit={
-            (activeMessageMenu.uid || activeMessageMenu.sender) === myUid &&
+            !activeMessageMenu.locked && (activeMessageMenu.uid || activeMessageMenu.sender) === myUid &&
             repository.nowServerMs() -
               Number(activeMessageMenu.timestamp || activeMessageMenu.ts || 0) <=
               OrbiaConstants.EDIT_WINDOW_MS
@@ -3246,7 +3230,7 @@ export function ConversationScreen({
             targetPeers.forEach((tPeer) => {
               forwardMessagesList.forEach((m) => {
                 repository.sendMessage(tPeer, m.text || '', {
-                  photoDataUrl: m.th || null
+                  photoDataUrl: m.th || null, voice: m.voice
                 });
               });
             });

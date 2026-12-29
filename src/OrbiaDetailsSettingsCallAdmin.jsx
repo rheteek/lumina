@@ -23,6 +23,7 @@ import {
    ═══════════════════════════════════════════════════════════════════════════ */
 
 const WallpaperSwatchOptions = [
+  { id: 'moonlake', label: 'Moonlake' },
   { id: 'none', label: 'None' },
   { id: 'dusk', label: 'Dusk' },
   { id: 'mist', label: 'Mist' },
@@ -51,6 +52,7 @@ export function DetailsScreen({
   const isGroup = OrbiaConstants.isGroup(peerId);
   const groupInfo = state.groups[peerId];
   const peerProfile = state.users[peerId];
+  const peerDevices = Object.keys(peerProfile?.chatKeys || {}).filter(id => !peerProfile.chatKeys[id]?.excluded);
   const displayName = repository.displayNameOf(peerId);
   const avatarDataUrl = repository.visiblePhotoOf(peerId);
   const username = isGroup ? groupInfo?.username || '' : peerProfile?.username || '';
@@ -59,7 +61,7 @@ export function DetailsScreen({
   const isBlocked = !!state.blocked[peerId];
   const isFriend = !!state.contacts[peerId];
   const hasIncomingRequest = !!state.incomingRequests[peerId];
-  const activeWallpaperId = state.chatWallpapers[peerId] || state.chatWallpapers['default'] || 'none';
+  const activeWallpaperId = state.chatWallpapers[peerId] || state.chatWallpapers['default'] || 'moonlake';
 
   const isGroupAdmin =
     isGroup && groupInfo && (groupInfo.owner === myUid || groupInfo.members?.[myUid] === 'admin');
@@ -302,6 +304,12 @@ export function DetailsScreen({
           </div>
         </div>
 
+        {!isGroup && <details className="device-info peer-keys">
+          <summary>Verify device fingerprints</summary>
+          <p>Compare these codes with {displayName} using a trusted channel. Each browser shows its own code in Settings under Message encryption.</p>
+          {peerDevices.map(id => <code key={id}>{id}</code>)}
+          {!peerDevices.length && <p>No registered devices yet.</p>}
+        </details>}
         {/* Expandable Info Card */}
         {showInfoDetailsCard && (
           <OrbiaInsetGroupedSection
@@ -1090,12 +1098,12 @@ export function SettingsSheet({
   const myEmail = state.currentUser?.email || '';
   const myPhoto = state.photos[myUid];
   const myVerified = !!(state.currentUser?.verified || state.currentUser?.badge);
-  const defaultWallpaper = state.chatWallpapers['default'] || 'none';
+  const defaultWallpaper = state.chatWallpapers['default'] || 'moonlake';
 
   const [showEditProfileModal, setShowEditProfileModal] = useState(false);
   const [showPhotoActionSheet, setShowPhotoActionSheet] = useState(false);
   const [showWallpaperRowPicker, setShowWallpaperRowPicker] = useState(false);
-  const [showLastSeenSheet, setShowLastSeenSheet] = useState(false);
+
   const [showPhotoVisibilitySheet, setShowPhotoVisibilitySheet] = useState(false);
   const [showEmailVisibilitySheet, setShowEmailVisibilitySheet] = useState(false);
   const [showBlockedContactsModal, setShowBlockedContactsModal] = useState(false);
@@ -1446,12 +1454,26 @@ export function SettingsSheet({
 
         {/* Section 3: Privacy */}
         <OrbiaInsetGroupedSection headerTitle="Privacy" style={{ paddingBottom: '16px' }}>
-          <OrbiaInsetGroupedRow
-            title="Last Seen"
-            valueText={formatVisibilityLabel(state.privacySettings?.lastSeenVisibility)}
-            showChevron={true}
-            onClick={() => setShowLastSeenSheet(true)}
-          />
+          <OrbiaInsetGroupedRow title="Last seen and typing" valueText="Off" />
+          <details className="device-info">
+            <summary>Message encryption</summary>
+            <p>New chat messages are encrypted for registered browsers. Clearing browser data removes your private key. A new browser cannot open earlier encrypted messages.</p>
+            <strong>This browser’s fingerprint</strong>
+            <code>{state.deviceId || 'Key pending'}</code>
+            <p>Ask your contact to compare this code with the one in your chat details. Use a separate trusted channel.</p>
+            {state.currentUser.chatKeys?.[state.deviceId]?.excluded
+              ? <p>This browser is excluded. Enable it from another browser.</p>
+              : Object.entries(state.currentUser.chatKeys || {}).filter(([id]) => id !== state.deviceId).map(([id, record]) => (
+                <div key={id} className="other-device">
+                  <strong>{record.excluded ? 'Excluded browser' : 'Other browser'}</strong>
+                  <code>{id}</code>
+                  <button type="button" onClick={() => repository.setBrowserExcluded(id, !record.excluded)}>
+                    {record.excluded ? 'Enable browser' : 'Exclude from future messages'}
+                  </button>
+                </div>
+              ))}
+
+          </details>
           <div className="orbia-hairline-divider" />
           <OrbiaInsetGroupedRow
             title="Profile Photo"
@@ -1672,40 +1694,6 @@ export function SettingsSheet({
         </OrbiaSheetModal>
       )}
 
-      {/* Last Seen Visibility Sheet */}
-      {showLastSeenSheet && (
-        <OrbiaActionSheet
-          title="Who Can See My Last Seen"
-          actions={[
-            {
-              label: 'Everyone',
-              onClick: () =>
-                repository.updatePrivacySettings({
-                  ...state.privacySettings,
-                  lastSeenVisibility: 'everyone'
-                })
-            },
-            {
-              label: 'My Contacts',
-              onClick: () =>
-                repository.updatePrivacySettings({
-                  ...state.privacySettings,
-                  lastSeenVisibility: 'contacts'
-                })
-            },
-            {
-              label: 'Nobody',
-              onClick: () =>
-                repository.updatePrivacySettings({
-                  ...state.privacySettings,
-                  lastSeenVisibility: 'only_me'
-                })
-            }
-          ]}
-          onDismiss={() => setShowLastSeenSheet(false)}
-        />
-      )}
-
       {/* Profile Photo Visibility Sheet */}
       {showPhotoVisibilitySheet && (
         <OrbiaActionSheet
@@ -1827,7 +1815,7 @@ export function SettingsSheet({
 
       {showSignOutConfirm && (
         <OrbiaActionSheet
-          title="Sign Out of Orbia?"
+          title="Sign Out of Stealth?"
           message="You can sign back in anytime with your email or @username."
           actions={[
             {

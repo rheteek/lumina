@@ -244,13 +244,13 @@ export default async function handler(req, res) {
     const dataPayload = {
       type: String(type),
       senderUid: String(callerUid),
-      senderName: String(senderName || 'Stealth'),
+      senderName: isCall ? String(senderName || 'Stealth') : 'Stealth',
       peerId: String(groupId && groupId.startsWith('g_') ? groupId : callerUid),
       groupId: String(groupId || ''),
       cid: String(resolvedCid),
       callId: String(callId || ''),
       isVideo: String(!!isVideo),
-      text: String(text || '').slice(0, 500),
+      text: isCall ? String(text || '').slice(0, 500) : 'New message',
       messageKey: String(messageKey || ''),
       ts: String(Date.now())
     };

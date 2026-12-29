@@ -1,3 +1,4 @@
+@import '@fontsource/dancing-script/latin-700.css';
 /* ═══════════════════════════════════════════════════════════════════════════
    STEALTH — APPLE MESSAGES iOS 26/27 LIQUID GLASS DESIGN SYSTEM
    1:1 Port of Theme.kt, Components.kt, Wallpapers.kt, and all 12 Screens
@@ -645,7 +646,7 @@ html[data-theme="dark"] {
 }
 button:focus-visible {outline:3px solid var(--accent);outline-offset:2px}
 .welcome {height:100%;display:grid;grid-template-columns:50% 1fr;overflow:auto}
-.landscape {background:#5d4bb8 url(/dusk.svg) center/cover;color:white;position:relative}
+.landscape {background:linear-gradient(180deg,#2d225966,transparent 65%),url(/wallpapers/moonlake.webp) center/cover;color:white;position:relative}
 .wordmark {position:absolute;left:7%;top:6%;display:flex;align-items:center;gap:12px;font-size:24px;font-weight:700;letter-spacing:-1px}
 .wordmark img {box-shadow:0 4px 20px #21144c33;border-radius:14px}
 .landscape h1 {position:absolute;top:21%;left:7%;font-size:clamp(34px,4.65vw,8vh);letter-spacing:-.055em;line-height:1.08;margin:0}
@@ -673,7 +674,7 @@ button:focus-visible {outline:3px solid var(--accent);outline-offset:2px}
 .chat-row.current {background:var(--wash)!important}
 .chat-head .chat-person {flex:1;min-width:0;justify-content:start;gap:10px;font-size:16px;color:var(--text-primary);text-align:left}
 .chat-person strong {overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.call-screen {position:fixed;inset:0;z-index:990;background:linear-gradient(#201946bb,#171534ed),url(/dusk.svg) center/cover;color:white;display:flex;flex-direction:column;justify-content:space-evenly;align-items:center}
+.call-screen {position:fixed;inset:0;z-index:990;background:linear-gradient(#201946bb,#171534ed),url(/wallpapers/moonlake.webp) center/cover;color:white;display:flex;flex-direction:column;justify-content:space-evenly;align-items:center}
 .call-screen>* {position:relative}
 .call-person {display:flex;flex-direction:column;align-items:center;text-shadow:0 1px 8px #171534;text-align:center}
 .call-person h2 {margin:18px 0 7px}
@@ -719,17 +720,12 @@ button:focus-visible {outline:3px solid var(--accent);outline-offset:2px}
 .chat-person small {font-size:12px;margin-top:3px;color:var(--text-secondary)}
 
 /* Inbox, profiles and chat surfaces */
-.inbox-brand, .inbox-profile, .search-people {display:flex;align-items:center;gap:10px}
+.inbox-brand,  .search-people {display:flex;align-items:center;gap:10px}
 .inbox-brand {font-size:19px;font-weight:700;letter-spacing:-.65px}
 .inbox .orbia-glass-circle-btn {box-shadow:none;background:var(--grouped-bg);border:0}
 .inbox .orbia-large-title {font-size:28px;letter-spacing:-1px}
-.inbox-profile {width:100%;pointer-events:auto;background:var(--grouped-bg);padding:10px 14px;border-radius:18px;text-align:left}
-.inbox-profile span {flex:1;min-width:0}
-.inbox-profile strong,.inbox-profile small {display:block;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
-.inbox-profile strong {font-size:15px}
-.inbox-profile small {color:var(--text-secondary);margin-top:2px}
 .search-people {margin:2px 16px 12px;padding:0 14px;height:44px;width:calc(100% - 32px);background:var(--grouped-bg);border-radius:14px;font-size:15px;color:var(--text-secondary)}
-.inbox-profile:hover,.search-people:hover {background:var(--wash)}
+.search-people:hover {background:var(--wash)}
 .orbia-scroll {min-height:0;overscroll-behavior:contain}
 .orbia-sheet-modal {background:var(--grouped-bg)}
 .orbia-sheet-modal:not(.full-height)>div:last-child {overflow-y:auto!important;flex:0 1 auto!important}
@@ -756,7 +752,7 @@ button:focus-visible {outline:3px solid var(--accent);outline-offset:2px}
 .wallpaper.bloom {background:radial-gradient(circle at 20% 70%,#fad0be,transparent 56%),radial-gradient(circle at 80% 10%,#bcabff,transparent 55%),#fbe6f0}
 [data-theme=dark] .wallpaper {filter:brightness(.46) saturate(.85)}
 .with-wallpaper {background:color-mix(in srgb,var(--bg) 18%,transparent)}
-.with-wallpaper .chat-time,.with-wallpaper .message-meta {width:fit-content!important;margin:6px auto;padding:5px 12px!important;border-radius:22px;background:var(--bg);color:var(--text-secondary)!important}
+.with-wallpaper .chat-time {width:fit-content!important;margin:6px auto;padding:5px 12px!important;border-radius:22px;background:var(--bg);color:var(--text-secondary)!important}
 .timeline {min-width:0}
 .timeline img[alt=Attachment] {max-width:min(248px,62vw)!important;min-width:min(180px,56vw)!important}
 .delete-photo {display:flex;gap:6px;align-items:center;color:#ff948e;font-size:15px;font-weight:600;padding:12px 6px}
@@ -776,8 +772,8 @@ button:focus-visible {outline:3px solid var(--accent);outline-offset:2px}
   .emoji-message span,.reaction-pop {display:inline-block;transform-origin:center bottom;animation:emoji-wave .68s ease-out}
   .reaction-pop {animation-duration:.4s}
   .timeline [id^="msg-row-"],.call-screen,.photo-confirm,.admin-panel>div {animation:message-enter .22s ease-out}
-  .chat-row,.chat-head button,.inbox-profile,.search-people {transition:background-color .17s ease}
-  .chat-head button:active,.call-controls button:active,.inbox-profile:active {transform:scale(.96)}
+  .chat-row,.chat-head button,.search-people {transition:background-color .17s ease}
+  .chat-head button:active,.call-controls button:active, .search-people:active {transform:scale(.96)}
 }
 @media(min-width:820px) {
   .orbia-overlay-backdrop:has(>.orbia-sheet-modal) {justify-content:center;padding:16px}
@@ -790,8 +786,30 @@ button:focus-visible {outline:3px solid var(--accent);outline-offset:2px}
   .admin-panel .orbia-headline {font-size:15px}
   .admin-panel button:not(.orbia-caption-semibold) {font-size:14px}
 }
-.with-wallpaper .message-meta {margin:5px 0!important}
+.with-wallpaper .message-meta {margin:3px 0;padding:2px 6px!important;border-radius:8px;background:color-mix(in srgb,var(--bg) 88%,transparent)}
 .attachments {gap:10px;padding:8px 14px;background:var(--bg)}
 .attachments>div {position:relative;flex:none}
 .attachments img {width:76px;height:76px;border-radius:14px;object-fit:cover}
 .attachments button {position:absolute;right:2px;top:2px;background:#191627cb;border-radius:50%;width:32px;height:32px;display:grid;place-items:center}
+
+.brand-script {font:700 33px/1.25 "Dancing Script",cursive;letter-spacing:-1px;padding:0 4px 3px 0}
+.wordmark .brand-script {font-size:42px}
+.unread-heading {margin:0 16px 10px;font-size:20px}
+.inbox .inbox-brand {gap:7px}
+.inbox .orbia-scroll {scroll-padding-top:72px}
+.wallpaper.moonlake {background:url(/wallpapers/moonlake.webp) center center/cover}
+.wallpaper.moonlake+.timeline {background:linear-gradient(#eee8fc2b,#eee8fc0a)}
+.empty-chat {color:white;background:linear-gradient(#22114448,#130f3259),url(/wallpapers/moonlake.webp) center/cover;text-shadow:0 1px 12px #16102a99}
+.empty-chat p {color:#fff}
+.empty-chat button {background:white;color:#4f39b3}
+.message-meta,.message-meta span {font-size:10px!important;line-height:13px!important;font-weight:500!important}
+.legacy-note {color:var(--text-secondary);font-size:11px;margin:4px auto 10px;width:fit-content;background:var(--bg);padding:4px 10px;border-radius:14px}
+.chat-person .encryption-status {font-size:11px;color:var(--text-secondary);display:flex;align-items:center;gap:4px;white-space:nowrap}
+.device-info {padding:16px;font-size:14px;line-height:1.5;color:var(--text-secondary);overflow-wrap:anywhere}
+.device-info summary {font-weight:600;color:var(--accent);cursor:pointer}
+.peer-keys {background:var(--bg);margin:0 16px 16px;border-radius:15px}
+.device-info code {display:block;margin-top:6px;padding:9px;background:var(--grouped-bg);user-select:text;-webkit-user-select:text;border-radius:10px;color:var(--text-primary)}
+@media(max-width:380px){.chat-person .encryption-status {font-size:10px}}
+
+.other-device {margin-top:14px}
+.other-device button {padding:12px 0;color:var(--accent);font-weight:600}
