@@ -1,3 +1,5 @@
+import { notifyEndpoint } from './android.js';
+
 // Firebase can replay ICE candidates before the answer arrives.
 export function connectMedia({ pc, ref, incoming, stream, onRemote, onState, onError }) {
   const local = ref.child(incoming ? 'calleeCandidates' : 'callerCandidates');
@@ -57,7 +59,7 @@ export const microphone = {
 export async function getIceServers() {
   const user = window.firebase.auth().currentUser;
   const token = await user.getIdToken();
-  const response = await fetch('/api/notify?action=turn', {
+  const response = await fetch(notifyEndpoint + '?action=turn', {
     headers: { Authorization: `Bearer ${token}` },
     signal: AbortSignal.timeout?.(8000),
     cache: 'no-store'

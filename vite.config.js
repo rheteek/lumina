@@ -2,7 +2,12 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), {
+    name: 'android-insets',
+    apply: (_, env) => env.mode === 'android',
+    // Capacitor applies native system bar and keyboard padding in this mode.
+    transformIndexHtml: html => html.replace(', viewport-fit=cover', '')
+  }],
   server: {
     host: true,
     port: 5173

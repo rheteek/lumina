@@ -1,0 +1,21 @@
+{
+  "appId": "app.rheteek.stealth",
+  "appName": "Stealth",
+  "webDir": "dist",
+  "server": {
+    "androidScheme": "https"
+  },
+  "android": {
+    "allowMixedContent": false,
+    "webContentsDebuggingEnabled": false
+  },
+  "plugins": {
+    "SystemBars": {
+      "insetsHandling": "native"
+    },
+    "LocalNotifications": {
+      "smallIcon": "ic_stealth",
+      "iconColor": "#644BE2"
+    }
+  }
+}

@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Stealth</string>
+    <string name="title_activity_main">Stealth</string>
+    <string name="package_name">app.rheteek.stealth</string>
+    <string name="custom_url_scheme">app.rheteek.stealth</string>
+</resources>

@@ -1,3 +1,4 @@
+import { backgroundAlert, clearAlerts, handleBack, hasIncomingMessage, notifyEndpoint, startAlerts } from './android.js';
 import { ChatError, createReader, placeholder, prepareChat, publishDevice } from './encryption.js';
 import { connectMedia, microphone, getIceServers, hasRelay } from './rtc.js';
 import React, { useState, useEffect, useRef, useMemo } from 'react';
@@ -342,6 +343,7 @@ export default function App() {
         db.ref(`chats/${cid}/calls/${callId}`).update({ status: 'busy', state: 'busy' }).catch(() => {});
         return;
       }
+      backgroundAlert(true);
       activeCall.current = { id: callId, published: true };
       watchUserUid(callerUid);
       const isVid = Boolean(val.isVideo || val.type === 'video');
@@ -388,7 +390,7 @@ export default function App() {
       if (!idToken) return;
       const senderName =
         currentUser?.name || currentUser?.displayName || fbUser.displayName || 'Stealth';
-      await fetch('/api/notify', {
+      await fetch(notifyEndpoint, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -592,6 +594,7 @@ export default function App() {
       });
 
       // UserChats: normalize both Kotlin (last, ts, from, unread, pinned) and React (lastMsg, lastTime, lastSender)
+      let previousInbox;
       db.ref(`userChats/${uid}`).on('value', (snap) => {
         if (auth.currentUser?.uid !== uid) return;
         const raw = snap.val() || {};
@@ -621,6 +624,8 @@ export default function App() {
             watchPeerCalls(uid, peerId);
           }
         }
+        if (hasIncomingMessage(previousInbox, normalized, uid)) backgroundAlert();
+        previousInbox = normalized;
         setUserChats(normalized);
 
       });
@@ -1354,6 +1359,7 @@ export default function App() {
       },
       async signOut() {
         try {
+          await clearAlerts();
           await getAuth()?.signOut();
           setCurrentUser(null);
           setNavRoute('MessagesList');
@@ -2324,6 +2330,30 @@ export default function App() {
     genericFileCallbackRef.current = cb;
     genericFileInputRef.current?.click();
   };
+
+  useEffect(() => {
+    if (currentUser?.uid && !isMyAccountDisabled) {
+      return startAlerts(currentUser.uid, window.firebase.database());
+    }
+  }, [currentUser?.uid, isMyAccountDisabled]);
+
+  useEffect(() => handleBack(() => {
+    if (callSession.state !== 'IDLE' && callSession.state !== 'ENDED' && !callSession.isMinimized) {
+      setCallSession(prev => ({ ...prev, isMinimized: true }));
+    } else if (photoViewerState) setPhotoViewerState(null);
+    else if (reportSheetState) setReportSheetState(null);
+    else if (statusViewerOwnerUid) setStatusViewerOwnerUid(null);
+    else if (showStatusComposer) setShowStatusComposer(false);
+    else if (showSettingsSheet) setShowSettingsSheet(false);
+    else if (showNewMessageSheet) setShowNewMessageSheet(false);
+    else if (navRoute === 'Details') setNavRoute('Conversation');
+    else if (navRoute !== 'MessagesList') {
+      setActivePeerId(null);
+      setNavRoute('MessagesList');
+    } else return false;
+    return true;
+  }), [callSession.state, callSession.isMinimized, photoViewerState, reportSheetState, statusViewerOwnerUid,
+    showStatusComposer, showSettingsSheet, showNewMessageSheet, navRoute]);
 
   if (authInitializing) {
     return (

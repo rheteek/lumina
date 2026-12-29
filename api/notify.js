@@ -258,6 +258,9 @@ export default async function handler(req, res) {
     const response = await messaging.sendEachForMulticast({
       tokens,
       data: dataPayload,
+      ...(type === 'call_cancel' ? {} : {
+        notification: { title: 'Stealth', body: isCall ? 'Incoming call' : 'New message' }
+      }),
       android: {
         priority: 'high',
         ttl: ttlSeconds * 1000
